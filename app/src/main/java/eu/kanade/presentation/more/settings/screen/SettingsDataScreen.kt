@@ -59,6 +59,9 @@ import mihon.app.di.appGraph
 import mihon.core.navigation.CreateBackupRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.RestoreBackupRoute
+import mihon.feature.transfer.Channel
+import mihon.feature.transfer.ChannelTransfer
+import mihon.feature.transfer.ChannelTransferSheet
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import tachiyomi.core.common.i18n.stringResource
@@ -71,6 +74,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Serializable
 data object SettingsDataScreen : SearchableSettings {
@@ -107,6 +112,9 @@ data object SettingsDataScreen : SearchableSettings {
             Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.pref_storage_location_info)),
 
             getBackupAndRestoreGroup(backupPreferences = backupPreferences),
+            // FORK -->
+            getChannelTransferGroup(),
+            // <-- FORK
             getDataGroup(),
             getExportGroup(),
         )
@@ -274,6 +282,33 @@ data object SettingsDataScreen : SearchableSettings {
             ),
         )
     }
+
+    // FORK -->
+    @Composable
+    private fun getChannelTransferGroup(): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        // Rechecked on every visit, as the other channel may have been installed or removed meanwhile
+        val targets = remember { ChannelTransfer.installedTargets(context) }
+        var target by remember { mutableStateOf<Channel?>(null) }
+
+        target?.let { ChannelTransferSheet(target = it, onDismissRequest = { target = null }) }
+
+        return Preference.PreferenceGroup(
+            title = androidStringResource(ForkR.string.channel_transfer_group),
+            visible = targets.isNotEmpty(),
+            preferenceItems = targets.map { channel ->
+                Preference.PreferenceItem.TextPreference(
+                    title = androidStringResource(
+                        ForkR.string.channel_transfer_title,
+                        androidStringResource(channel.label),
+                    ),
+                    subtitle = androidStringResource(ForkR.string.channel_transfer_summary),
+                    onClick = { target = channel },
+                )
+            },
+        )
+    }
+    // <-- FORK
 
     @Composable
     private fun getDataGroup(): Preference.PreferenceGroup {

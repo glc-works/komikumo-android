@@ -892,4 +892,20 @@
     <string name="install_missing_outdated">Need an update first. Update them in the extension list: %1$s</string>
     <string name="pref_app_icon_failed">Could not update app icon on this device</string>
     <string name="community_action_failed">Could not save your change. Check your connection and try again.</string>
+    <string name="channel_stable" translatable="false">Mihon Sync Stable</string>
+    <string name="channel_nightly" translatable="false">Mihon Sync Nightly</string>
+    <string name="channel_transfer_group">Other channel</string>
+    <string name="channel_transfer_title">Move data to %1$s</string>
+    <string name="channel_transfer_summary">Send your library, history, categories and settings to the other installed channel</string>
+    <string name="channel_transfer_action">Move</string>
+    <string name="channel_transfer_to_stable_warning">Data from features that are only in Nightly may not carry over to Stable.</string>
+    <string name="channel_transfer_extensions_note">Installed extensions aren\'t moved. Their repos and source settings are, so you can reinstall them from Browse.</string>
+    <string name="channel_transfer_sync_note">Cloud Sync stays signed in on this app only.</string>
+    <string name="channel_transfer_failed">Couldn\'t move data: %1$s</string>
+    <string name="channel_import_title">Import data from %1$s</string>
+    <string name="channel_import_info">Your library, history, categories and settings will be added to this app\'s data.</string>
+    <string name="channel_import_action">Import</string>
+    <string name="channel_import_started">Importing. Progress is shown in the notification.</string>
+    <string name="channel_import_sync_hint">The other app was signed in to Cloud Sync. Sign in with the same account (your GLC account if you used one) in Settings → Cloud Sync to keep syncing.</string>
+    <string name="channel_import_rejected">Import rejected: it didn\'t come from another Mihon Sync channel</string>
 </resources>

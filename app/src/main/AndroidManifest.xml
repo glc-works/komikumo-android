@@ -39,6 +39,18 @@
         </intent>
     </queries>
 
+    <!-- FORK: Moving data between channels. Only builds signed with the release key can send or receive. -->
+    <permission
+        android:name="${channelTransferPermission}"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${channelTransferPermission}" />
+
+    <queries>
+        <package android:name="id.glcode.mihonsync" />
+        <package android:name="id.glcode.mihonsync.debug" />
+    </queries>
+    <!-- FORK: end -->
+
     <application
         android:name=".App"
         android:allowBackup="false"
@@ -413,6 +425,16 @@
                     android:scheme="https"
                     android:host="msync.glcode.id"
                     android:path="/oauth/callback" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="mihon.feature.transfer.ChannelImportActivity"
+            android:exported="true"
+            android:permission="${channelTransferPermission}">
+            <intent-filter>
+                <action android:name="id.glcode.mihonsync.action.IMPORT_CHANNEL_DATA" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
         <!-- FORK: end -->

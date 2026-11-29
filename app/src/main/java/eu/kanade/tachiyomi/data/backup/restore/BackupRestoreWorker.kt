@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
+import mihon.feature.transfer.ChannelTransfer
 import mihon.sync.engine.SyncCoordinator
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
@@ -75,6 +76,9 @@ class BackupRestoreWorker(private val context: Context, workerParams: WorkerPara
             }
         } finally {
             context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
+            // FORK -->
+            ChannelTransfer.deleteIfIncoming(context, uri)
+            // <-- FORK
         }
     }
 
