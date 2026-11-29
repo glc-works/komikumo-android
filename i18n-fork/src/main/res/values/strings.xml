@@ -903,7 +903,12 @@
     <string name="channel_transfer_sync_note">Cloud Sync stays signed in on this app only.</string>
     <string name="channel_transfer_failed">Couldn\'t move data: %1$s</string>
     <string name="channel_import_title">Import data from %1$s</string>
-    <string name="channel_import_info">Your library, history, categories and settings will be added to this app\'s data.</string>
+    <string name="channel_import_merge">Merge</string>
+    <string name="channel_import_merge_summary">Add the data to what this app already has</string>
+    <string name="channel_import_clean">Clean</string>
+    <string name="channel_import_clean_summary">Replace this app\'s library, history, categories and repos with the imported data</string>
+    <string name="channel_import_clean_warning">This deletes this app\'s library, reading history, categories, tracking and repos before importing. Downloaded chapters stay in the storage folder. This can\'t be undone.</string>
+    <string name="channel_import_info">Choose how to bring in the library, history, categories and settings.</string>
     <string name="channel_import_action">Import</string>
     <string name="channel_import_started">Importing. Progress is shown in the notification.</string>
     <string name="channel_import_sync_hint">The other app was signed in to Cloud Sync. Sign in with the same account (your GLC account if you used one) in Settings → Cloud Sync to keep syncing.</string>

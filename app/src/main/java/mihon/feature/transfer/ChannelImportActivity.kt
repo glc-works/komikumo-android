@@ -5,16 +5,25 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.lifecycleScope
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreWorker
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
@@ -72,16 +81,55 @@ class ChannelImportActivity : BaseActivity() {
 
         setComposeContent {
             val uri = copied ?: return@setComposeContent
+            var clean by rememberSaveable { mutableStateOf(false) }
+            var confirmClean by rememberSaveable { mutableStateOf(false) }
+            if (confirmClean) {
+                AlertDialog(
+                    onDismissRequest = { confirmClean = false },
+                    title = { Text(stringResource(ForkR.string.channel_import_clean)) },
+                    text = { Text(stringResource(ForkR.string.channel_import_clean_warning)) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = { startImport(uri, clean = true, sourceSignedIn) },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) {
+                            Text(stringResource(ForkR.string.channel_import_action))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmClean = false }) {
+                            Text(mrStringResource(MR.strings.action_cancel))
+                        }
+                    },
+                )
+                return@setComposeContent
+            }
             AlertDialog(
                 onDismissRequest = ::finish,
                 title = { Text(stringResource(ForkR.string.channel_import_title, stringResource(source.label))) },
                 text = {
                     Column(Modifier.padding(top = MaterialTheme.padding.small)) {
                         Text(stringResource(ForkR.string.channel_import_info))
+                        ImportMode(
+                            title = stringResource(ForkR.string.channel_import_merge),
+                            summary = stringResource(ForkR.string.channel_import_merge_summary),
+                            selected = !clean,
+                            onClick = { clean = false },
+                        )
+                        ImportMode(
+                            title = stringResource(ForkR.string.channel_import_clean),
+                            summary = stringResource(ForkR.string.channel_import_clean_summary),
+                            selected = clean,
+                            onClick = { clean = true },
+                        )
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { startImport(uri, sourceSignedIn) }) {
+                    TextButton(
+                        onClick = {
+                            if (clean) confirmClean = true else startImport(uri, clean = false, sourceSignedIn)
+                        },
+                    ) {
                         Text(stringResource(ForkR.string.channel_import_action))
                     }
                 },
@@ -92,14 +140,31 @@ class ChannelImportActivity : BaseActivity() {
         }
     }
 
-    private fun startImport(uri: Uri, sourceSignedIn: Boolean) {
+    @Composable
+    private fun ImportMode(title: String, summary: String, selected: Boolean, onClick: () -> Unit) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+                .padding(vertical = MaterialTheme.padding.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = selected, onClick = null)
+            Column(Modifier.padding(start = MaterialTheme.padding.medium)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(summary, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+
+    private fun startImport(uri: Uri, clean: Boolean, sourceSignedIn: Boolean) {
         lifecycleScope.launch {
             // The worker keeps a running restore and would drop this one
             if (BackupRestoreWorker.isRunning(workManager)) {
                 toast(MR.strings.restore_in_progress)
                 return@launch
             }
-            BackupRestoreWorker.start(workManager, uri, RestoreOptions())
+            BackupRestoreWorker.start(workManager, uri, RestoreOptions(), clean = clean)
             if (sourceSignedIn) {
                 toast(getString(ForkR.string.channel_import_sync_hint), Toast.LENGTH_LONG)
             } else {

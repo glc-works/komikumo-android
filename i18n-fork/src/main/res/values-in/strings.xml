@@ -900,7 +900,12 @@
     <string name="channel_transfer_sync_note">Cloud Sync tetap masuk hanya di aplikasi ini.</string>
     <string name="channel_transfer_failed">Gagal memindahkan data: %1$s</string>
     <string name="channel_import_title">Impor data dari %1$s</string>
-    <string name="channel_import_info">Pustaka, riwayat, kategori, dan pengaturan akan ditambahkan ke data aplikasi ini.</string>
+    <string name="channel_import_merge">Gabungkan</string>
+    <string name="channel_import_merge_summary">Tambahkan data ke data yang sudah ada di aplikasi ini</string>
+    <string name="channel_import_clean">Bersihkan</string>
+    <string name="channel_import_clean_summary">Ganti pustaka, riwayat, kategori, dan repo aplikasi ini dengan data yang diimpor</string>
+    <string name="channel_import_clean_warning">Ini menghapus pustaka, riwayat baca, kategori, pelacakan, dan repo aplikasi ini sebelum mengimpor. Bab yang sudah diunduh tetap ada di folder penyimpanan. Tindakan ini tidak bisa dibatalkan.</string>
+    <string name="channel_import_info">Pilih cara memasukkan pustaka, riwayat, kategori, dan pengaturan.</string>
     <string name="channel_import_action">Impor</string>
     <string name="channel_import_started">Mengimpor. Progres ditampilkan di notifikasi.</string>
     <string name="channel_import_sync_hint">Aplikasi lain masuk ke Cloud Sync. Masuk dengan akun yang sama (akun GLC Anda jika memakainya) di Pengaturan → Cloud Sync agar tetap tersinkron.</string>

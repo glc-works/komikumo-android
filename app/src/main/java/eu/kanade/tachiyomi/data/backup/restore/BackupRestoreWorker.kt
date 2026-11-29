@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
+import mihon.feature.transfer.ChannelImportCleaner
 import mihon.feature.transfer.ChannelTransfer
 import mihon.sync.engine.SyncCoordinator
 import tachiyomi.core.common.i18n.stringResource
@@ -41,6 +42,8 @@ class BackupRestoreWorker(private val context: Context, workerParams: WorkerPara
 
     // FORK -->
     @Inject private lateinit var syncCoordinator: SyncCoordinator
+
+    @Inject private lateinit var channelImportCleaner: ChannelImportCleaner
     // <-- FORK
 
     override suspend fun doWork(): Result {
@@ -59,6 +62,9 @@ class BackupRestoreWorker(private val context: Context, workerParams: WorkerPara
 
         return try {
             withContext(Dispatchers.IO) {
+                // FORK -->
+                if (inputData.getBoolean(CLEAN_KEY, false)) channelImportCleaner.clean()
+                // <-- FORK
                 backupRestorerFactory.create(notifier = notifier, isSync = isSync).restore(uri, options)
             }
             // FORK -->
@@ -104,11 +110,17 @@ class BackupRestoreWorker(private val context: Context, workerParams: WorkerPara
             uri: Uri,
             options: RestoreOptions,
             sync: Boolean = false,
+            // FORK -->
+            clean: Boolean = false,
+            // <-- FORK
         ) {
             val inputData = workDataOf(
                 LOCATION_URI_KEY to uri.toString(),
                 SYNC_KEY to sync,
                 OPTIONS_KEY to options.asBooleanArray(),
+                // FORK -->
+                CLEAN_KEY to clean,
+                // <-- FORK
             )
             val request = OneTimeWorkRequestBuilder<BackupRestoreWorker>()
                 .addTag(TAG)
@@ -128,3 +140,7 @@ private const val TAG = "BackupRestore"
 private const val LOCATION_URI_KEY = "location_uri" // String
 private const val SYNC_KEY = "sync" // Boolean
 private const val OPTIONS_KEY = "options" // BooleanArray
+
+// FORK -->
+private const val CLEAN_KEY = "clean" // Boolean
+// <-- FORK
