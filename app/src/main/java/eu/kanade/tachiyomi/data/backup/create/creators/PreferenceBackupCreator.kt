@@ -23,7 +23,10 @@ class PreferenceBackupCreator(
 ) {
 
     fun createApp(includePrivatePreferences: Boolean): List<BackupPreference> {
-        return preferenceStore.getAll().toBackupPreferences()
+        return preferenceStore.getAll()
+            // FORK: Cloud Sync settings belong to this install; a restored device id makes two installs one device
+            .filterKeys { !it.startsWith("sync_") }
+            .toBackupPreferences()
             .withPrivatePreferences(includePrivatePreferences)
     }
 
