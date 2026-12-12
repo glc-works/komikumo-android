@@ -2,6 +2,9 @@ pluginManagement {
     includeBuild("gradle/build-logic")
     repositories {
         google()
+        // FORK -->
+        maven(url = "https://maven-central.storage-download.googleapis.com/maven2")
+        // <-- FORK
         mavenCentral()
         gradlePluginPortal()
         maven(url = "https://www.jitpack.io")
@@ -26,6 +29,9 @@ dependencyResolutionManagement {
     @Suppress("UnstableApiUsage")
     repositories {
         google()
+        // FORK -->
+        maven(url = "https://maven-central.storage-download.googleapis.com/maven2")
+        // <-- FORK
         mavenCentral()
         maven(url = "https://www.jitpack.io")
     }
