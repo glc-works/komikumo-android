@@ -113,6 +113,36 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.skip {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  z-index: 60;
+  padding: 8px 14px;
+  border-radius: var(--radius-xs);
+  border: 2px solid var(--ink-line);
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-weight: 700;
+  transform: translateY(-220%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
 body {
   margin: 0;
   font-family: var(--font-sans);
@@ -627,6 +657,201 @@ h3 {
 .platform-sep {
   opacity: 0.45;
   user-select: none;
+}
+
+/* ==================== Smart Device Auto-Detector & Switcher ==================== */
+.smart-device-strip {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.smart-detect-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--ink-line);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink-shadow);
+}
+
+.device-picker {
+  position: relative;
+  display: inline-block;
+}
+
+.device-picker > summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px dashed var(--ink-line);
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  transition: background 120ms ease;
+}
+
+.device-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.device-picker > summary:hover,
+.device-picker[open] > summary {
+  background: var(--bg-elevated);
+  border-style: solid;
+}
+
+.device-picker-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  z-index: 35;
+  min-width: 280px;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 2px solid var(--ink-line);
+  box-shadow: var(--panel-shadow);
+  display: grid;
+  gap: 4px;
+}
+
+.device-opt {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  border: 1.5px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.device-opt strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.device-opt small {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.device-opt:hover {
+  background: var(--bg-subtle);
+}
+
+.device-opt[aria-checked="true"] {
+  background: var(--gold);
+  border-color: var(--ink-line);
+}
+
+.device-opt[aria-checked="true"] strong,
+.device-opt[aria-checked="true"] small {
+  color: var(--gold-ink);
+}
+
+.device-picker-footer {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1.5px dashed var(--border);
+  display: block;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent);
+  padding-bottom: 2px;
+}
+
+.post-download-hint {
+  margin-top: 14px;
+  padding: 13px 16px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--ok-soft);
+  border: 2px solid var(--ink-line);
+  box-shadow: 3px 3px 0 var(--ink-shadow);
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.post-download-hint[hidden] {
+  display: none;
+}
+
+.post-download-hint strong {
+  display: block;
+  margin-bottom: 3px;
+}
+
+.post-download-hint .hint-actions {
+  margin-top: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Download Center Smart Device Banner */
+.dl-smart-banner {
+  margin-bottom: 24px;
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  border: 2.5px solid var(--ink-line);
+  box-shadow: var(--panel-shadow);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 22px;
+}
+
+.dl-smart-copy {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.dl-smart-copy h2 {
+  font-size: clamp(20px, 2.2vw, 25px);
+  margin-top: 8px;
+}
+
+.dl-smart-copy p {
+  margin: 5px 0 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.dl-smart-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.desktop-card.recommended {
+  background: var(--bg-subtle);
+  border-color: var(--accent);
+  box-shadow: 4px 4px 0 var(--ink-shadow);
 }
 
 /* ==================== Dual-Device Flagship Showcase (Desktop + Android) ==================== */

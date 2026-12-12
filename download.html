@@ -15,6 +15,11 @@
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://glc-works.github.io/mihon-sync/download.html" />
+    <meta property="og:image" content="https://glc-works.github.io/mihon-sync/assets/og-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#faf4e6" />
     <link rel="canonical" href="https://glc-works.github.io/mihon-sync/download.html" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -26,6 +31,7 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body data-page="download">
+    <a class="skip" href="#main" data-i18n="skip_main">Lompat ke konten utama</a>
     <header class="site-header">
       <div class="wrap header-inner">
         <div class="brand-group">
@@ -33,7 +39,7 @@
             <img src="./favicon.svg" alt="Mihon Sync" width="30" height="30" />
             <span>Mihon Sync</span>
           </a>
-          <a class="version-chip" href="./changelogs.html" data-live-version>v0.21.3-sync.42</a>
+          <a class="version-chip" href="./changelogs.html" data-live-version>v0.21.3-sync.49</a>
         </div>
 
         <nav class="nav-links" aria-label="Main navigation">
@@ -66,7 +72,7 @@
       </nav>
     </div>
 
-    <main>
+    <main id="main">
       <section class="page-hero">
         <div class="wrap">
           <p class="kicker" data-i18n="dl_kicker">MULTI-PLATFORM DOWNLOAD CENTER</p>
@@ -79,13 +85,40 @@
 
       <section class="section-tight" id="android">
         <div class="wrap">
+          <div class="dl-smart-banner" id="dl-smart-banner" aria-label="Recommended build for this device">
+            <div class="dl-smart-copy">
+              <span class="comic-sticker gold" id="dl-smart-badge" data-i18n="smart_rec_badge">COCOK UNTUK PERANGKAT INI</span>
+              <h2 id="dl-smart-title">Standard APK (ARM64-v8a)</h2>
+              <p id="dl-smart-reason" data-i18n="smart_detecting">Mendeteksi perangkatmu…</p>
+            </div>
+            <div class="dl-smart-actions">
+              <a id="dl-smart-cta" class="btn btn-primary" href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.49/mihon-sync-v0.21.3-sync.49-arm64-v8a.apk" data-smart-download="dl-banner">
+                <span id="dl-smart-cta-label" data-i18n="btn_download">Unduh</span>
+                <span id="dl-smart-cta-ver" class="inline-code" style="background: rgba(24,22,20,0.22); border-color: rgba(255,255,255,0.25); color: #fff;" data-live-version>v0.21.3-sync.49</span>
+              </a>
+              <details class="device-picker" id="dl-device-picker">
+                <summary data-i18n="smart_switch_btn">Bukan perangkatmu? Pilih lain ▾</summary>
+                <div class="device-picker-menu" role="radiogroup" aria-label="Choose device build" data-device-picker-list></div>
+              </details>
+            </div>
+          </div>
+
+          <div id="post-download-hint" class="post-download-hint" style="margin-top: 0; margin-bottom: 22px;" hidden>
+            <strong data-i18n="post_dl_title">Unduhan dimulai! Langkah selanjutnya:</strong>
+            <span data-i18n="post_dl_body">Buka berkas .apk setelah selesai turun → aktifkan "Install unknown apps" → buat folder MihonSync → tambahkan repo ekstensi.</span>
+            <div class="hint-actions">
+              <a class="btn btn-secondary btn-sm" href="./docs.html#getting-started" data-i18n="post_dl_guide">Buka Panduan 5 Langkah →</a>
+              <a class="btn btn-ghost btn-sm" href="./faq.html#browse-extensions" data-i18n="post_dl_faq">FAQ Pasang Ekstensi</a>
+            </div>
+          </div>
+
           <div class="download-layout">
             <div class="dl-card">
               <div class="dl-card-head">
                 <div>
                   <h2 style="font-size: 24px;">Android Phone &amp; Tablet</h2>
                   <div class="release-meta-line">
-                    <span id="release-version" class="badge-tag">v0.21.3-sync.42 · Rilis stabil</span>
+                    <span id="release-version" class="badge-tag">v0.21.3-sync.49 · Rilis stabil</span>
                     <span id="release-date" data-i18n="loading_date">Memuat rilis terbaru…</span>
                   </div>
                 </div>
@@ -100,12 +133,12 @@
               </p>
 
               <div class="variant-list">
-                <div class="variant-row recommended">
+                <div class="variant-row recommended" id="row-arm64">
                   <div class="variant-info">
                     <strong data-i18n="dl_primary_title">Standard APK (ARM64-v8a) · Direkomendasikan</strong>
                     <span id="btn-download-primary-sub">Mayoritas HP &amp; tablet Android modern (64-bit) · ~44 MB</span>
                   </div>
-                  <a id="btn-download-primary" class="btn btn-primary btn-sm" href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.42/mihon-sync-v0.21.3-sync.42-arm64-v8a.apk" data-i18n="btn_download">Unduh</a>
+                  <a id="btn-download-primary" class="btn btn-primary btn-sm" data-apk-trigger href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.49/mihon-sync-v0.21.3-sync.49-arm64-v8a.apk" data-i18n="btn_download">Unduh</a>
                 </div>
 
                 <div class="variant-row" id="row-nogms">
@@ -113,7 +146,7 @@
                     <strong data-i18n="dl_nogms_title">No-GMS APK (Huawei / HarmonyOS 2–4)</strong>
                     <span id="btn-download-nogms-sub">Bebas Google Play Services &amp; Firebase, tetap mendukung OIDC &amp; upgrade in-place</span>
                   </div>
-                  <a id="btn-download-nogms" class="btn btn-secondary btn-sm" href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.42/mihon-sync-v0.21.3-sync.42-nogms_arm64-v8a.apk" data-i18n="btn_download">Unduh</a>
+                  <a id="btn-download-nogms" class="btn btn-secondary btn-sm" data-apk-trigger href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.49/mihon-sync-v0.21.3-sync.49-nogms_arm64-v8a.apk" data-i18n="btn_download">Unduh</a>
                 </div>
 
                 <div class="variant-row" id="row-clean">
@@ -121,15 +154,15 @@
                     <strong data-i18n="dl_clean_title">Clean APK (AppGallery / Non-APK BYOR)</strong>
                     <span id="btn-download-clean-sub">Tanpa izin install APK eksternal; gunakan plugin portabel (.msync-src.json) &amp; Aidoku .aix</span>
                   </div>
-                  <a id="btn-download-clean" class="btn btn-secondary btn-sm" href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.42/mihon-sync-v0.21.3-sync.42-clean_arm64-v8a.apk" data-i18n="btn_download">Unduh</a>
+                  <a id="btn-download-clean" class="btn btn-secondary btn-sm" data-apk-trigger href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.49/mihon-sync-v0.21.3-sync.49-clean_arm64-v8a.apk" data-i18n="btn_download">Unduh</a>
                 </div>
 
-                <div class="variant-row">
+                <div class="variant-row" id="row-universal">
                   <div class="variant-info">
                     <strong data-i18n="dl_universal_title">Universal APK (Semua CPU)</strong>
                     <span id="btn-download-universal-sub">Kompatibel ARM64, ARMv7, dan x86_64 dalam satu berkas</span>
                   </div>
-                  <a id="btn-download-universal" class="btn btn-ghost btn-sm" href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.42/mihon-sync-v0.21.3-sync.42-universal.apk" data-i18n="btn_download">Unduh</a>
+                  <a id="btn-download-universal" class="btn btn-ghost btn-sm" data-apk-trigger href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.49/mihon-sync-v0.21.3-sync.49-universal.apk" data-i18n="btn_download">Unduh</a>
                 </div>
               </div>
 
@@ -214,7 +247,7 @@
           </div>
 
           <div class="desktop-grid">
-            <article class="desktop-card">
+            <article class="desktop-card" id="desk-card-linux">
               <div>
                 <h3>Linux (x86_64)</h3>
                 <p id="desk-linux-sub">Tauri v2 native binary (.tar.gz) · ~5.6 MB</p>
@@ -222,7 +255,7 @@
               <a id="desk-linux-btn" class="btn btn-secondary btn-sm" href="https://github.com/glc-works/msync/releases/download/desktop-v0.1.0/msync-desktop-v0.1.0-linux-x86_64.tar.gz" data-i18n="btn_download">Unduh</a>
             </article>
 
-            <article class="desktop-card">
+            <article class="desktop-card" id="desk-card-macos">
               <div>
                 <h3>macOS (Apple Silicon)</h3>
                 <p id="desk-macos-sub">Tauri v2 arm64 binary (.tar.gz) · ~5.3 MB</p>
@@ -230,7 +263,7 @@
               <a id="desk-macos-btn" class="btn btn-secondary btn-sm" href="https://github.com/glc-works/msync/releases/download/desktop-v0.1.0/msync-desktop-v0.1.0-macos-arm64.tar.gz" data-i18n="btn_download">Unduh</a>
             </article>
 
-            <article class="desktop-card">
+            <article class="desktop-card" id="desk-card-windows">
               <div>
                 <h3>Windows (x86_64)</h3>
                 <p id="desk-win-sub">Tauri v2 executable (.zip) · ~5.3 MB</p>
@@ -238,7 +271,7 @@
               <a id="desk-win-btn" class="btn btn-secondary btn-sm" href="https://github.com/glc-works/msync/releases/download/desktop-v0.1.0/msync-desktop-v0.1.0-windows-x86_64.zip" data-i18n="btn_download">Unduh</a>
             </article>
 
-            <article class="desktop-card">
+            <article class="desktop-card" id="desk-card-ios">
               <div>
                 <h3>Web PWA (iOS / Browser)</h3>
                 <p data-i18n="desk_pwa_sub">Langsung jalan di Safari iOS, iPadOS, Chrome, atau Firefox tanpa instalasi.</p>

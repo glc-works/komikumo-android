@@ -41,9 +41,19 @@ const COPY = {
     c2_b: "Delta Gzipped JSONL (atau vault terenkripsi .mse2) dikirim langsung ke GLC Drive, WebDAV, atau S3/R2.",
     c3_t: "Di Rumah · Desktop & Web PWA",
     c3_b: "Buka laptop atau iPad—pustaka, cover, kategori, dan halaman terakhirmu sudah rapi menunggu.",
+    skip_main: "Lompat ke konten utama",
     home_cta_dl: "Unduh untuk Android",
+    home_cta_guide: "Cara Install (5 Langkah)",
+    home_cta_all_dl: "Semua Versi & QR",
     home_cta_pwa: "Buka Web PWA ↗",
     home_cta_docs: "Baca Panduan",
+    smart_detecting: "Mendeteksi perangkatmu…",
+    smart_switch_btn: "Bukan perangkatmu? Pilih lain ▾",
+    smart_rec_badge: "COCOK UNTUK PERANGKAT INI",
+    post_dl_title: "Unduhan dimulai! Langkah selanjutnya:",
+    post_dl_body: 'Buka berkas .apk setelah selesai turun → aktifkan "Install unknown apps" → buat folder MihonSync → tambahkan repo ekstensi.',
+    post_dl_guide: "Buka Panduan 5 Langkah →",
+    post_dl_faq: "FAQ Pasang Ekstensi",
     home_platforms_label: "Tersedia di:",
     hero_try_pwa: "Coba Langsung di Browser ↗",
     hero_flagship_cap: "MSync Desktop & Web PWA — pustaka & progres bab sinkron 2 arah.",
@@ -435,9 +445,19 @@ const COPY = {
     c2_b: "A tiny Gzipped JSONL delta (or E2E-encrypted .mse2 vault) lands straight in your GLC Drive, WebDAV, or S3/R2.",
     c3_t: "Back Home · Desktop & Web PWA",
     c3_b: "Open your laptop or iPad—your library, covers, categories, and exact last page are already waiting.",
+    skip_main: "Skip to main content",
     home_cta_dl: "Download for Android",
+    home_cta_guide: "Install Guide (5 Steps)",
+    home_cta_all_dl: "All Versions & QR",
     home_cta_pwa: "Open Web PWA ↗",
     home_cta_docs: "Read the Docs",
+    smart_detecting: "Detecting your device…",
+    smart_switch_btn: "Wrong device? Pick another ▾",
+    smart_rec_badge: "RECOMMENDED FOR THIS DEVICE",
+    post_dl_title: "Download started! What to do next:",
+    post_dl_body: 'Open the .apk once downloaded → enable "Install unknown apps" → create a MihonSync folder → add an extension repo.',
+    post_dl_guide: "Open 5-Step Install Guide →",
+    post_dl_faq: "Extensions Install FAQ",
     home_platforms_label: "Available on:",
     hero_try_pwa: "Try Live in Browser ↗",
     hero_flagship_cap: "MSync Desktop & Web PWA — library & chapter progress synced 2-way.",
@@ -819,18 +839,405 @@ const FALLBACK_NOTES = {
 * Full Sync v1 compatibility with Mihon Sync \`v0.21.3-sync.42\``,
 };
 
-let currentLang = localStorage.getItem("mihon_sync_lang") || (navigator.language?.startsWith("id") ? "id" : "en");
+function detectDefaultLang() {
+  const saved = localStorage.getItem("mihon_sync_lang");
+  if (saved === "id" || saved === "en") return saved;
+  if (navigator.language?.toLowerCase().startsWith("id")) return "id";
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    if (/^Asia\/(Jakarta|Makassar|Jayapura|Pontianak)$/i.test(tz)) return "id";
+  } catch {
+    // Ignore Intl timezone lookup errors.
+  }
+  return "en";
+}
+
+let currentLang = detectDefaultLang();
 let currentChannel = "stable";
 let currentChangelogStream = "stable";
 let currentQrTarget = "arm64";
 let androidReleases = [];
 let desktopReleases = [];
+let latestStableTag = FALLBACK_TAG;
+let latestDesktopTag = DESKTOP_FALLBACK_TAG;
 let currentQrUrls = {
   arm64: FALLBACK_ARM64_URL,
   nogms: FALLBACK_NOGMS_ARM64_URL,
   clean: FALLBACK_CLEAN_ARM64_URL,
   universal: FALLBACK_UNIVERSAL_URL,
 };
+let currentDesktopUrls = {
+  linux: `${DESKTOP_RELEASES_URL}/download/${DESKTOP_FALLBACK_TAG}/msync-${DESKTOP_FALLBACK_TAG}-linux-x86_64.tar.gz`,
+  macos: `${DESKTOP_RELEASES_URL}/download/${DESKTOP_FALLBACK_TAG}/msync-${DESKTOP_FALLBACK_TAG}-macos-arm64.tar.gz`,
+  windows: `${DESKTOP_RELEASES_URL}/download/${DESKTOP_FALLBACK_TAG}/msync-${DESKTOP_FALLBACK_TAG}-windows-x86_64.zip`,
+  ios: "https://glc-works.github.io/msync/",
+};
+
+const DEVICE_ORDER = [
+  "android-arm64",
+  "android-huawei",
+  "android-clean",
+  "android-universal",
+  "ios",
+  "windows",
+  "macos",
+  "linux",
+];
+
+const DEVICE_META = {
+  "android-arm64": {
+    kind: "apk",
+    rowId: "row-arm64",
+    id: {
+      device: "Android (64-bit)",
+      short: "Android · Standard ARM64",
+      cta: "Unduh APK Android (ARM64)",
+      title: "Standard APK (ARM64-v8a)",
+      reason: "Direkomendasikan untuk hampir semua HP & tablet Android modern (Samsung, Xiaomi, Pixel, Oppo, Vivo, dll.).",
+      optSub: "Mayoritas HP & tablet Android modern (64-bit)",
+    },
+    en: {
+      device: "Android (64-bit)",
+      short: "Android · Standard ARM64",
+      cta: "Download Android APK (ARM64)",
+      title: "Standard APK (ARM64-v8a)",
+      reason: "Recommended for almost all modern 64-bit Android phones & tablets (Samsung, Xiaomi, Pixel, Oppo, etc.).",
+      optSub: "Most modern 64-bit Android phones & tablets",
+    },
+  },
+  "android-huawei": {
+    kind: "apk",
+    rowId: "row-nogms",
+    id: {
+      device: "Huawei / HarmonyOS",
+      short: "Huawei · No-GMS APK",
+      cta: "Unduh APK Huawei (No-GMS)",
+      title: "No-GMS APK (Huawei / HarmonyOS)",
+      reason: "Bebas Google Play Services & Firebase; login OIDC GLC Drive & pembaruan langsung tetap lancar di HP Huawei.",
+      optSub: "Huawei / HarmonyOS 2–4 tanpa Google Play Services",
+    },
+    en: {
+      device: "Huawei / HarmonyOS",
+      short: "Huawei · No-GMS APK",
+      cta: "Download Huawei APK (No-GMS)",
+      title: "No-GMS APK (Huawei / HarmonyOS)",
+      reason: "Zero Google Play Services & Firebase; keeps GLC OIDC sign-in and in-place upgrades working on Huawei devices.",
+      optSub: "Huawei / HarmonyOS 2–4 without Google Play Services",
+    },
+  },
+  "android-clean": {
+    kind: "apk",
+    rowId: "row-clean",
+    id: {
+      device: "Android Clean (BYOR)",
+      short: "Android · Clean Non-APK",
+      cta: "Unduh APK Clean (BYOR)",
+      title: "Clean APK (Non-APK BYOR)",
+      reason: "Tanpa izin install APK eksternal (ramah AppGallery/EMUI); gunakan Portable Plugins (.msync-src.json) & Aidoku .aix.",
+      optSub: "Tanpa izin install APK eksternal (Portable / Aidoku)",
+    },
+    en: {
+      device: "Android Clean (BYOR)",
+      short: "Android · Clean Non-APK",
+      cta: "Download Clean APK (BYOR)",
+      title: "Clean APK (Non-APK BYOR)",
+      reason: "Zero external APK installer permissions (AppGallery-friendly); uses Portable Plugins (.msync-src.json) & Aidoku .aix.",
+      optSub: "Zero APK-installer permissions (Portable / Aidoku)",
+    },
+  },
+  "android-universal": {
+    kind: "apk",
+    rowId: "row-universal",
+    id: {
+      device: "Android (Semua CPU)",
+      short: "Android · Universal APK",
+      cta: "Unduh APK Universal",
+      title: "Universal APK (Semua CPU)",
+      reason: "Mencakup ARM64, ARMv7 (32-bit), dan x86_64 dalam satu file—pilih ini jika HP lawas atau ragu dengan arsitektur CPU.",
+      optSub: "Untuk HP Android lawas (32-bit) / semua arsitektur CPU",
+    },
+    en: {
+      device: "Android (All CPUs)",
+      short: "Android · Universal APK",
+      cta: "Download Universal APK",
+      title: "Universal APK (All CPUs)",
+      reason: "Bundles ARM64, ARMv7 (32-bit), and x86_64 in one package—pick this for older phones or if unsure about CPU ABI.",
+      optSub: "Older 32-bit Android phones or unsure CPU ABI",
+    },
+  },
+  ios: {
+    kind: "pwa",
+    deskCardId: "desk-card-ios",
+    id: {
+      device: "iPhone / iPad (iOS)",
+      short: "iOS · MSync Web PWA",
+      cta: "Buka MSync Web PWA ↗",
+      title: "MSync Web PWA (iPhone / iPadOS)",
+      reason: "Di iPhone/iPad tidak perlu file APK: buka MSync Web PWA di Safari lalu ketuk Share → Add to Home Screen.",
+      optSub: "Langsung jalan di Safari iPhone/iPad (Add to Home Screen)",
+    },
+    en: {
+      device: "iPhone / iPad (iOS)",
+      short: "iOS · MSync Web PWA",
+      cta: "Open MSync Web PWA ↗",
+      title: "MSync Web PWA (iPhone / iPadOS)",
+      reason: "No APK needed on iPhone/iPad: open MSync Web PWA in Safari and tap Share → Add to Home Screen.",
+      optSub: "Runs right in iOS/iPadOS Safari (Add to Home Screen)",
+    },
+  },
+  windows: {
+    kind: "desktop",
+    deskCardId: "desk-card-windows",
+    id: {
+      device: "Windows PC",
+      short: "Windows · MSync Desktop",
+      cta: "Unduh MSync Windows (.zip)",
+      title: "MSync Desktop untuk Windows (x86_64)",
+      reason: "Aplikasi PC native (Tauri v2 + Rust WASM) yang sinkron 2 arah dengan Android. Mau pasang di HP? Pilih Android di samping.",
+      optSub: "Windows x86_64 native (.zip) · sinkron 2 arah",
+    },
+    en: {
+      device: "Windows PC",
+      short: "Windows · MSync Desktop",
+      cta: "Download MSync Windows (.zip)",
+      title: "MSync Desktop for Windows (x86_64)",
+      reason: "Native PC client (Tauri v2 + Rust WASM) synced 2-way with Android. Installing on a phone? Switch to Android on the right.",
+      optSub: "Windows x86_64 native (.zip) · 2-way sync",
+    },
+  },
+  macos: {
+    kind: "desktop",
+    deskCardId: "desk-card-macos",
+    id: {
+      device: "macOS",
+      short: "macOS · MSync Desktop",
+      cta: "Unduh MSync macOS (arm64)",
+      title: "MSync Desktop untuk macOS (Apple Silicon)",
+      reason: "Aplikasi Mac native (Tauri v2 + Rust WASM) yang sinkron 2 arah dengan Android. Mau pasang di HP? Pilih Android di samping.",
+      optSub: "macOS Apple Silicon (.tar.gz) · sinkron 2 arah",
+    },
+    en: {
+      device: "macOS",
+      short: "macOS · MSync Desktop",
+      cta: "Download MSync macOS (arm64)",
+      title: "MSync Desktop for macOS (Apple Silicon)",
+      reason: "Native Mac client (Tauri v2 + Rust WASM) synced 2-way with Android. Installing on a phone? Switch to Android on the right.",
+      optSub: "macOS Apple Silicon (.tar.gz) · 2-way sync",
+    },
+  },
+  linux: {
+    kind: "desktop",
+    deskCardId: "desk-card-linux",
+    id: {
+      device: "Linux",
+      short: "Linux · MSync Desktop",
+      cta: "Unduh MSync Linux (.tar.gz)",
+      title: "MSync Desktop untuk Linux (x86_64)",
+      reason: "Aplikasi Linux native (Tauri v2 + Rust WASM) yang sinkron 2 arah dengan Android. Mau pasang di HP? Pilih Android di samping.",
+      optSub: "Linux x86_64 native (.tar.gz) · sinkron 2 arah",
+    },
+    en: {
+      device: "Linux",
+      short: "Linux · MSync Desktop",
+      cta: "Download MSync Linux (.tar.gz)",
+      title: "MSync Desktop for Linux (x86_64)",
+      reason: "Native Linux client (Tauri v2 + Rust WASM) synced 2-way with Android. Installing on a phone? Switch to Android on the right.",
+      optSub: "Linux x86_64 native (.tar.gz) · 2-way sync",
+    },
+  },
+};
+
+function detectDeviceTarget() {
+  const ua = navigator.userAgent || "";
+  const platform = navigator.userAgentData?.platform || navigator.platform || "";
+
+  if (/iphone|ipad|ipod/i.test(ua) || (/mac/i.test(platform) && navigator.maxTouchPoints > 1)) {
+    return "ios";
+  }
+  if (/android/i.test(ua) || /android/i.test(platform)) {
+    if (/huawei|harmonyos|hmscore|emui|honor/i.test(ua)) return "android-huawei";
+    if (/armv7|armeabi|i686|x86(?!_64)/i.test(ua)) return "android-universal";
+    return "android-arm64";
+  }
+  if (/mac/i.test(platform) || /mac os x/i.test(ua)) return "macos";
+  if (/win/i.test(platform) || /windows/i.test(ua)) return "windows";
+  if (/linux|x11/i.test(platform) || /linux/i.test(ua)) return "linux";
+  return "android-arm64";
+}
+
+const detectedDeviceId = detectDeviceTarget();
+let selectedDeviceId = (() => {
+  try {
+    const saved = sessionStorage.getItem("mihon_sync_device_override");
+    if (saved && DEVICE_META[saved]) return saved;
+  } catch {
+    // Ignore storage access restrictions.
+  }
+  return detectedDeviceId;
+})();
+
+function getSmartTargetInfo(targetId) {
+  const id = DEVICE_META[targetId] ? targetId : "android-arm64";
+  const entry = DEVICE_META[id];
+  const copy = entry[currentLang] || entry.id;
+  let url = currentQrUrls.arm64;
+  let ver = latestStableTag;
+  let external = false;
+
+  if (id === "android-huawei") url = currentQrUrls.nogms;
+  else if (id === "android-clean") url = currentQrUrls.clean;
+  else if (id === "android-universal") url = currentQrUrls.universal;
+  else if (id === "ios") {
+    url = currentDesktopUrls.ios;
+    ver = "Web PWA";
+    external = true;
+  } else if (id === "windows") {
+    url = currentDesktopUrls.windows;
+    ver = latestDesktopTag;
+  } else if (id === "macos") {
+    url = currentDesktopUrls.macos;
+    ver = latestDesktopTag;
+  } else if (id === "linux") {
+    url = currentDesktopUrls.linux;
+    ver = latestDesktopTag;
+  }
+
+  return { id, kind: entry.kind, rowId: entry.rowId, deskCardId: entry.deskCardId, copy, url, ver, external };
+}
+
+function renderDevicePickerMenus() {
+  const isId = currentLang === "id";
+  document.querySelectorAll("[data-device-picker-list]").forEach((menu) => {
+    menu.textContent = "";
+    DEVICE_ORDER.forEach((id) => {
+      const meta = DEVICE_META[id][currentLang] || DEVICE_META[id].id;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "device-opt";
+      btn.setAttribute("role", "radio");
+      btn.setAttribute("aria-checked", String(id === selectedDeviceId));
+      btn.dataset.deviceTarget = id;
+
+      const strong = document.createElement("strong");
+      const autoTag = id === detectedDeviceId ? (isId ? " · Perangkat ini" : " · This device") : "";
+      strong.textContent = `${meta.title}${autoTag}`;
+      const small = document.createElement("small");
+      small.textContent = meta.optSub;
+
+      btn.appendChild(strong);
+      btn.appendChild(small);
+      btn.addEventListener("click", () => {
+        selectedDeviceId = id;
+        try {
+          sessionStorage.setItem("mihon_sync_device_override", id);
+        } catch {
+          // Ignore storage restrictions.
+        }
+        renderSmartDeviceUI();
+        btn.closest("details")?.removeAttribute("open");
+      });
+      menu.appendChild(btn);
+    });
+
+    if (document.body.dataset.page === "home") {
+      const allLink = document.createElement("a");
+      allLink.className = "device-picker-footer";
+      allLink.href = "./download.html";
+      allLink.textContent = isId ? "Lihat semua varian, Nightly & QR Code →" : "See all builds, Nightly & QR Code →";
+      menu.appendChild(allLink);
+    }
+  });
+}
+
+function renderSmartDeviceUI() {
+  const info = getSmartTargetInfo(selectedDeviceId);
+  const isAuto = selectedDeviceId === detectedDeviceId;
+  const isId = currentLang === "id";
+
+  const heroCta = document.getElementById("hero-primary-cta");
+  const heroLabel = document.getElementById("hero-primary-label");
+  const heroVer = document.getElementById("hero-primary-ver");
+  const heroDetect = document.getElementById("hero-detect-text");
+
+  if (heroCta) {
+    heroCta.href = info.url;
+    if (info.external) {
+      heroCta.target = "_blank";
+      heroCta.rel = "noopener";
+    } else {
+      heroCta.removeAttribute("target");
+      heroCta.removeAttribute("rel");
+    }
+    heroCta.dataset.smartKind = info.kind;
+  }
+  if (heroLabel) heroLabel.textContent = info.copy.cta;
+  if (heroVer) heroVer.textContent = info.ver;
+  if (heroDetect) {
+    const prefix = isAuto ? (isId ? "Terdeteksi" : "Detected") : (isId ? "Dipilih" : "Selected");
+    heroDetect.textContent = `${prefix}: ${info.copy.short}`;
+  }
+
+  const dlBadge = document.getElementById("dl-smart-badge");
+  const dlTitle = document.getElementById("dl-smart-title");
+  const dlReason = document.getElementById("dl-smart-reason");
+  const dlCta = document.getElementById("dl-smart-cta");
+  const dlCtaLabel = document.getElementById("dl-smart-cta-label");
+  const dlCtaVer = document.getElementById("dl-smart-cta-ver");
+
+  if (dlBadge) {
+    dlBadge.textContent = isAuto
+      ? isId
+        ? `TERDETEKSI: ${info.copy.device.toUpperCase()}`
+        : `DETECTED: ${info.copy.device.toUpperCase()}`
+      : isId
+        ? `DIPILIH: ${info.copy.device.toUpperCase()}`
+        : `SELECTED: ${info.copy.device.toUpperCase()}`;
+  }
+  if (dlTitle) dlTitle.textContent = info.copy.title;
+  if (dlReason) dlReason.textContent = info.copy.reason;
+  if (dlCta) {
+    dlCta.href = info.url;
+    if (info.external) {
+      dlCta.target = "_blank";
+      dlCta.rel = "noopener";
+    } else {
+      dlCta.removeAttribute("target");
+      dlCta.removeAttribute("rel");
+    }
+    dlCta.dataset.smartKind = info.kind;
+  }
+  if (dlCtaLabel) dlCtaLabel.textContent = info.copy.cta;
+  if (dlCtaVer) dlCtaVer.textContent = info.ver;
+
+  ["row-arm64", "row-nogms", "row-clean", "row-universal"].forEach((rid) => {
+    const el = document.getElementById(rid);
+    if (el) el.classList.toggle("recommended", info.rowId ? rid === info.rowId : rid === "row-arm64");
+  });
+  ["desk-card-linux", "desk-card-macos", "desk-card-windows", "desk-card-ios"].forEach((cid) => {
+    const el = document.getElementById(cid);
+    if (el) el.classList.toggle("recommended", cid === info.deskCardId);
+  });
+
+  if (info.kind === "apk" && document.getElementById("qr-preview")) {
+    const qrMap = {
+      "android-arm64": "arm64",
+      "android-huawei": "nogms",
+      "android-clean": "clean",
+      "android-universal": "universal",
+    };
+    if (qrMap[info.id]) {
+      currentQrTarget = qrMap[info.id];
+      renderQr();
+    }
+  }
+
+  renderDevicePickerMenus();
+}
+
+function showPostDownloadHint() {
+  const hint = document.getElementById("post-download-hint");
+  if (hint) hint.hidden = false;
+}
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "";
@@ -876,6 +1283,7 @@ function applyCopy(lang) {
   renderAndroidDownload(pickAndroidRelease(currentChannel));
   renderDesktopDownload(pickDesktopRelease());
   renderChangelogs(currentChangelogStream);
+  renderSmartDeviceUI();
 }
 
 /** Safe Markdown subset renderer using DOM nodes (no untrusted innerHTML). */
@@ -1079,6 +1487,7 @@ function renderAndroidDownload(release) {
   const githubBtn = document.getElementById("btn-release-github");
   if (githubBtn) githubBtn.href = release?.html_url || RELEASES_URL;
 
+  if (stable && tag) latestStableTag = tag;
   currentQrUrls = {
     arm64: primaryUrl,
     nogms: nogmsUrl,
@@ -1096,6 +1505,7 @@ function renderAndroidDownload(release) {
         const link = document.createElement("a");
         link.className = "asset-chip";
         link.href = asset.browser_download_url;
+        link.addEventListener("click", showPostDownloadHint);
         link.appendChild(document.createTextNode(`${asset.name} `));
         const sm = document.createElement("small");
         sm.textContent = formatBytes(asset.size);
@@ -1112,10 +1522,12 @@ function renderAndroidDownload(release) {
     if (clDate) clDate.textContent = release?.published_at ? formatDate(release.published_at, currentLang) : "";
     renderMarkdownSafe(clBody, release?.body || FALLBACK_NOTES.stable);
   }
+  renderSmartDeviceUI();
 }
 
 function renderDesktopDownload(release) {
   const tag = release?.tag_name || DESKTOP_FALLBACK_TAG;
+  latestDesktopTag = tag;
   const assets = Array.isArray(release?.assets) ? release.assets : [];
 
   const verEl = document.getElementById("desktop-version");
@@ -1130,6 +1542,9 @@ function renderDesktopDownload(release) {
   const win = assets.find((a) => /windows-x86_64\.zip$/i.test(a.name));
   const sha = assets.find((a) => /^SHA256SUMS\.txt$/i.test(a.name));
 
+  if (linux?.browser_download_url) currentDesktopUrls.linux = linux.browser_download_url;
+  if (macos?.browser_download_url) currentDesktopUrls.macos = macos.browser_download_url;
+  if (win?.browser_download_url) currentDesktopUrls.windows = win.browser_download_url;
   if (shaEl && sha) shaEl.href = sha.browser_download_url;
 
   const updateDesk = (btnId, subId, asset, label) => {
@@ -1142,6 +1557,7 @@ function renderDesktopDownload(release) {
   updateDesk("desk-linux-btn", "desk-linux-sub", linux, "Tauri v2 native binary (.tar.gz)");
   updateDesk("desk-macos-btn", "desk-macos-sub", macos, "Tauri v2 arm64 binary (.tar.gz)");
   updateDesk("desk-win-btn", "desk-win-sub", win, "Tauri v2 executable (.zip)");
+  renderSmartDeviceUI();
 }
 
 function renderChangelogs(stream) {
@@ -1503,6 +1919,34 @@ function initFaqTools() {
   items.forEach((it) => it.addEventListener("toggle", updateExpandLabel));
 }
 
+function initSmartDevicePicker() {
+  const pickers = Array.from(document.querySelectorAll("details.device-picker"));
+  if (pickers.length) {
+    document.addEventListener("click", (e) => {
+      pickers.forEach((p) => {
+        if (p.open && !p.contains(e.target)) p.open = false;
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        pickers.forEach((p) => {
+          p.open = false;
+        });
+      }
+    });
+  }
+
+  document.querySelectorAll("[data-smart-download]").forEach((el) => {
+    el.addEventListener("click", () => {
+      if (el.dataset.smartKind === "apk") showPostDownloadHint();
+    });
+  });
+
+  document.querySelectorAll("[data-apk-trigger]").forEach((el) => {
+    el.addEventListener("click", showPostDownloadHint);
+  });
+}
+
 function initThemeAndNav() {
   const saved = localStorage.getItem("mihon_sync_theme") || "light";
   document.documentElement.setAttribute("data-theme", saved === "dark" ? "dark" : "light");
@@ -1532,6 +1976,7 @@ function initThemeAndNav() {
 
 document.addEventListener("DOMContentLoaded", () => {
   initThemeAndNav();
+  initSmartDevicePicker();
   initSyncSimulator();
   initVaultSwitcher();
   initDocsTools();

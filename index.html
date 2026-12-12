@@ -15,8 +15,28 @@
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://glc-works.github.io/mihon-sync/" />
+    <meta property="og:image" content="https://glc-works.github.io/mihon-sync/assets/og-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#faf4e6" />
     <link rel="canonical" href="https://glc-works.github.io/mihon-sync/" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Mihon Sync",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Android, HarmonyOS, Linux, macOS, Windows, iOS (Web PWA)",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "url": "https://glc-works.github.io/mihon-sync/",
+        "downloadUrl": "https://glc-works.github.io/mihon-sync/download.html",
+        "codeRepository": "https://github.com/glc-works/mihon-sync",
+        "author": { "@type": "Organization", "name": "GLC Works", "url": "https://github.com/glc-works" }
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -26,6 +46,7 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body data-page="home">
+    <a class="skip" href="#main" data-i18n="skip_main">Lompat ke konten utama</a>
     <header class="site-header">
       <div class="wrap header-inner">
         <div class="brand-group">
@@ -33,7 +54,7 @@
             <img src="./favicon.svg" alt="Mihon Sync" width="30" height="30" />
             <span>Mihon Sync</span>
           </a>
-          <a class="version-chip" href="./changelogs.html" data-live-version>v0.21.3-sync.42</a>
+          <a class="version-chip" href="./changelogs.html" data-live-version>v0.21.3-sync.49</a>
         </div>
 
         <nav class="nav-links" aria-label="Main navigation">
@@ -66,7 +87,7 @@
       </nav>
     </div>
 
-    <main>
+    <main id="main">
       <section class="hero">
         <div class="wrap">
           <div class="hero-split">
@@ -87,16 +108,36 @@
               </div>
 
               <div class="hero-actions">
-                <a class="btn btn-primary" href="./download.html" id="hero-primary-cta">
-                  <span data-i18n="home_cta_dl">Unduh untuk Android</span>
-                  <span class="inline-code" style="background: rgba(24,22,20,0.22); border-color: rgba(255,255,255,0.25); color: #fff;" data-live-version>v0.21.3-sync.42</span>
+                <a class="btn btn-primary" href="./download.html" id="hero-primary-cta" data-smart-download="hero">
+                  <span id="hero-primary-label" data-i18n="home_cta_dl">Unduh untuk Android</span>
+                  <span id="hero-primary-ver" class="inline-code" style="background: rgba(24,22,20,0.22); border-color: rgba(255,255,255,0.25); color: #fff;" data-live-version>v0.21.3-sync.49</span>
                 </a>
-                <a class="btn btn-secondary" href="https://glc-works.github.io/msync/" target="_blank" rel="noopener" data-i18n="home_cta_pwa">
-                  Buka Web PWA ↗
+                <a class="btn btn-secondary" href="./docs.html#getting-started" data-i18n="home_cta_guide">
+                  Cara Install (5 Langkah)
                 </a>
-                <a class="btn btn-ghost" href="./docs.html" data-i18n="home_cta_docs">
-                  Baca Panduan
+                <a class="btn btn-ghost" href="./download.html" data-i18n="home_cta_all_dl">
+                  Semua Versi &amp; QR
                 </a>
+              </div>
+
+              <div class="smart-device-strip" id="smart-device-strip">
+                <span class="smart-detect-badge">
+                  <span class="status-dot" style="width:7px;height:7px;" aria-hidden="true"></span>
+                  <span id="hero-detect-text" data-i18n="smart_detecting">Mendeteksi perangkatmu…</span>
+                </span>
+                <details class="device-picker" id="hero-device-picker">
+                  <summary data-i18n="smart_switch_btn">Bukan perangkatmu? Pilih lain ▾</summary>
+                  <div class="device-picker-menu" role="radiogroup" aria-label="Choose device build" data-device-picker-list></div>
+                </details>
+              </div>
+
+              <div id="post-download-hint" class="post-download-hint" hidden>
+                <strong data-i18n="post_dl_title">Unduhan dimulai! Langkah selanjutnya:</strong>
+                <span data-i18n="post_dl_body">Buka berkas .apk setelah selesai turun → aktifkan "Install unknown apps" → buat folder MihonSync → tambahkan repo ekstensi.</span>
+                <div class="hint-actions">
+                  <a class="btn btn-secondary btn-sm" href="./docs.html#getting-started" data-i18n="post_dl_guide">Buka Panduan 5 Langkah →</a>
+                  <a class="btn btn-ghost btn-sm" href="./faq.html#browse-extensions" data-i18n="post_dl_faq">FAQ Pasang Ekstensi</a>
+                </div>
               </div>
 
               <div class="platform-strip">
