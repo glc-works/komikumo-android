@@ -47,6 +47,7 @@ fun MoreAccountSyncCard(
     onClickSyncNow: () -> Unit,
     onClickOpenSyncSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onClickSignUpGlc: (() -> Unit)? = null,
 ) {
     val haptics = rememberMihonHaptics()
     val tone = MoreSyncCardFormatter.resolveTone(status)
@@ -104,7 +105,7 @@ fun MoreAccountSyncCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = stringResource(ForkR.string.more_sync_card_sign_in_subtitle),
+                            text = stringResource(ForkR.string.glc_ecosystem_benefit_caption),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
@@ -123,7 +124,7 @@ fun MoreAccountSyncCard(
                             onClickSignInGlc()
                         },
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Person,
@@ -131,11 +132,41 @@ fun MoreAccountSyncCard(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = stringResource(ForkR.string.more_sync_card_sign_in_action))
+                        Text(
+                            text = stringResource(ForkR.string.more_sync_card_sign_in_action),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
+                    if (onClickSignUpGlc != null) {
+                        FilledTonalButton(
+                            onClick = {
+                                haptics(MihonHapticKind.ACTION_CONFIRM)
+                                onClickSignUpGlc()
+                            },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(ForkR.string.glc_free_signup_short),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        TextButton(
+                            onClick = onClickOpenSyncSettings,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            Text(text = stringResource(ForkR.string.more_sync_card_other_backends))
+                        }
+                    }
+                }
+                if (onClickSignUpGlc != null) {
                     TextButton(
                         onClick = onClickOpenSyncSettings,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.align(Alignment.End),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     ) {
                         Text(text = stringResource(ForkR.string.more_sync_card_other_backends))
                     }

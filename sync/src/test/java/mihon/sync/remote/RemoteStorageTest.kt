@@ -89,5 +89,14 @@ class RemoteStorageTest {
         url shouldStartWith "https://account.glcode.id/oauth/authorize?"
         url shouldContain "code_challenge_method=S256"
         url shouldContain "drive"
+
+        val signUpUrl = PkceHelper.buildAuthorizeUrl(
+            issuerUrl = "https://account.glcode.id",
+            clientId = "mihon-client-id",
+            redirectUri = "id.glcode.mihonsync:/oauth/callback",
+            session = session,
+            prompt = PkceHelper.PROMPT_CREATE,
+        )
+        signUpUrl shouldContain "prompt=create"
     }
 }

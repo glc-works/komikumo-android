@@ -143,7 +143,7 @@ internal class GuidesStep(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
-                                GlcSyncAuthLauncher.startSignIn(context, coordinator)
+                                GlcSyncAuthLauncher.startSignUp(context, coordinator)
                             },
                         ) {
                             Icon(
@@ -152,8 +152,22 @@ internal class GuidesStep(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
+                            Text(androidStringResource(ForkR.string.glc_free_signup_cta))
+                        }
+                        FilledTonalButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
+                                GlcSyncAuthLauncher.startSignIn(context, coordinator)
+                            },
+                        ) {
                             Text(androidStringResource(ForkR.string.onboarding_account_sign_in_button))
                         }
+                        Text(
+                            text = androidStringResource(ForkR.string.glc_ecosystem_benefit_caption),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         TextButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {

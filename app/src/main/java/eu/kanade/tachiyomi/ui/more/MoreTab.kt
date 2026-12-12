@@ -148,6 +148,9 @@ fun MoreTab() {
         onClickSignInGlc = {
             GlcSyncAuthLauncher.startSignIn(context, syncCoordinator)
         },
+        onClickSignUpGlc = {
+            GlcSyncAuthLauncher.startSignUp(context, syncCoordinator)
+        },
         onClickSyncNow = {
             scope.launch {
                 val res = syncCoordinator.syncNow()

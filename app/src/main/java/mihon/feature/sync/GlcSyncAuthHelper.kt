@@ -33,13 +33,22 @@ import eu.kanade.tachiyomi.BuildConfig
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.sync.auth.GlcPairingResult
+import mihon.sync.auth.PkceHelper
 import mihon.sync.engine.SyncCoordinator
 import mihon.i18n.fork.R as ForkR
 
 object GlcSyncAuthLauncher {
 
     fun startSignIn(context: Context, coordinator: SyncCoordinator) {
-        coordinator.beginGlcOidcSignIn()
+        launchOidc(context, coordinator, prompt = null)
+    }
+
+    fun startSignUp(context: Context, coordinator: SyncCoordinator) {
+        launchOidc(context, coordinator, prompt = PkceHelper.PROMPT_CREATE)
+    }
+
+    private fun launchOidc(context: Context, coordinator: SyncCoordinator, prompt: String?) {
+        coordinator.beginGlcOidcSignIn(prompt = prompt)
             .onSuccess { authUrl -> openAuthUrl(context, authUrl) }
             .onFailure {
                 Toast.makeText(
