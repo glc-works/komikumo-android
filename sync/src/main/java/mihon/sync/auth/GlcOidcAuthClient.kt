@@ -57,7 +57,7 @@ class GlcOidcAuthClient(
     // Scheme follows the applicationId so side-by-side builds each receive their own callback.
     private val redirectUri = "${context.packageName}:/oauth/callback"
 
-    fun beginAuthorization(): Result<String> {
+    fun beginAuthorization(prompt: String? = null): Result<String> {
         val clientId = SyncPreferences.DEFAULT_GLC_CLIENT_ID.trim()
         if (clientId.isEmpty()) {
             return Result.failure(IllegalStateException("GLC OIDC Client ID is not configured"))
@@ -71,6 +71,7 @@ class GlcOidcAuthClient(
             clientId = clientId,
             redirectUri = redirectUri,
             session = session,
+            prompt = prompt,
         )
         return Result.success(url)
     }

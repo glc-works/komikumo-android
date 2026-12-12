@@ -226,7 +226,7 @@ class SyncCoordinator(
         }
     }
 
-    fun beginGlcOidcSignIn(): Result<String> = glcAuthClient.beginAuthorization()
+    fun beginGlcOidcSignIn(prompt: String? = null): Result<String> = glcAuthClient.beginAuthorization(prompt = prompt)
 
     suspend fun completeGlcOidcCallback(
         code: String?,

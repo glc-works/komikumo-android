@@ -638,4 +638,7 @@
     <string name="extension_stores_empty_subtitle">Tempel URL indeks repo (mendukung Mihon APK index.min.json dan Non-APK / Aidoku index.json — tanpa perlu pasang APK terpisah).</string>
     <string name="extension_stores_add_cta">Tambah URL repo</string>
     <string name="extension_stores_input_hint">Mendukung Mihon APK (index.min.json) &amp; Non-APK / Aidoku (index.json)</string>
+    <string name="glc_free_signup_cta">Buat GLC ID gratis (500 MB)</string>
+    <string name="glc_free_signup_short">Daftar gratis</string>
+    <string name="glc_ecosystem_benefit_caption">Gratis email @glmail.id + 500 MB Drive sync, vault terenkripsi &amp; Passkey — cukup username &amp; kata sandi.</string>
 </resources>

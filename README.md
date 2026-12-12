@@ -24,23 +24,31 @@ Read manga, webtoons, and comics across your Android phone and tablet with zero-
 
 - **Landing page (easiest on Android):** <https://glc-works.github.io/mihon-sync/>
 - **GitHub Releases:** <https://github.com/glc-works/mihon-sync/releases>
+- **Obtainium 1-click preset:** import [`obtainium-preset.json`](https://raw.githubusercontent.com/glc-works/mihon-sync/main/obtainium-preset.json) directly into Obtainium for automatic signed updates
 - **Package ID:** `id.glcode.mihonsync` (installs cleanly side-by-side with official Mihon `app.mihon`)
 - **Requires:** Android 8.0 (API 26) or higher
+
+### APK Variants & Privacy Transparency
+
+| Variant | Google / Firebase | Best for |
+| :--- | :--- | :--- |
+| **`standard`** (`arm64-v8a`, `armeabi-v7a`, `universal`) | Optional Crashlytics & Analytics (can be toggled in Settings → Data & storage) | Most Android users who want crash reporting to help improve stability |
+| **`clean`** (`clean_arm64-v8a`, `clean_universal`) | **Zero Firebase / zero telemetry** (keeps Android WebView & system APIs) | Privacy-focused FOSS users who want completely telemetry-free builds |
+| **`nogms`** (`nogms_arm64-v8a`, `nogms_universal`) | **Zero GMS & zero Firebase** | De-Googled devices (GrapheneOS, LineageOS without GApps, HarmonyOS) |
 
 ## What's Added Over Upstream Mihon
 
 ### 1. Zero-Server Per-Device Delta Sync (`:sync`)
 - **No sync server required:** each device only writes to its own remote folder (`devices/<device_id>/head.json`, `ops/*.jsonl.gz`, and periodic `snapshot-*.jsonl.gz` compaction) — zero cross-device write races and `< 2 KB` gzipped deltas.
 - **Storage backends:**
-  - **1-click GLC Account → GLC Drive** (OIDC PKCE via `account.glcode.id`, with multi-mailbox selection and device token revocation on disconnect)
-  - **Custom WebDAV** (Basic Auth)
+  - **1-tap Free GLC ID (`@glmail.id` + 500 MB Drive/Mail)** via OIDC PKCE (`account.glcode.id`, supports Passkey, multi-mailbox selection, and device token revocation on disconnect — sign up with username & password only, no credit card or external email required)
+  - **Custom WebDAV** (Basic Auth — Nextcloud, Koofr, Box, rclone)
   - **Custom S3-compatible** (AWS SigV4 — works with Cloudflare R2, MinIO, AWS S3, Backblaze B2, etc.)
-- **Encrypted credentials at rest:** tokens, passwords, and secret keys are stored with AndroidKeyStore AES-256-GCM.
-- **v1 Sync Scope:**
+- **Encrypted credentials & multi-profile vaults:** tokens, passwords, and secret keys use AndroidKeyStore AES-256-GCM, and optional **MSE2** end-to-end encryption isolates Private Vault profiles completely.
+- **Sync Scope:**
   - Reading history (`read_at`, `read_duration`) + delete & clear-all tombstones (anti-zombie)
   - Chapter progress (`read`, debounced mid-chapter `last_page_read`, `bookmark`) + LWW conflict protection + lightweight metadata stubs so history renders immediately on new devices
-  - Library favorites (+ un-favorite tombstones) & Categories (create, rename, reorder, delete)
-  - Extension Stores (`ExtensionStoreRepository`)
+  - Library favorites (+ un-favorite tombstones), Categories, Extension Stores, Portable WASM repos, and Tracker bindings
 
 ### 2. Smooth Source Migration (`MigrateMangaUseCase`)
 - Migrates **reading history** and mid-chapter **`last_page_read`** alongside read/bookmark flags and fetch dates.
@@ -49,14 +57,13 @@ Read manga, webtoons, and comics across your Android phone and tablet with zero-
 - Publishes a single atomic **`MANGA_MIGRATED`** sync event with a `MANGA_MIGRATED_FROM` tombstone so stale deltas from peer devices never resurrect the old source entry as a zombie.
 
 ### 3. Low-Conflict Architecture & 100% Extension Compatibility
-- **Zero edits** to `:source-api`, `:domain`, `:data`, `NetworkHelper`/Cloudflare, `MetroInjektRegistrar` (7 `Injekt` bindings), `ExtensionLoader`, core `.sqm` migrations, or `.tachibk` backup/restore.
+- **Zero edits** to `:source-api`, `:data` core schemas/migrations, `NetworkHelper`/Cloudflare, `MetroInjektRegistrar` (7 `Injekt` bindings), `ExtensionLoader`, or `.tachibk` backup/restore.
 - Isolated into `:sync`, `:i18n-fork`, `gradle/fork.versions.toml`, and a separate local SQLite database (`sync_state.db`) using Metro `@ContributesBinding(replaces = [...])` repository decorators and minimal `// FORK -->` hooks in `:app`.
-- Upstream Mihon Firebase/Crashlytics telemetry is disabled by default for the fork package.
 
 ## Quick Setup
 
-1. Install **Mihon Sync** from <https://glc-works.github.io/mihon-sync/>.
-2. Open **Settings → Cloud Sync** and tap **Sign in with GLC Account** (or configure Custom WebDAV / S3).
+1. Install **Mihon Sync** from <https://glc-works.github.io/mihon-sync/> (or via Obtainium).
+2. In Onboarding or **More → GLC Account**, tap **Create free GLC ID (500 MB)** (or **Sign in** if you already have a GLC Account, or choose **WebDAV / S3**).
 3. Sign in with the same account on your tablet or second Android device — library, categories, reading history, and exact page progress sync automatically.
 
 ## Upstream & Credits

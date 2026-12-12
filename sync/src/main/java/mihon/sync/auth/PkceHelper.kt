@@ -37,6 +37,7 @@ object PkceHelper {
         redirectUri: String,
         session: PkceSession,
         scopes: List<String> = DEFAULT_SCOPES,
+        prompt: String? = null,
     ): String {
         val base = issuerUrl.trimEnd('/')
         return "$base/oauth/authorize".toHttpUrl().newBuilder()
@@ -47,12 +48,19 @@ object PkceHelper {
             .addQueryParameter("state", session.state)
             .addQueryParameter("code_challenge", session.codeChallenge)
             .addQueryParameter("code_challenge_method", "S256")
+            .apply {
+                if (!prompt.isNullOrBlank()) {
+                    addQueryParameter("prompt", prompt.trim())
+                }
+            }
             .build()
             .toString()
     }
 
     private fun base64Url(bytes: ByteArray): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
+    const val PROMPT_CREATE = "create"
 
     val DEFAULT_SCOPES = listOf("openid", "email", "profile", "offline_access", "drive")
 }

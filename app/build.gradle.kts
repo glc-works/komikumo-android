@@ -39,8 +39,8 @@ android {
         applicationId = "id.glcode.mihonsync"
         // <-- FORK
 
-        versionCode = 85
-        versionName = "0.21.3-sync.49"
+        versionCode = 86
+        versionName = "0.21.3-sync.50"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -194,11 +194,19 @@ android {
 
     // FORK -->
     testOptions {
+        unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             val rustLibDir = System.getenv("MSYNC_RUST_LIB_DIR")
             if (!rustLibDir.isNullOrBlank()) {
                 test.systemProperty("jna.library.path", rustLibDir)
             }
+            test.systemProperty(
+                "robolectric.dependency.repo.url",
+                System.getenv("ROBOLECTRIC_REPO_URL")
+                    ?: "https://maven-central.storage-download.googleapis.com/maven2",
+            )
+            // App bundles conscrypt-android (.so for Android ABI); disable Conscrypt under JVM Robolectric.
+            test.systemProperty("robolectric.conscryptMode", "OFF")
         }
     }
     // <-- FORK
@@ -360,6 +368,14 @@ dependencies {
     // Tests
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
+    // FORK -->
+    testImplementation(fork.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation(platform(libs.androidx.compose.bom))
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testRuntimeOnly(fork.junit.vintage.engine)
+    // <-- FORK
 
     // For detecting memory leaks; see https://square.github.io/leakcanary/
     // debugImplementation(libs.leakCanary.android)

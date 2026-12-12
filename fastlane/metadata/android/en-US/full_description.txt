@@ -1,9 +1,9 @@
-Features:
-* Read your way with customizable viewing modes, including traditional right-to-left, left-to-right, and long strip for webtoons.
-* Organize your collection into custom categories, see unread badges, and get automatic updates when new chapters drop.
-* Sync your reading progress automatically with popular services like MangaBaka, MyAnimeList, AniList, Kitsu, and more.
-* Download chapters for offline reading and easily back up your entire library and settings for safe keeping or device migration.
-* Enjoy a beautiful Material You interface with full theme customization, including a strict True Dark mode.
-* And much more...
+Mihon Sync is an open-source Android manga, webtoon, and comic reader forked from Mihon — built for effortless multi-device reading with full upstream extension and .tachibk backup compatibility.
 
-The developer of this application does not have any affiliation with the content providers available, and this application hosts zero content.
+Key features:
+• Zero-server per-device delta sync (< 2 KB gzipped updates) with anti-zombie tombstones and atomic migration sync.
+• Free GLC ID (@glmail.id + 500 MB Drive/Mail) 1-tap OIDC PKCE sign-up, plus BYO Custom WebDAV (Nextcloud, Koofr, rclone) and S3-compatible storage (Cloudflare R2, Backblaze B2, MinIO, AWS S3).
+• End-to-end encrypted multi-profile vaults (MSE2) with isolated Private Vault & NSFW separation.
+• Non-APK sandboxed WASM/Aidoku plugin support alongside full Mihon/Keiyoushi APK extension compatibility.
+• Smart Global Search (canonical tags, source groups, relevance scoring), Bulk Auto-Track, AniList/MAL list import, Duplicate Library Merger, and For You discovery.
+• Clean Material 3 UI with zero-Firebase `clean` and `nogms` release APKs available alongside `standard`.

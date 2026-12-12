@@ -1,0 +1,188 @@
+package mihon.feature.common
+
+import android.app.Application
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.mikepenz.markdown.model.parseMarkdown
+import eu.kanade.presentation.more.NewUpdateScreen
+import eu.kanade.presentation.more.settings.screen.browse.components.ExtensionStoresContent
+import eu.kanade.tachiyomi.ui.more.NewUpdateScreenModel
+import mihon.domain.extension.model.ExtensionStore
+import mihon.feature.sync.MoreAccountSyncCard
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.RocketLaunch
+import mihon.sync.model.SyncBackendType
+import mihon.sync.model.SyncStatus
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import tachiyomi.presentation.core.screens.InfoScreen
+
+/**
+ * Robolectric + Compose UI layout smoke tests that actually compose and measure critical screens
+ * with real layout constraints so runtime Compose crashes (such as nested verticalScroll inside
+ * InfoScreen / LazyColumn) fail CI immediately instead of slipping into releases.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ComposeUiSmokeTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun infoScreenMeasuresTallMultiCardContentWithoutNestedScrollCrash() {
+        composeRule.setContent {
+            MaterialTheme {
+                InfoScreen(
+                    icon = MaterialSymbols.Rounded.RocketLaunch,
+                    headingText = "Getting started",
+                    subtitleText = "Before you begin",
+                    acceptText = "Finish",
+                    onAcceptClick = {},
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(MsyncDesignTokens.ScreenHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        repeat(10) { idx ->
+                            MsyncCard(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "Onboarding card #$idx",
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Getting started").assertIsDisplayed()
+        composeRule.onNodeWithText("Onboarding card #0").assertIsDisplayed()
+    }
+
+    @Test
+    fun moreAccountSyncCardRendersFreeSignupAndSignInActions() {
+        var signedIn = false
+        var signedUp = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                MoreAccountSyncCard(
+                    status = SyncStatus(
+                        backend = SyncBackendType.NONE,
+                        isSyncing = false,
+                    ),
+                    onClickSignInGlc = { signedIn = true },
+                    onClickSignUpGlc = { signedUp = true },
+                    onClickSyncNow = {},
+                    onClickOpenSyncSettings = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Sign up free").assertIsDisplayed().performClick()
+        assertTrue("Expected Sign in click callback", signedIn)
+        assertTrue("Expected Sign up free click callback", signedUp)
+    }
+
+    @Test
+    fun newUpdateScreenRendersLazyMultiVersionReleaseNotesWithoutCrash() {
+        val parsed = parseMarkdown(
+            content = """
+                ## v0.21.3-sync.50
+                - 1-tap free GLC ID (500 MB) signup
+                - Compose UI smoke tests in CI
+
+                ## v0.21.3-sync.49
+                - Fix onboarding nested scroll crash
+            """.trimIndent(),
+            flavour = GFMFlavourDescriptor(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                NewUpdateScreen(
+                    versionName = "v0.21.3-sync.50",
+                    releaseNotes = parsed,
+                    stage = NewUpdateScreenModel.Stage.Available,
+                    downloadProgress = { 0 },
+                    onOpenInBrowser = {},
+                    onAcceptUpdate = {},
+                    onRejectUpdate = {},
+                    onSkipUpdate = {},
+                    currentVersionName = "v0.21.3-sync.49",
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("v0.21.3-sync.49 → v0.21.3-sync.50").assertIsDisplayed()
+    }
+
+    @Test
+    fun extensionStoresContentRendersMsyncCardsForGithubAndCustomHosts() {
+        val stores = listOf(
+            ExtensionStore(
+                indexUrl = "https://raw.githubusercontent.com/glc-works/msync-plugins/main/index.min.json",
+                name = "GLC Portable Plugins",
+                badgeLabel = "GLC",
+                signingKey = "abc",
+                contact = ExtensionStore.Contact(
+                    website = "https://github.com/glc-works/msync-plugins",
+                    discord = null,
+                ),
+                isLegacy = false,
+                extensionListUrl = null,
+            ),
+            ExtensionStore(
+                indexUrl = "https://plugins.example.org/index.min.json",
+                name = "Custom Host Repo",
+                badgeLabel = "EX",
+                signingKey = "def",
+                contact = ExtensionStore.Contact(
+                    website = "https://example.org",
+                    discord = null,
+                ),
+                isLegacy = false,
+                extensionListUrl = null,
+            ),
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                ExtensionStoresContent(
+                    repos = stores,
+                    lazyListState = rememberLazyListState(),
+                    paddingValues = PaddingValues(16.dp),
+                    onCopy = {},
+                    onOpenWebsite = {},
+                    onOpenDiscord = {},
+                    onClickDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("GLC Portable Plugins").assertIsDisplayed()
+        composeRule.onNodeWithText("Custom Host Repo").assertIsDisplayed()
+    }
+}

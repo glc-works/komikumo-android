@@ -83,6 +83,7 @@ fun MoreScreen(
     onClickLockVault: () -> Unit = {},
     syncStatus: mihon.sync.model.SyncStatus? = null,
     onClickSignInGlc: () -> Unit = {},
+    onClickSignUpGlc: (() -> Unit)? = null,
     onClickSyncNow: () -> Unit = {},
     onClickCloudSync: () -> Unit = {},
 ) {
@@ -100,6 +101,7 @@ fun MoreScreen(
                     mihon.feature.sync.MoreAccountSyncCard(
                         status = syncStatus,
                         onClickSignInGlc = onClickSignInGlc,
+                        onClickSignUpGlc = onClickSignUpGlc,
                         onClickSyncNow = onClickSyncNow,
                         onClickOpenSyncSettings = onClickCloudSync,
                     )

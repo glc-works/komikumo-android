@@ -460,8 +460,14 @@ data object SettingsSyncScreen : NavKey {
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(stringResource(ForkR.string.sync_glc_login))
                                 }
+                                FilledTonalButton(
+                                    onClick = { GlcSyncAuthLauncher.startSignUp(context, coordinator) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(stringResource(ForkR.string.glc_free_signup_cta))
+                                }
                                 Text(
-                                    text = stringResource(ForkR.string.sync_glc_login_summary),
+                                    text = stringResource(ForkR.string.glc_ecosystem_benefit_caption),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
