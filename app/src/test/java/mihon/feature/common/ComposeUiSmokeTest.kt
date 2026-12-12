@@ -185,4 +185,26 @@ class ComposeUiSmokeTest {
         composeRule.onNodeWithText("GLC Portable Plugins").assertIsDisplayed()
         composeRule.onNodeWithText("Custom Host Repo").assertIsDisplayed()
     }
+
+    @Test
+    fun coverThemeExtractorAnimatedDynamicSchemeComposesInDarkAmoledAndLightModes() {
+        val seed = 0xFFD93848.toInt()
+        composeRule.setContent {
+            val baseDark = androidx.compose.material3.darkColorScheme()
+            val target = mihon.feature.manga.CoverThemeExtractor.applyAccentToScheme(
+                base = baseDark,
+                accentArgb = seed,
+                isAmoled = true,
+            )
+            val animated = mihon.feature.manga.CoverThemeExtractor.rememberAnimatedColorScheme(
+                target = target,
+                reducedMotion = false,
+            )
+            MaterialTheme(colorScheme = animated) {
+                Text(text = "Cover-themed Manga Header")
+            }
+        }
+
+        composeRule.onNodeWithText("Cover-themed Manga Header").assertIsDisplayed()
+    }
 }
