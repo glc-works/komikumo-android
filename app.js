@@ -57,6 +57,7 @@ const COPY = {
     home_platforms_label: "Tersedia di:",
     hero_try_pwa: "Coba Langsung di Browser ↗",
     hero_flagship_cap: "MSync Desktop & Web PWA — pustaka & progres bab sinkron 2 arah.",
+    hero_phone_cap: "Mobile · MSync Web PWA (iOS & Android)",
     hero_flagship_dl: "Linux · macOS · Windows →",
     sim_btn_read: "Simulasikan Baca +1 Bab",
     sim_btn_reset: "Reset",
@@ -461,6 +462,7 @@ const COPY = {
     home_platforms_label: "Available on:",
     hero_try_pwa: "Try Live in Browser ↗",
     hero_flagship_cap: "MSync Desktop & Web PWA — library & chapter progress synced 2-way.",
+    hero_phone_cap: "Mobile · MSync Web PWA (iOS & Android)",
     hero_flagship_dl: "Linux · macOS · Windows →",
     sim_btn_read: "Simulate Read +1 Ch",
     sim_btn_reset: "Reset",
@@ -839,7 +841,29 @@ const FALLBACK_NOTES = {
 * Full Sync v1 compatibility with Mihon Sync \`v0.21.3-sync.42\``,
 };
 
+function isEnPath() {
+  return /(?:^|\/)en(?:\/|$)/.test(window.location.pathname || "");
+}
+
+function getAlternateLangUrl(targetLang) {
+  const page = document.body?.dataset?.page;
+  const pageMap = {
+    home: "",
+    download: "download.html",
+    docs: "docs.html",
+    faq: "faq.html",
+    changelogs: "changelogs.html",
+  };
+  if (!(page in pageMap) || window.location.protocol === "file:") return null;
+  const suffix = `${pageMap[page]}${window.location.hash || ""}`;
+  if (targetLang === "en" && !isEnPath()) return `./en/${suffix}`;
+  if (targetLang === "id" && isEnPath()) return `../${suffix}`;
+  return null;
+}
+
 function detectDefaultLang() {
+  if (isEnPath()) return "en";
+  if (document.documentElement?.lang === "id") return "id";
   const saved = localStorage.getItem("mihon_sync_lang");
   if (saved === "id" || saved === "en") return saved;
   if (navigator.language?.toLowerCase().startsWith("id")) return "id";
@@ -1985,8 +2009,14 @@ document.addEventListener("DOMContentLoaded", () => {
   fetchAllReleases();
 
   document.getElementById("lang-toggle")?.addEventListener("click", () => {
-    currentLang = currentLang === "id" ? "en" : "id";
-    localStorage.setItem("mihon_sync_lang", currentLang);
+    const nextLang = currentLang === "id" ? "en" : "id";
+    localStorage.setItem("mihon_sync_lang", nextLang);
+    const targetUrl = getAlternateLangUrl(nextLang);
+    if (targetUrl) {
+      window.location.href = targetUrl;
+      return;
+    }
+    currentLang = nextLang;
     applyCopy(currentLang);
   });
 

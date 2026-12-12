@@ -867,8 +867,8 @@ h3 {
 
 .flagship-dual {
   display: grid;
-  grid-template-columns: minmax(0, 1.92fr) minmax(280px, 0.78fr);
-  gap: 22px;
+  grid-template-columns: minmax(0, 1fr) 268px;
+  gap: 24px;
   align-items: start;
 }
 
@@ -931,163 +931,109 @@ h3 {
   color: var(--ink-secondary);
 }
 
-/* Paired Android Phone Showcase (Mihon Sync Material 3 Dark) */
+/* Realistic Smartphone Hardware Bezel Framing Real Mobile App Screenshot */
 .phone-stage {
-  background: #141318;
-  color: #f5f2ea;
-  border: 2.5px solid var(--ink-line);
-  border-radius: 26px;
-  box-shadow: var(--panel-shadow-lg);
-  overflow: hidden;
+  margin: 0;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }
 
-.phone-statusbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 16px 6px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: #a8a39b;
-}
-
-.phone-sync-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(66, 201, 108, 0.16);
-  color: #4ade80;
-  font-size: 10.5px;
-  font-weight: 700;
-}
-
-.phone-appbar {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 6px 16px 8px;
-}
-
-.phone-appbar strong {
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 800;
-  color: #faf4e6;
-}
-
-.phone-appbar span {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: #9b958d;
-}
-
-.phone-tabs {
-  display: flex;
-  gap: 6px;
-  padding: 0 14px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.phone-tab {
-  font-size: 11.5px;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 999px;
-  color: #a6a098;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.phone-tab.active {
-  background: #e64533;
-  color: #ffffff;
-}
-
-.phone-grid {
-  padding: 14px 12px 14px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.phone-card {
+.phone-bezel {
   position: relative;
-  aspect-ratio: 2 / 3;
-  border-radius: 10px;
-  overflow: hidden;
-  background: #201e26;
-  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  width: 100%;
+  max-width: 268px;
+  padding: 10px;
+  border-radius: 38px;
+  background: linear-gradient(155deg, #2b2930 0%, #161519 45%, #232128 100%);
+  border: 2.5px solid var(--ink-line);
+  box-shadow: var(--panel-shadow-lg), inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
 }
 
-.phone-card img {
+.phone-bezel::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 86px;
+  width: 3px;
+  height: 32px;
+  border-radius: 3px 0 0 3px;
+  background: #181614;
+  box-shadow: 0 42px 0 #181614;
+}
+
+.phone-bezel::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 106px;
+  width: 3px;
+  height: 46px;
+  border-radius: 0 3px 3px 0;
+  background: #181614;
+}
+
+.phone-screen {
+  position: relative;
+  border-radius: 28px;
+  overflow: hidden;
+  padding: 24px 0 12px;
+  background: linear-gradient(180deg, #131313 0%, #131313 50%, #1c1b20 50%, #1c1b20 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  line-height: 0;
+}
+
+.phone-island {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 64px;
+  height: 14px;
+  border-radius: 999px;
+  background: #050507;
+  z-index: 3;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.phone-island::after {
+  content: "";
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #34527a, #0e1320 70%);
+}
+
+.phone-screen img {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
   display: block;
 }
 
-.phone-badge {
+.phone-homebar {
   position: absolute;
-  top: 5px;
-  left: 5px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: #e64533;
-  color: #ffffff;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-}
-
-.phone-card-title {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 20px 6px 5px;
-  background: linear-gradient(to top, rgba(10, 10, 14, 0.94), rgba(10, 10, 14, 0));
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: #faf4e6;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.phone-bottomnav {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  padding: 8px 6px 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  background: #1b1920;
-  text-align: center;
-  font-size: 9.5px;
-  color: #958f88;
-}
-
-.phone-bottomnav span {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-}
-
-.phone-bottomnav .nav-active {
-  color: #faf4e6;
-  font-weight: 700;
-}
-
-.phone-bottomnav .nav-pill {
-  padding: 2px 9px;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 82px;
+  height: 4px;
   border-radius: 999px;
-  background: rgba(230, 69, 51, 0.24);
-  color: #ff7e6d;
+  background: rgba(255, 255, 255, 0.35);
+  z-index: 3;
+}
+
+.phone-caption {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  text-align: center;
 }
 
 /* ==================== 3-Panel Manga Comic Story Strip ==================== */
