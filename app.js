@@ -1,6 +1,6 @@
 const REPO = "glc-works/mihon-sync";
 const RELEASES_URL = `https://github.com/${REPO}/releases`;
-const FALLBACK_TAG = "v0.21.3-sync.49";
+const FALLBACK_TAG = "v0.21.3-sync.51";
 const FALLBACK_ARM64_URL = `${RELEASES_URL}/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-arm64-v8a.apk`;
 const FALLBACK_UNIVERSAL_URL = `${RELEASES_URL}/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-universal.apk`;
 const FALLBACK_NOGMS_ARM64_URL = `${RELEASES_URL}/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-nogms_arm64-v8a.apk`;
@@ -161,6 +161,7 @@ const COPY = {
     fact_android: "Minimal Android",
     fact_engine: "Core Engine",
     obtainium_label: "Update otomatis via Obtainium:",
+    obtainium_preset: "Preset JSON",
     copy_repo: "Salin URL Repo",
     copied: "Tersalin!",
     dl_github_title: "Halaman Rilis ↗",
@@ -280,7 +281,7 @@ const COPY = {
     d9_h2: "9. Privasi & Keamanan",
     d9_box_t: "Prinsip Data Mihon Sync",
     d9_box_b: "Zero server sync perantara, zero pelacakan bacaan, dan kode 100% open-source di bawah lisensi Apache-2.0.",
-    priv_1: "Tanpa telemetri & pelacak: Build No-GMS & Clean menghilangkan GMS/Firebase sepenuhnya, dan aplikasi tidak pernah mengumpulkan riwayat bacaanmu.",
+    priv_1: "Transparan per varian build: Build No-GMS & Clean bebas GMS/Firebase sepenuhnya (zero telemetry), build Standard menyertakan Crashlytics opsional (opt-in), dan aplikasi tidak pernah mengumpulkan riwayat bacaanmu.",
     priv_2: "Kredensial terenkripsi di perangkat: Token OIDC, password WebDAV, dan secret key S3 disimpan menggunakan AndroidKeyStore AES-256-GCM.",
     priv_3: "Pencabutan token & kontrol penuh: Putuskan koneksi sync kapan saja untuk mencabut refresh token dan menghapus data remote langsung dari storage milikmu sendiri.",
     nav_faq: "FAQ",
@@ -566,6 +567,7 @@ const COPY = {
     fact_android: "Minimum Android",
     fact_engine: "Core Engine",
     obtainium_label: "Auto-update via Obtainium:",
+    obtainium_preset: "JSON Preset",
     copy_repo: "Copy Repo URL",
     copied: "Copied!",
     dl_github_title: "GitHub Releases ↗",
@@ -685,7 +687,7 @@ const COPY = {
     d9_h2: "9. Privacy & Security",
     d9_box_t: "Mihon Sync Data Principles",
     d9_box_b: "Zero intermediary sync servers, zero reading telemetry, and 100% open-source Apache-2.0 code.",
-    priv_1: "Zero telemetry & trackers: No-GMS & Clean builds omit GMS/Firebase completely, and the app never collects your reading history.",
+    priv_1: "Transparent by build variant: No-GMS & Clean builds omit GMS/Firebase completely (zero telemetry), Standard builds include optional opt-in Crashlytics, and the app never collects your reading history.",
     priv_2: "On-device credential encryption: OIDC tokens, WebDAV passwords, and S3 secret keys are protected with AndroidKeyStore AES-256-GCM.",
     priv_3: "Token revocation & full ownership: Disconnect sync anytime to revoke refresh tokens and delete remote files directly from your own storage.",
     nav_faq: "FAQ",
