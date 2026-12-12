@@ -561,6 +561,10 @@
     <string name="reader_quick_autoscroll_label">Kontrol gulir otomatis</string>
     <string name="reader_quick_autoscroll_summary">Tampilkan tombol gulir otomatis di layar baca</string>
     <string name="reader_quick_autoscroll_speed">Kecepatan · %1$dd / layar</string>
+    <string name="reader_quick_autoscroll_start">Mulai gulir otomatis</string>
+    <string name="reader_quick_autoscroll_preset_fast">Cepat · 4d</string>
+    <string name="reader_quick_autoscroll_preset_medium">Sedang · 8d</string>
+    <string name="reader_quick_autoscroll_preset_slow">Pelan · 15d</string>
     <string name="manga_reading_progress_label">%1$d / %2$d dibaca · %3$d%%</string>
     <string name="manga_reading_progress_remaining">Sisa %1$d</string>
     <string name="manga_reading_progress_caught_up">Semua terbaca</string>

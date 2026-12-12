@@ -394,6 +394,10 @@ class ReaderActivity : BaseActivity() {
                         onShowMenus = { setMenuVisibility(true) },
                         onHideMenus = { setMenuVisibility(false) },
                         onDismissRequest = onDismissRequest,
+                        onStartAutoScroll = {
+                            onDismissRequest()
+                            startAutoScroll()
+                        },
                     )
                 }
                 null -> {}
