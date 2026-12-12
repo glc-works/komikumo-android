@@ -1,16 +1,25 @@
 package mihon.feature.manga
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.ktx.DynamicScheme
+import com.materialkolor.toColorScheme
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Lightweight, dependency-free cover accent extractor and Material 3 tint synthesizer.
+ * Lightweight cover accent extractor and Material 3 Expressive dynamic palette synthesizer.
  */
 object CoverThemeExtractor {
+
+    private const val THEME_ANIMATION_DURATION_MS = 280
 
     /**
      * Extracts a vivid, non-neutral accent ARGB color from downscaled cover pixels.
@@ -72,43 +81,122 @@ object CoverThemeExtractor {
     }
 
     /**
-     * Derives a readable, contrast-safe Material 3 ColorScheme tinted with [accentArgb].
+     * Derives a full, contrast-safe Material 3 Expressive [ColorScheme] seeded from [accentArgb]
+     * using MaterialKolor's SPEC_2025 [DynamicScheme], honoring dark/AMOLED polarity while
+     * keeping semantic error roles consistent with [base].
      */
-    fun applyAccentToScheme(base: ColorScheme, accentArgb: Int): ColorScheme {
-        val raw = Color(accentArgb)
+    fun applyAccentToScheme(
+        base: ColorScheme,
+        accentArgb: Int,
+        isAmoled: Boolean = false,
+    ): ColorScheme {
         val isDark = base.surface.luminance() < 0.5f
+        val generated = DynamicScheme(
+            seedColor = Color(accentArgb),
+            isDark = isDark,
+            specVersion = ColorSpec.SpecVersion.SPEC_2025,
+            style = PaletteStyle.Expressive,
+        ).toColorScheme(isAmoled = isDark && isAmoled)
 
-        val primary = if (isDark) {
-            lerp(raw, Color.White, 0.35f)
-        } else {
-            lerp(raw, Color.Black, 0.22f)
-        }
-        val onPrimary = if (primary.luminance() > 0.5f) Color(0xFF101318) else Color.White
-        val primaryContainer = if (isDark) {
-            lerp(raw, base.surface, 0.62f)
-        } else {
-            lerp(raw, Color.White, 0.78f)
-        }
-        val onPrimaryContainer = if (isDark) {
-            lerp(raw, Color.White, 0.80f)
-        } else {
-            lerp(raw, Color.Black, 0.65f)
-        }
-        val secondaryContainer = if (isDark) {
-            lerp(raw, base.surfaceContainerHigh, 0.75f)
-        } else {
-            lerp(raw, Color.White, 0.85f)
-        }
-        val onSecondaryContainer = if (isDark) Color(0xFFE6E1E5) else Color(0xFF1D1B20)
+        return generated.copy(
+            error = base.error,
+            onError = base.onError,
+            errorContainer = base.errorContainer,
+            onErrorContainer = base.onErrorContainer,
+        )
+    }
 
-        return base.copy(
+    /**
+     * Smoothly animates key surface and accent tokens when transitioning into a cover-seeded
+     * [ColorScheme], or returns [target] immediately when [reducedMotion] is enabled.
+     */
+    @Composable
+    fun rememberAnimatedColorScheme(
+        target: ColorScheme,
+        reducedMotion: Boolean,
+    ): ColorScheme {
+        if (reducedMotion) return target
+
+        val spec = tween<Color>(durationMillis = THEME_ANIMATION_DURATION_MS)
+        val primary by animateColorAsState(target.primary, spec, label = "coverPrimary")
+        val onPrimary by animateColorAsState(target.onPrimary, spec, label = "coverOnPrimary")
+        val primaryContainer by animateColorAsState(target.primaryContainer, spec, label = "coverPrimaryContainer")
+        val onPrimaryContainer by animateColorAsState(
+            target.onPrimaryContainer,
+            spec,
+            label = "coverOnPrimaryContainer",
+        )
+        val secondary by animateColorAsState(target.secondary, spec, label = "coverSecondary")
+        val onSecondary by animateColorAsState(target.onSecondary, spec, label = "coverOnSecondary")
+        val secondaryContainer by animateColorAsState(
+            target.secondaryContainer,
+            spec,
+            label = "coverSecondaryContainer",
+        )
+        val onSecondaryContainer by animateColorAsState(
+            target.onSecondaryContainer,
+            spec,
+            label = "coverOnSecondaryContainer",
+        )
+        val tertiary by animateColorAsState(target.tertiary, spec, label = "coverTertiary")
+        val onTertiary by animateColorAsState(target.onTertiary, spec, label = "coverOnTertiary")
+        val tertiaryContainer by animateColorAsState(target.tertiaryContainer, spec, label = "coverTertiaryContainer")
+        val onTertiaryContainer by animateColorAsState(
+            target.onTertiaryContainer,
+            spec,
+            label = "coverOnTertiaryContainer",
+        )
+        val background by animateColorAsState(target.background, spec, label = "coverBackground")
+        val surface by animateColorAsState(target.surface, spec, label = "coverSurface")
+        val surfaceVariant by animateColorAsState(target.surfaceVariant, spec, label = "coverSurfaceVariant")
+        val surfaceContainerLowest by animateColorAsState(
+            target.surfaceContainerLowest,
+            spec,
+            label = "coverSurfaceContainerLowest",
+        )
+        val surfaceContainerLow by animateColorAsState(
+            target.surfaceContainerLow,
+            spec,
+            label = "coverSurfaceContainerLow",
+        )
+        val surfaceContainer by animateColorAsState(target.surfaceContainer, spec, label = "coverSurfaceContainer")
+        val surfaceContainerHigh by animateColorAsState(
+            target.surfaceContainerHigh,
+            spec,
+            label = "coverSurfaceContainerHigh",
+        )
+        val surfaceContainerHighest by animateColorAsState(
+            target.surfaceContainerHighest,
+            spec,
+            label = "coverSurfaceContainerHighest",
+        )
+        val outline by animateColorAsState(target.outline, spec, label = "coverOutline")
+        val outlineVariant by animateColorAsState(target.outlineVariant, spec, label = "coverOutlineVariant")
+
+        return target.copy(
             primary = primary,
             onPrimary = onPrimary,
             primaryContainer = primaryContainer,
             onPrimaryContainer = onPrimaryContainer,
+            secondary = secondary,
+            onSecondary = onSecondary,
             secondaryContainer = secondaryContainer,
             onSecondaryContainer = onSecondaryContainer,
+            tertiary = tertiary,
+            onTertiary = onTertiary,
+            tertiaryContainer = tertiaryContainer,
+            onTertiaryContainer = onTertiaryContainer,
+            background = background,
+            surface = surface,
+            surfaceVariant = surfaceVariant,
             surfaceTint = primary,
+            surfaceContainerLowest = surfaceContainerLowest,
+            surfaceContainerLow = surfaceContainerLow,
+            surfaceContainer = surfaceContainer,
+            surfaceContainerHigh = surfaceContainerHigh,
+            surfaceContainerHighest = surfaceContainerHighest,
+            outline = outline,
+            outlineVariant = outlineVariant,
         )
     }
 }

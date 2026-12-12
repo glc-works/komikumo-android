@@ -7,14 +7,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -37,6 +41,8 @@ import mihon.feature.common.MihonHapticKind
 import mihon.feature.common.rememberMihonHaptics
 import mihon.feature.reader.ReaderDisplayPresets
 import mihon.feature.reader.ReaderEyeComfortPreset
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.presentation.core.util.collectAsState
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -49,6 +55,7 @@ fun ReaderQuickDisplaySheet(
     onShowMenus: () -> Unit,
     onHideMenus: () -> Unit,
     onDismissRequest: () -> Unit,
+    onStartAutoScroll: (() -> Unit)? = null,
 ) {
     val haptics = rememberMihonHaptics()
     val customBrightness by readerPreferences.customBrightness.collectAsState()
@@ -272,30 +279,78 @@ fun ReaderQuickDisplaySheet(
                 }
 
                 AnimatedVisibility(visible = autoScrollEnabled) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = androidStringResource(
-                                ForkR.string.reader_quick_autoscroll_speed,
-                                autoScrollInterval,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Slider(
-                            value = autoScrollInterval.toFloat(),
-                            onValueChange = { raw ->
-                                val next = raw.roundToInt().coerceIn(ReaderPreferences.AUTO_SCROLL_INTERVALS)
-                                readerPreferences.autoScrollInterval.set(next)
-                            },
-                            valueRange = AUTO_SCROLL_RANGE,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val speedPresets = listOf(
+                                AUTO_SCROLL_PRESET_FAST to ForkR.string.reader_quick_autoscroll_preset_fast,
+                                AUTO_SCROLL_PRESET_MEDIUM to ForkR.string.reader_quick_autoscroll_preset_medium,
+                                AUTO_SCROLL_PRESET_SLOW to ForkR.string.reader_quick_autoscroll_preset_slow,
+                            )
+                            speedPresets.forEach { (seconds, labelRes) ->
+                                FilterChip(
+                                    selected = autoScrollInterval == seconds,
+                                    onClick = {
+                                        haptics(MihonHapticKind.CHIP_TOGGLE)
+                                        readerPreferences.autoScrollInterval.set(seconds)
+                                    },
+                                    label = { Text(text = androidStringResource(labelRes)) },
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = androidStringResource(
+                                    ForkR.string.reader_quick_autoscroll_speed,
+                                    autoScrollInterval,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Slider(
+                                value = autoScrollInterval.toFloat(),
+                                onValueChange = { raw ->
+                                    val next = raw.roundToInt().coerceIn(ReaderPreferences.AUTO_SCROLL_INTERVALS)
+                                    readerPreferences.autoScrollInterval.set(next)
+                                },
+                                valueRange = AUTO_SCROLL_RANGE,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+
+                        if (onStartAutoScroll != null) {
+                            FilledTonalButton(
+                                onClick = {
+                                    haptics(MihonHapticKind.ACTION_CONFIRM)
+                                    onStartAutoScroll()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(
+                                    imageVector = MaterialSymbols.RoundedFilled.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = androidStringResource(ForkR.string.reader_quick_autoscroll_start))
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private const val AUTO_SCROLL_PRESET_FAST = 4
+private const val AUTO_SCROLL_PRESET_MEDIUM = 8
+private const val AUTO_SCROLL_PRESET_SLOW = 15
 
 private val INTENSITY_RANGE =
     ReaderDisplayPresets.MIN_INTENSITY_PERCENT.toFloat()..ReaderDisplayPresets.MAX_INTENSITY_PERCENT.toFloat()

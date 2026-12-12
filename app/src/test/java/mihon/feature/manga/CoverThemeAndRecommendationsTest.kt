@@ -1,9 +1,14 @@
 package mihon.feature.manga
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import mihon.feature.discovery.ReadingTasteEngine
 import org.junit.jupiter.api.Test
 
@@ -20,6 +25,36 @@ class CoverThemeAndRecommendationsTest {
         val g = (extracted ushr 8) and 0xFF
         val b = extracted and 0xFF
         (r > 180 && g < 100 && b < 110) shouldBe true
+    }
+
+    @Test
+    fun `CoverThemeExtractor synthesizes full MaterialKolor Expressive scheme with AMOLED and error preservation`() {
+        val crimsonSeed = 0xFFD93848.toInt()
+        val baseDark = darkColorScheme()
+        val baseLight = lightColorScheme()
+
+        val darkScheme = CoverThemeExtractor.applyAccentToScheme(baseDark, crimsonSeed, isAmoled = false)
+        val amoledScheme = CoverThemeExtractor.applyAccentToScheme(baseDark, crimsonSeed, isAmoled = true)
+        val lightScheme = CoverThemeExtractor.applyAccentToScheme(baseLight, crimsonSeed, isAmoled = true)
+
+        // Full tonal palette synthesis updates primary, secondary, tertiary, and surface containers
+        darkScheme.primary shouldNotBe baseDark.primary
+        darkScheme.secondary shouldNotBe baseDark.secondary
+        darkScheme.tertiary shouldNotBe baseDark.tertiary
+        darkScheme.surfaceContainer shouldNotBe baseDark.surfaceContainer
+
+        // Polarity & AMOLED pure-black preservation
+        (darkScheme.surface.luminance() < 0.25f) shouldBe true
+        (lightScheme.surface.luminance() > 0.75f) shouldBe true
+        amoledScheme.background shouldBe Color.Black
+        amoledScheme.surface shouldBe Color.Black
+        // Light mode never turns black even if AMOLED flag is true
+        lightScheme.background shouldNotBe Color.Black
+
+        // Semantic error roles remain intact
+        darkScheme.error shouldBe baseDark.error
+        amoledScheme.error shouldBe baseDark.error
+        lightScheme.error shouldBe baseLight.error
     }
 
     @Test

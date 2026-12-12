@@ -562,6 +562,10 @@
     <string name="reader_quick_autoscroll_label">Auto-scroll controls</string>
     <string name="reader_quick_autoscroll_summary">Show floating auto-scroll buttons on screen</string>
     <string name="reader_quick_autoscroll_speed">Speed · %1$ds / screen</string>
+    <string name="reader_quick_autoscroll_start">Start auto-scroll now</string>
+    <string name="reader_quick_autoscroll_preset_fast">Fast · 4s</string>
+    <string name="reader_quick_autoscroll_preset_medium">Medium · 8s</string>
+    <string name="reader_quick_autoscroll_preset_slow">Slow · 15s</string>
     <string name="manga_reading_progress_label">%1$d / %2$d read · %3$d%%</string>
     <string name="manga_reading_progress_remaining">%1$d left</string>
     <string name="manga_reading_progress_caught_up">Caught up</string>

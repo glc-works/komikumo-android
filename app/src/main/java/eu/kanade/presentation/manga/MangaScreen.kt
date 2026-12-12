@@ -146,6 +146,8 @@ fun MangaScreen(
     }
 
     val coverThemeEnabled by context.appGraph.uiPreferences.mangaCoverTheme.collectPrefAsState()
+    val isAmoled by context.appGraph.uiPreferences.themeDarkAmoled.collectPrefAsState()
+    val reducedMotion = mihon.feature.common.rememberReducedMotion()
     val baseScheme = MaterialTheme.colorScheme
     var coverAccentArgb by remember(state.manga.id, state.manga.thumbnailUrl, coverThemeEnabled) {
         mutableStateOf<Int?>(null)
@@ -171,14 +173,22 @@ fun MangaScreen(
             }.getOrNull()
         }
     }
-    val effectiveColorScheme = remember(baseScheme, coverAccentArgb) {
+    val targetColorScheme = remember(baseScheme, coverAccentArgb, isAmoled) {
         val accent = coverAccentArgb
         if (accent != null) {
-            mihon.feature.manga.CoverThemeExtractor.applyAccentToScheme(baseScheme, accent)
+            mihon.feature.manga.CoverThemeExtractor.applyAccentToScheme(
+                base = baseScheme,
+                accentArgb = accent,
+                isAmoled = isAmoled,
+            )
         } else {
             baseScheme
         }
     }
+    val effectiveColorScheme = mihon.feature.manga.CoverThemeExtractor.rememberAnimatedColorScheme(
+        target = targetColorScheme,
+        reducedMotion = reducedMotion,
+    )
 
     MaterialTheme(colorScheme = effectiveColorScheme) {
         if (!isTabletUi) {
