@@ -1,0 +1,4 @@
+- Sheet Komentar Chapter langsung di dalam Reader (otomatis terkunci ke chapter yang dibaca) dengan urutan Teratas/Terbaru, spoiler ketuk-buka, upvote 1-tap, hapus komentar sendiri, dan laporkan spam
+- Kartu opt-in Komunitas 1-tap & tombol daftar gratis GLC ID (500 MB) langsung di bagian komunitas (nonaktif total di Private Vault)
+- Perbaikan endpoint produksi msync-cloud (https://msync-api.glcode.id)
+- Pelapor Umami opsional tanpa identitas yang patuh toggle Analytics & isolasi Private Vault

@@ -1,0 +1,4 @@
+- In-reader Chapter Comments sheet (auto-scoped to the current chapter) with Top/Newest sort, spoiler tap-to-reveal, 1-tap upvotes, own-comment delete, and reporting
+- 1-tap Community opt-in card and 1-tap free GLC ID (500 MB) sign-up CTA inside community sections (strictly disabled in Private Vault)
+- Fixed production msync-cloud API endpoint (https://msync-api.glcode.id)
+- Optional zero-identity Umami analytics reporter respecting the Analytics toggle and Private Vault isolation
