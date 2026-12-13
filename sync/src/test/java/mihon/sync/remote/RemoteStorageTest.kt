@@ -1,12 +1,26 @@
 package mihon.sync.remote
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
 import mihon.sync.auth.PkceHelper
+import mihon.sync.config.SyncCredentialStore
+import mihon.sync.config.SyncPreferences
+import mihon.sync.model.SyncBackendType
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import java.time.Instant
 
 class RemoteStorageTest {
@@ -99,4 +113,68 @@ class RemoteStorageTest {
         )
         signUpUrl shouldContain "prompt=create"
     }
+
+    @Test
+    fun `SyncStorageFactory uses stored scoped_path prefix for GLC_DRIVE and skips 403 only on prefix ancestors`() =
+        runTest {
+            val paths = mutableListOf<String>()
+            val httpClient = OkHttpClient.Builder()
+                .addInterceptor(
+                    Interceptor { chain ->
+                        val req = chain.request()
+                        val path = req.url.encodedPath
+                        paths += "${req.method} $path"
+                        val code = when (path) {
+                            "/apps/" -> 403
+                            "/apps/mihon-sync-efd3f074/" -> 403
+                            else -> 201
+                        }
+                        Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(code)
+                            .message("Mock")
+                            .body("".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                    },
+                )
+                .build()
+
+            val prefs = SyncPreferences(InMemoryPreferenceStore())
+            prefs.backendType.set(SyncBackendType.GLC_DRIVE)
+            prefs.webdavUrl.set("https://drive.glcode.id/")
+            prefs.webdavUsername.set("reader@glmail.id~0123456789ab")
+            prefs.remotePrefix.set("apps/mihon-sync-efd3f074")
+            val credStore = mockk<SyncCredentialStore> {
+                every { getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD) } returns "gld_secret"
+            }
+
+            val storage = SyncStorageFactory(prefs, credStore, httpClient).currentStorage()!!
+            storage.ensureDirectory("devices/dev-1")
+
+            paths shouldContainExactly listOf(
+                "MKCOL /apps/",
+                "MKCOL /apps/mihon-sync-efd3f074/",
+                "MKCOL /apps/mihon-sync-efd3f074/devices/",
+                "MKCOL /apps/mihon-sync-efd3f074/devices/dev-1/",
+            )
+
+            val forbiddenInsideClient = OkHttpClient.Builder()
+                .addInterceptor(
+                    Interceptor { chain ->
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(403)
+                            .message("Forbidden")
+                            .body("".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                    },
+                )
+                .build()
+            val strictStorage = SyncStorageFactory(prefs, credStore, forbiddenInsideClient).currentStorage()!!
+            shouldThrow<SyncRemoteException> {
+                strictStorage.ensureDirectory("devices/dev-1")
+            }
+        }
 }
