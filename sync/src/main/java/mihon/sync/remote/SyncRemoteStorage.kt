@@ -45,7 +45,9 @@ class SyncStorageFactory(
     fun currentStorage(): SyncRemoteStorage? {
         val backend = preferences.backendType.get()
         val prefix = if (backend == SyncBackendType.GLC_DRIVE) {
-            SyncPreferences.DEFAULT_PREFIX.trim().trim('/')
+            preferences.remotePrefix.get().trim().trim('/').ifEmpty {
+                SyncPreferences.DEFAULT_PREFIX.trim().trim('/')
+            }
         } else {
             preferences.remotePrefix.get().trim().trim('/')
         }

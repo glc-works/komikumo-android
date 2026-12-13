@@ -27,10 +27,11 @@ class WebDavStorage(
     private val authHeader = Credentials.basic(username, password, Charsets.UTF_8)
 
     override suspend fun ensureDirectory(relativePath: String) = withContext(Dispatchers.IO) {
+        val prefixCount = normalizedPrefix.split('/').count { it.isNotBlank() }
         val segments = fullSegments(relativePath)
         if (segments.isEmpty()) return@withContext
         val accumulated = mutableListOf<String>()
-        for (segment in segments) {
+        for ((index, segment) in segments.withIndex()) {
             accumulated += segment
             val url = buildUrl(accumulated, trailingSlash = true)
             val request = Request.Builder()
@@ -39,8 +40,13 @@ class WebDavStorage(
                 .method("MKCOL", ByteArray(0).toRequestBody(null))
                 .build()
             httpClient.newCall(request).execute().use { response ->
-                // 201 Created, 405 Method Not Allowed (already exists), 301/302/200 OK
-                if (response.code !in setOf(200, 201, 204, 301, 302, 405)) {
+                // Scoped drive.app tokens deny '/' and parent ancestors; 403 on prefix segments is expected.
+                val allowed = if (index < prefixCount) {
+                    setOf(200, 201, 204, 301, 302, 403, 405)
+                } else {
+                    setOf(200, 201, 204, 301, 302, 405)
+                }
+                if (response.code !in allowed) {
                     throw SyncRemoteException(
                         "WebDAV MKCOL failed (${response.code}) for ${accumulated.joinToString("/")}",
                         response.code,
