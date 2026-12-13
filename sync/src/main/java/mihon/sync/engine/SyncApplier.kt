@@ -404,6 +404,7 @@ class SyncApplier(
                 indexUrl = url,
                 name = op.portableRepoName ?: url,
                 signingKeyHex = op.portableRepoSigningKey,
+                installedPlugins = op.portableInstalledPlugins.orEmpty(),
             ),
         )
     }

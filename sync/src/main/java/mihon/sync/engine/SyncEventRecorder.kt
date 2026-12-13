@@ -448,7 +448,12 @@ class SyncEventRecorder(
         _outboxChanged.tryEmit(Unit)
     }
 
-    fun recordPortableRepoUpsert(indexUrl: String, name: String, signingKeyHex: String?) {
+    fun recordPortableRepoUpsert(
+        indexUrl: String,
+        name: String,
+        signingKeyHex: String?,
+        installedPlugins: List<mihon.sync.model.SyncPortableInstalledPlugin>? = null,
+    ) {
         if (!isEnabled() || !preferences.syncPortableRepos.get()) return
         val cleanUrl = indexUrl.trim()
         if (cleanUrl.isEmpty()) return
@@ -463,6 +468,7 @@ class SyncEventRecorder(
                 portableRepoUrl = cleanUrl,
                 portableRepoName = name,
                 portableRepoSigningKey = signingKeyHex,
+                portableInstalledPlugins = installedPlugins?.takeIf { it.isNotEmpty() },
             )
             val key = "portable_repo:$cleanUrl"
             syncDb.recordEntityClock(key, now)
