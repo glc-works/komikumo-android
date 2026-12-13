@@ -758,6 +758,7 @@ class SyncEngine(
                         portableRepoUrl = repo.indexUrl,
                         portableRepoName = repo.name,
                         portableRepoSigningKey = repo.signingKeyHex,
+                        portableInstalledPlugins = repo.installedPlugins.takeIf { it.isNotEmpty() },
                     )
                 }
             }

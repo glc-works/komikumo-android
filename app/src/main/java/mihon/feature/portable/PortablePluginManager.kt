@@ -85,11 +85,19 @@ class PortablePluginManager(
                 override suspend fun listReposForActiveProfile(): List<mihon.sync.engine.SyncedPortableRepo> {
                     val active = profileManager.activeProfile
                     val store = synchronized(storeLock) { readProfileStore(active.profileId) }
-                    return store.repos.map { repo ->
+                    val emittedTombstones = mutableSetOf<String>()
+                    return store.repos.mapIndexed { idx, repo ->
+                        val isLast = idx == store.repos.lastIndex
                         mihon.sync.engine.SyncedPortableRepo(
                             indexUrl = repo.indexUrl,
                             name = repo.name,
                             signingKeyHex = repo.signingKeyHex.takeIf { it.isNotBlank() },
+                            installedPlugins = buildSyncedPluginsForRepo(
+                                store = store,
+                                repo = repo,
+                                emittedTombstones = emittedTombstones,
+                                includeRemainingTombstones = isLast,
+                            ),
                         )
                     }
                 }
@@ -104,6 +112,12 @@ class PortablePluginManager(
                             indexUrl = repo.indexUrl,
                             expectedSigningKeyHex = repo.signingKeyHex,
                             recordSyncEvent = false,
+                        )
+                    }
+                    if (repo.installedPlugins.isNotEmpty()) {
+                        reconcileRemoteInstalledPlugins(
+                            repoIndexUrl = repo.indexUrl,
+                            remotePlugins = repo.installedPlugins,
                         )
                     }
                 }
@@ -284,8 +298,11 @@ class PortablePluginManager(
     suspend fun installFromRepoEntry(
         entry: PluginRepoEntry,
         httpClient: OkHttpClient = networkHelper.client,
+        repoIndexUrl: String? = null,
+        recordSyncEvent: Boolean = true,
     ): Result<InstalledPortablePlugin> {
         val active = profileManager.activeProfile
+        val resolvedRepoUrl = repoIndexUrl ?: findRepoUrlForEntry(active.profileId, entry)
         _state.update { it.copy(isBusy = true, lastError = null) }
         return try {
             val installed = withContext(Dispatchers.IO) {
@@ -296,6 +313,9 @@ class PortablePluginManager(
                             allowNsfw = active.isNsfwVault,
                             entry = entry,
                             httpClient = httpClient,
+                        ).copy(
+                            repoIndexUrl = resolvedRepoUrl,
+                            pluginUrl = entry.pluginUrl,
                         )
                     } else {
                         PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
@@ -313,11 +333,16 @@ class PortablePluginManager(
                             sha256Hex = verified.sha256Hex,
                             bundle = verified.bundle,
                             installedAtMs = System.currentTimeMillis(),
+                            repoIndexUrl = resolvedRepoUrl,
+                            pluginUrl = entry.pluginUrl,
                         )
                     }
                 }
             }
             persistInstalledPlugin(active.profileId, installed)
+            if (recordSyncEvent && resolvedRepoUrl != null) {
+                emitRepoSyncUpsert(active.profileId, resolvedRepoUrl)
+            }
             _state.value = loadUiStateForActiveProfile()
             Result.success(installed)
         } catch (e: CancellationException) {
@@ -354,24 +379,181 @@ class PortablePluginManager(
         }
     }
 
-    fun uninstallPlugin(pluginId: String) {
+    fun uninstallPlugin(
+        pluginId: String,
+        recordSyncEvent: Boolean = true,
+        tombstoneAtMs: Long = System.currentTimeMillis(),
+    ) {
         val active = profileManager.activeProfile
         var removedAixPath: String? = null
+        var targetRepoUrl: String? = null
         synchronized(storeLock) {
             val current = readProfileStore(active.profileId)
             val removed = current.installedPlugins.firstOrNull { it.manifest.pluginId == pluginId }
             removedAixPath = (removed?.bundle as? PluginBundle.AidokuAix)?.aixFilePath
+            targetRepoUrl = removed?.repoIndexUrl
+                ?: current.repos.firstOrNull { r -> r.plugins.any { it.manifest.pluginId == pluginId } }?.indexUrl
+                ?: current.repos.firstOrNull()?.indexUrl
+            val nextTombstones = current.installedPluginTombstones.toMutableMap().apply {
+                put(pluginId, maxOf(this[pluginId] ?: 0L, tombstoneAtMs))
+            }
             writeProfileStore(
                 active.profileId,
                 current.copy(
                     installedPlugins = current.installedPlugins.filterNot { it.manifest.pluginId == pluginId },
+                    installedPluginTombstones = nextTombstones,
                 ),
             )
         }
         removedAixPath?.let { path ->
             runCatching { File(path).delete() }
         }
+        if (recordSyncEvent && targetRepoUrl != null) {
+            emitRepoSyncUpsert(active.profileId, targetRepoUrl!!)
+        }
         _state.value = loadUiStateForActiveProfile()
+    }
+
+    /**
+     * Reconciles remote installed-plugin states against the active profile's verified repository
+     * index using LWW timestamps, strict SHA-256 verification, and NSFW vault isolation.
+     */
+    internal suspend fun reconcileRemoteInstalledPlugins(
+        repoIndexUrl: String,
+        remotePlugins: List<mihon.sync.model.SyncPortableInstalledPlugin>,
+        httpClient: OkHttpClient = networkHelper.client,
+    ): Int {
+        val active = profileManager.activeProfile
+        var applied = 0
+        for (remote in remotePlugins) {
+            val pid = remote.pluginId.trim()
+            if (pid.isEmpty()) continue
+            val remoteTs = maxOf(remote.updatedAtMs, remote.installedAtMs)
+
+            if (remote.deleted) {
+                var shouldUninstall = false
+                synchronized(storeLock) {
+                    val store = readProfileStore(active.profileId)
+                    val localInstalled = store.installedPlugins.firstOrNull { it.manifest.pluginId == pid }
+                    val localTombstone = store.installedPluginTombstones[pid] ?: 0L
+                    if (remoteTs > localTombstone) {
+                        val nextTombstones = store.installedPluginTombstones.toMutableMap().apply {
+                            put(pid, remoteTs)
+                        }
+                        writeProfileStore(active.profileId, store.copy(installedPluginTombstones = nextTombstones))
+                    }
+                    if (localInstalled != null && remoteTs >= localInstalled.installedAtMs) {
+                        shouldUninstall = true
+                    }
+                }
+                if (shouldUninstall) {
+                    uninstallPlugin(pluginId = pid, recordSyncEvent = false, tombstoneAtMs = remoteTs)
+                    applied += 1
+                }
+                continue
+            }
+
+            if (remote.isNsfw && !active.isNsfwVault) continue
+
+            val snapshot = synchronized(storeLock) { readProfileStore(active.profileId) }
+            val localTombstone = snapshot.installedPluginTombstones[pid] ?: 0L
+            if (localTombstone > remoteTs) continue
+
+            // Security anchor: only auto-install plugins listed in the locally verified repository index.
+            val verifiedRepo = snapshot.repos.firstOrNull { it.indexUrl == repoIndexUrl } ?: continue
+            val repoEntry = verifiedRepo.plugins.firstOrNull { it.manifest.pluginId == pid } ?: continue
+            if (repoEntry.manifest.isNsfw && !active.isNsfwVault) continue
+
+            val expectedSha = repoEntry.sha256Hex.ifBlank { remote.sha256Hex.orEmpty() }
+            val existing = snapshot.installedPlugins.firstOrNull { it.manifest.pluginId == pid }
+            val alreadyUpToDate = existing != null && (
+                (expectedSha.isNotBlank() && existing.sha256Hex.equals(expectedSha, ignoreCase = true)) ||
+                    (expectedSha.isBlank() && existing.installedAtMs >= remoteTs)
+                )
+            if (alreadyUpToDate) continue
+
+            val result = installFromRepoEntry(
+                entry = if (expectedSha.isNotBlank() && repoEntry.sha256Hex.isBlank()) {
+                    repoEntry.copy(sha256Hex = expectedSha)
+                } else {
+                    repoEntry
+                },
+                httpClient = httpClient,
+                repoIndexUrl = repoIndexUrl,
+                recordSyncEvent = false,
+            )
+            if (result.isSuccess) {
+                applied += 1
+            }
+        }
+        return applied
+    }
+
+    private fun findRepoUrlForEntry(profileId: String, entry: PluginRepoEntry): String? {
+        val store = synchronized(storeLock) { readProfileStore(profileId) }
+        return store.repos.firstOrNull { repo ->
+            repo.plugins.any { it.manifest.pluginId == entry.manifest.pluginId }
+        }?.indexUrl
+    }
+
+    private fun buildSyncedPluginsForRepo(
+        store: PortableProfileStore,
+        repo: SavedPortableRepo,
+        emittedTombstones: MutableSet<String>,
+        includeRemainingTombstones: Boolean,
+    ): List<mihon.sync.model.SyncPortableInstalledPlugin> {
+        val repoEntryById = repo.plugins.associateBy { it.manifest.pluginId }
+        val result = mutableListOf<mihon.sync.model.SyncPortableInstalledPlugin>()
+        for (installed in store.installedPlugins) {
+            val pid = installed.manifest.pluginId
+            val belongsHere = installed.repoIndexUrl == repo.indexUrl ||
+                (installed.repoIndexUrl == null && repoEntryById.containsKey(pid))
+            if (!belongsHere) continue
+            val matched = repoEntryById[pid]
+            result += mihon.sync.model.SyncPortableInstalledPlugin(
+                pluginId = pid,
+                name = installed.manifest.name.ifBlank { pid },
+                repoIndexUrl = repo.indexUrl,
+                pluginUrl = installed.pluginUrl ?: matched?.pluginUrl,
+                sha256Hex = installed.sha256Hex.ifBlank { matched?.sha256Hex.orEmpty() }
+                    .lowercase()
+                    .takeIf { it.isNotBlank() },
+                isNsfw = installed.manifest.isNsfw,
+                installedAtMs = installed.installedAtMs,
+                updatedAtMs = installed.installedAtMs,
+                deleted = false,
+            )
+        }
+        for ((pid, deletedAt) in store.installedPluginTombstones) {
+            if (pid in emittedTombstones) continue
+            if (repoEntryById.containsKey(pid) || includeRemainingTombstones) {
+                emittedTombstones += pid
+                result += mihon.sync.model.SyncPortableInstalledPlugin(
+                    pluginId = pid,
+                    repoIndexUrl = repo.indexUrl,
+                    updatedAtMs = deletedAt,
+                    deleted = true,
+                )
+            }
+        }
+        return result
+    }
+
+    private fun emitRepoSyncUpsert(profileId: String, repoIndexUrl: String) {
+        val store = synchronized(storeLock) { readProfileStore(profileId) }
+        val repo = store.repos.firstOrNull { it.indexUrl == repoIndexUrl } ?: return
+        val syncedPlugins = buildSyncedPluginsForRepo(
+            store = store,
+            repo = repo,
+            emittedTombstones = mutableSetOf(),
+            includeRemainingTombstones = true,
+        )
+        syncEventRecorder.recordPortableRepoUpsert(
+            indexUrl = repo.indexUrl,
+            name = repo.name,
+            signingKeyHex = repo.signingKeyHex.takeIf { it.isNotBlank() },
+            installedPlugins = syncedPlugins,
+        )
     }
 
     private fun installAidokuEntry(
@@ -556,7 +738,14 @@ class PortablePluginManager(
             val next = listOf(plugin) + current.installedPlugins.filterNot {
                 it.manifest.pluginId == plugin.manifest.pluginId
             }
-            writeProfileStore(profileId, current.copy(installedPlugins = next))
+            val nextTombstones = current.installedPluginTombstones - plugin.manifest.pluginId
+            writeProfileStore(
+                profileId,
+                current.copy(
+                    installedPlugins = next,
+                    installedPluginTombstones = nextTombstones,
+                ),
+            )
         }
     }
 

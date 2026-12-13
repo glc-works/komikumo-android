@@ -120,6 +120,19 @@ data class MigratedChapterState(
 )
 
 @Serializable
+data class SyncPortableInstalledPlugin(
+    val pluginId: String,
+    val name: String = "",
+    val repoIndexUrl: String? = null,
+    val pluginUrl: String? = null,
+    val sha256Hex: String? = null,
+    val isNsfw: Boolean = false,
+    val installedAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L,
+    val deleted: Boolean = false,
+)
+
+@Serializable
 data class SyncOperation(
     val opId: String,
     val deviceId: String,
@@ -154,6 +167,7 @@ data class SyncOperation(
     val portableRepoUrl: String? = null,
     val portableRepoName: String? = null,
     val portableRepoSigningKey: String? = null,
+    val portableInstalledPlugins: List<SyncPortableInstalledPlugin>? = null,
 )
 
 @Serializable

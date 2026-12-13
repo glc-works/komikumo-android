@@ -253,6 +253,8 @@ data class InstalledPortablePlugin(
     val sha256Hex: String,
     val bundle: PluginBundle,
     val installedAtMs: Long,
+    val repoIndexUrl: String? = null,
+    val pluginUrl: String? = null,
 )
 
 @Immutable
@@ -260,4 +262,5 @@ data class InstalledPortablePlugin(
 data class PortableProfileStore(
     val repos: List<SavedPortableRepo> = emptyList(),
     val installedPlugins: List<InstalledPortablePlugin> = emptyList(),
+    val installedPluginTombstones: Map<String, Long> = emptyMap(),
 )

@@ -3,11 +3,13 @@ package mihon.sync.engine
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import mihon.sync.model.SyncPortableInstalledPlugin
 
 data class SyncedPortableRepo(
     val indexUrl: String,
     val name: String,
     val signingKeyHex: String? = null,
+    val installedPlugins: List<SyncPortableInstalledPlugin> = emptyList(),
 )
 
 /**
