@@ -66,6 +66,10 @@ Read manga, webtoons, and comics across your Android phone and tablet with zero-
 2. In Onboarding or **More → GLC Account**, tap **Create free GLC ID (500 MB)** (or **Sign in** if you already have a GLC Account, or choose **WebDAV / S3**).
 3. Sign in with the same account on your tablet or second Android device — library, categories, reading history, and exact page progress sync automatically.
 
+## Forking & Self-Building
+
+Want to build your own fork or self-signed APK? Custom WebDAV, S3, and Private Vault work with zero configuration. To enable **Sign in with GLC** in your own fork, register a free PKCE app at <https://account.glcode.id/developer> (automatically sandboxed to its own Drive folder via `drive.app`) and copy [`local.properties.example`](local.properties.example) to `local.properties`. See [`docs/FORKING.md`](docs/FORKING.md) for the complete guide.
+
 ## Upstream & Credits
 
 Mihon Sync builds directly on top of the incredible work of the **[Mihon Open Source Project](https://github.com/mihonapp/mihon)** and its contributors.

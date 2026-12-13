@@ -441,6 +441,7 @@ data object SettingsSyncScreen : NavKey {
 
                 if (!status.isConnected) {
                     item(key = "providers_card") {
+                        val forkAssessment = remember(context) { GlcForkBuildGuard.assess(context) }
                         SyncSectionCard(title = stringResource(ForkR.string.sync_provider_section)) {
                             Column(
                                 modifier = Modifier
@@ -448,6 +449,39 @@ data object SettingsSyncScreen : NavKey {
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                if (forkAssessment.needsOwnOidcRegistration) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(ForkR.string.sync_fork_guard_title),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                            Text(
+                                                text = stringResource(ForkR.string.sync_fork_guard_body),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                            OutlinedButton(
+                                                onClick = {
+                                                    GlcSyncAuthLauncher.openAuthUrl(
+                                                        context,
+                                                        GlcForkBuildGuard.DEVELOPER_PORTAL_URL,
+                                                    )
+                                                },
+                                            ) {
+                                                Text(stringResource(ForkR.string.sync_fork_guard_action))
+                                            }
+                                        }
+                                    }
+                                }
                                 Button(
                                     onClick = ::startGlcSignIn,
                                     modifier = Modifier.fillMaxWidth(),

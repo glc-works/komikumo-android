@@ -125,4 +125,44 @@ class GlcOidcAuthClientTest {
         err.message shouldContain "HTTP 503"
         err.message shouldContain "Drive backend maintenance"
     }
+
+    @Test
+    fun `beginAuthorization requests folder-scoped drive app scope`() {
+        val (client, _, _) = buildClient { _ -> 200 to "{}" }
+        val url = client.beginAuthorization().getOrThrow()
+        url shouldContain "drive.app"
+    }
+
+    @Test
+    fun `pairDriveDevice adopts server scoped_path as WebDAV remotePrefix`() = runTest {
+        val (client, prefs, _) = buildClient { _ ->
+            201 to """
+                {
+                  "token": "gld_secret_device_token_scoped_01234",
+                  "username": "reader@glmail.id~abcdef012345",
+                  "email": "reader@glmail.id",
+                  "webdav_url": "https://drive.glcode.id/",
+                  "scoped_path": "/apps/my-fork-12345678/",
+                  "sub": "sub-scoped"
+                }
+            """.trimIndent()
+        }
+
+        val result = client.pairDriveDevice(
+            accessToken = "oidc-access",
+            refreshToken = null,
+            mailbox = null,
+            appVersion = "0.21.3-sync.53",
+        )
+
+        result.shouldBeInstanceOf<GlcPairingResult.Connected>()
+        prefs.remotePrefix.get() shouldBe "apps/my-fork-12345678"
+    }
+
+    @Test
+    fun `resolveRemotePrefix falls back to default when scoped_path is null or root`() {
+        GlcOidcAuthClient.resolveRemotePrefix(null, "MihonSync") shouldBe "MihonSync"
+        GlcOidcAuthClient.resolveRemotePrefix("  /  ", "MihonSync") shouldBe "MihonSync"
+        GlcOidcAuthClient.resolveRemotePrefix("/MihonSync/", "Fallback") shouldBe "MihonSync"
+    }
 }

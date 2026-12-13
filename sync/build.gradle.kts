@@ -22,6 +22,21 @@ android {
 
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")
+        val defaultOfficialClientId = "efd3f074-59f4-438c-baa0-c29c6ef71fcf"
+        val resolvedClientId = syncConfig("GLC_OIDC_CLIENT_ID", "glc.oidc.clientId", defaultOfficialClientId)
+        val isCustomOidcClient = !resolvedClientId.equals(defaultOfficialClientId, ignoreCase = true)
+
+        if (!System.getenv("MIHON_GITHUB_RELEASE").toBoolean() &&
+            !System.getenv("CI").toBoolean() &&
+            !isCustomOidcClient
+        ) {
+            logger.lifecycle(
+                "[mihon-sync] Building with the default GLC OIDC client_id. " +
+                    "If you are forking or self-signing this app, copy local.properties.example -> local.properties " +
+                    "and register your own OIDC app at https://account.glcode.id/developer (see docs/FORKING.md).",
+            )
+        }
+
         buildConfigField(
             "String",
             "GLC_OIDC_ISSUER",
@@ -35,7 +50,17 @@ android {
         buildConfigField(
             "String",
             "GLC_OIDC_CLIENT_ID",
-            "\"${syncConfig("GLC_OIDC_CLIENT_ID", "glc.oidc.clientId", "efd3f074-59f4-438c-baa0-c29c6ef71fcf")}\"",
+            "\"$resolvedClientId\"",
+        )
+        buildConfigField(
+            "String",
+            "GLC_OIDC_REDIRECT_URI",
+            "\"${syncConfig("GLC_OIDC_REDIRECT_URI", "glc.oidc.redirectUri", "")}\"",
+        )
+        buildConfigField(
+            "boolean",
+            "GLC_OIDC_IS_CUSTOM_CLIENT",
+            "$isCustomOidcClient",
         )
         buildConfigField(
             "String",

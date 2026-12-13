@@ -657,4 +657,7 @@
     <string name="glc_free_signup_cta">Buat GLC ID gratis (500 MB)</string>
     <string name="glc_free_signup_short">Daftar gratis</string>
     <string name="glc_ecosystem_benefit_caption">Gratis email @glmail.id + 500 MB Drive sync, vault terenkripsi &amp; Passkey — cukup username &amp; kata sandi.</string>
+    <string name="sync_fork_guard_title">APK build sendiri / fork terdeteksi</string>
+    <string name="sync_fork_guard_body">APK ini tidak ditandatangani GLC Works dan masih memakai OIDC client bawaan. Daftarkan aplikasi OIDC gratis Anda sendiri di account.glcode.id/developer (lihat docs/FORKING.md) atau gunakan WebDAV / S3 Kustom di bawah.</string>
+    <string name="sync_fork_guard_action">Buka Portal Developer GLC</string>
 </resources>

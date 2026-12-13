@@ -54,8 +54,9 @@ class GlcOidcAuthClient(
     private val preferences: SyncPreferences,
     private val credentialStore: SyncCredentialStore,
 ) {
-    // Scheme follows the applicationId so side-by-side builds each receive their own callback.
-    private val redirectUri = "${context.packageName}:/oauth/callback"
+    // Supports verified HTTPS App Links (GLC_OIDC_REDIRECT_URI) with reverse-DNS fallback for side-by-side/fork builds.
+    private val redirectUri = SyncPreferences.DEFAULT_GLC_REDIRECT_URI.trim()
+        .ifBlank { "${context.packageName}:/oauth/callback" }
 
     fun beginAuthorization(prompt: String? = null): Result<String> {
         val clientId = SyncPreferences.DEFAULT_GLC_CLIENT_ID.trim()
@@ -164,9 +165,10 @@ class GlcOidcAuthClient(
                     201 -> {
                         val paired = json.decodeFromString(DrivePairSuccessResponse.serializer(), body)
                         val displayLabel = paired.email?.takeIf { it.isNotBlank() } ?: paired.username
+                        val effectivePrefix = resolveRemotePrefix(paired.scopedPath)
                         preferences.webdavUrl.set(paired.webdavUrl)
                         preferences.webdavUsername.set(paired.username)
-                        preferences.remotePrefix.set(SyncPreferences.DEFAULT_PREFIX)
+                        preferences.remotePrefix.set(effectivePrefix)
                         preferences.glcSub.set(paired.sub)
                         preferences.accountLabel.set(displayLabel)
                         preferences.backendType.set(SyncBackendType.GLC_DRIVE)
@@ -317,6 +319,7 @@ class GlcOidcAuthClient(
         val username: String,
         val email: String? = null,
         @SerialName("webdav_url") val webdavUrl: String,
+        @SerialName("scoped_path") val scopedPath: String? = null,
         val sub: String,
     )
 
@@ -328,5 +331,16 @@ class GlcOidcAuthClient(
 
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        internal fun resolveRemotePrefix(
+            scopedPath: String?,
+            defaultPrefix: String = SyncPreferences.DEFAULT_PREFIX,
+        ): String {
+            return scopedPath
+                ?.trim()
+                ?.trim('/')
+                ?.takeIf { it.isNotBlank() }
+                ?: defaultPrefix
+        }
     }
 }

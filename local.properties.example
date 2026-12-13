@@ -1,0 +1,23 @@
+# Copy this file to `local.properties` (which is git-ignored) when building a
+# custom fork or self-signed release of Mihon Sync.
+# See docs/FORKING.md for full instructions.
+
+# Android SDK path (filled automatically by Android Studio)
+# sdk.dir=/path/to/Android/sdk
+
+# ---------------------------------------------------------------------------
+# GLC Account OIDC (optional — only needed if you want "Sign in with GLC"
+# in your own fork or self-signed release)
+# Register a free Public (PKCE) OIDC app at: https://account.glcode.id/developer
+# ---------------------------------------------------------------------------
+# glc.oidc.clientId=YOUR_OIDC_CLIENT_ID_FROM_ACCOUNT_GLCODE_ID_DEVELOPER
+# glc.oidc.redirectUri=com.example.yourfork:/oauth/callback
+# glc.oidc.issuer=https://account.glcode.id
+# glc.panel.url=https://panel.glcode.id
+# glc.remote.prefix=MihonSync
+
+# ---------------------------------------------------------------------------
+# Optional anonymous product analytics (Umami — disabled by default when blank)
+# ---------------------------------------------------------------------------
+# umami.endpoint=
+# umami.website.id=
