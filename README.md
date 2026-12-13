@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://glc-works.github.io/mihon-sync/">
+<a href="https://msync.glcode.id/">
     <img src="./.github/assets/logo.png" alt="Mihon Sync logo" title="Mihon Sync" width="80"/>
 </a>
 
@@ -10,7 +10,7 @@
 
 Read manga, webtoons, and comics across your Android phone and tablet with zero-server delta sync and full Mihon extension compatibility.
 
-[![Download](https://img.shields.io/badge/Download-glc--works.github.io%2Fmihon--sync-C93B2B?style=for-the-badge)](https://glc-works.github.io/mihon-sync/)
+[![Download](https://img.shields.io/badge/Download-msync.glcode.id-C93B2B?style=for-the-badge)](https://msync.glcode.id/)
 [![Releases](https://img.shields.io/github/v/release/glc-works/mihon-sync?include_prereleases&label=Release&style=for-the-badge&color=27303D)](https://github.com/glc-works/mihon-sync/releases)
 
 [![Build & Test](https://img.shields.io/github/actions/workflow/status/glc-works/mihon-sync/build.yml?branch=main&labelColor=27303D)](https://github.com/glc-works/mihon-sync/actions/workflows/build.yml)
@@ -22,9 +22,10 @@ Read manga, webtoons, and comics across your Android phone and tablet with zero-
 
 ## Download
 
-- **Landing page (easiest on Android):** <https://glc-works.github.io/mihon-sync/>
+- **Public Hub & Landing page (easiest on Android):** <https://msync.glcode.id/>
+- **Web App & Catalog:** <https://msync.glcode.id/app/>
 - **GitHub Releases:** <https://github.com/glc-works/mihon-sync/releases>
-- **Obtainium 1-click preset:** import [`obtainium-preset.json`](https://raw.githubusercontent.com/glc-works/mihon-sync/main/obtainium-preset.json) directly into Obtainium for automatic signed updates
+- **Obtainium 1-click preset:** import [`obtainium.json`](https://msync.glcode.id/obtainium.json) directly into Obtainium for automatic signed updates
 - **Package ID:** `id.glcode.mihonsync` (installs cleanly side-by-side with official Mihon `app.mihon`)
 - **Requires:** Android 8.0 (API 26) or higher
 
@@ -62,7 +63,7 @@ Read manga, webtoons, and comics across your Android phone and tablet with zero-
 
 ## Quick Setup
 
-1. Install **Mihon Sync** from <https://glc-works.github.io/mihon-sync/> (or via Obtainium).
+1. Install **Mihon Sync** from <https://msync.glcode.id/> (or via Obtainium).
 2. In Onboarding or **More → GLC Account**, tap **Create free GLC ID (500 MB)** (or **Sign in** if you already have a GLC Account, or choose **WebDAV / S3**).
 3. Sign in with the same account on your tablet or second Android device — library, categories, reading history, and exact page progress sync automatically.
 
