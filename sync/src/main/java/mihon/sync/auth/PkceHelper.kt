@@ -62,5 +62,7 @@ object PkceHelper {
 
     const val PROMPT_CREATE = "create"
 
-    val DEFAULT_SCOPES = listOf("openid", "email", "profile", "offline_access", "drive")
+    // Requests folder-scoped `drive.app` (preferred by GLC Account) while keeping `drive` as a
+    // backward-compatible fallback for older servers; updated servers collapse both to `drive.app`.
+    val DEFAULT_SCOPES = listOf("openid", "email", "profile", "offline_access", "drive.app", "drive")
 }

@@ -1,0 +1,3 @@
+- Folder-scoped GLC Drive (`drive.app`): OIDC login now requests least-privilege folder isolation and honors the server's `scoped_path` automatically so Mihon Sync only accesses its dedicated sync folder.
+- Verified Android App Links: added `android:autoVerify="true"` support for `https://msync.glcode.id/oauth/callback` backed by Digital Asset Links (`/.well-known/assetlinks.json`), plus configurable `glc.oidc.redirectUri`.
+- Fork & self-build guardrails: added Gradle build-time notice, runtime signing-key check banner in Cloud Sync Settings directing forkers to `account.glcode.id/developer`, `local.properties.example`, and `docs/FORKING.md`.

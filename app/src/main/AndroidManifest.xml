@@ -231,6 +231,18 @@
                 <data android:scheme="${applicationId}" />
                 <data android:path="/oauth/callback" />
             </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="https"
+                    android:host="msync.glcode.id"
+                    android:path="/oauth/callback" />
+            </intent-filter>
         </activity>
         <!-- FORK: end -->
 
