@@ -73,6 +73,6 @@ class SyncPreferences(
         val DEFAULT_GLC_ISSUER: String = mihon.sync.BuildConfig.GLC_OIDC_ISSUER
         val DEFAULT_GLC_PANEL_URL: String = mihon.sync.BuildConfig.GLC_PANEL_URL
         val DEFAULT_GLC_CLIENT_ID: String = mihon.sync.BuildConfig.GLC_OIDC_CLIENT_ID
-        const val DEFAULT_MSYNC_CLOUD_URL: String = "https://cloud.glcode.id"
+        const val DEFAULT_MSYNC_CLOUD_URL: String = "https://msync-api.glcode.id"
     }
 }
