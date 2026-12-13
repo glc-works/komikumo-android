@@ -73,6 +73,7 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.reader.DisplayRefreshHost
 import eu.kanade.presentation.reader.OrientationSelectDialog
+import eu.kanade.presentation.reader.ReaderChapterCommentsSheet
 import eu.kanade.presentation.reader.ReaderChapterDrawerSheet
 import eu.kanade.presentation.reader.ReaderContentOverlay
 import eu.kanade.presentation.reader.ReaderNavigationOverlay
@@ -127,6 +128,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.app.di.AppGraph
+import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
@@ -399,6 +401,18 @@ class ReaderActivity : BaseActivity() {
                             startAutoScroll()
                         },
                     )
+                }
+                is ReaderViewModel.Dialog.ChapterComments -> {
+                    val manga = state.manga
+                    if (manga != null) {
+                        ReaderChapterCommentsSheet(
+                            manga = manga,
+                            chapterNumber = state.currentChapter?.chapter?.chapterNumber,
+                            onDismissRequest = onDismissRequest,
+                        )
+                    } else {
+                        onDismissRequest()
+                    }
                 }
                 null -> {}
             }
@@ -781,6 +795,9 @@ class ReaderActivity : BaseActivity() {
             onClickChapters = viewModel::openChapterDrawerDialog.takeIf { state.drawerChapters.isNotEmpty() },
             onClickQuickDisplay = viewModel::openQuickDisplayDialog,
             hasActiveDisplayTweaks = customBrightness || colorFilter || autoScroll,
+            onClickComments = viewModel::openChapterCommentsDialog.takeIf {
+                state.manga != null && !applicationContext.appGraph.profileManager.state.value.activeProfile.isNsfwVault
+            },
         )
     }
 

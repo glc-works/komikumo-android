@@ -89,6 +89,7 @@ fun ReaderAppBars(
     onClickChapters: (() -> Unit)? = null,
     onClickQuickDisplay: (() -> Unit)? = null,
     hasActiveDisplayTweaks: Boolean = false,
+    onClickComments: (() -> Unit)? = null,
 ) {
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
@@ -113,6 +114,7 @@ fun ReaderAppBars(
                 onOpenInWebView = onOpenInWebView,
                 onOpenInBrowser = onOpenInBrowser,
                 onShare = onShare,
+                onClickComments = onClickComments,
             )
         }
 

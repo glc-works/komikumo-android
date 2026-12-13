@@ -39,13 +39,22 @@ android {
         applicationId = "id.glcode.mihonsync"
         // <-- FORK
 
-        versionCode = 87
-        versionName = "0.21.3-sync.51"
+        versionCode = 88
+        versionName = "0.21.3-sync.52"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
         // FORK -->
         buildConfigField("boolean", "ALLOW_APK_EXTENSIONS", "true")
+        val umamiEndpoint = (providers.gradleProperty("umami.endpoint").orNull ?: System.getenv("UMAMI_ENDPOINT") ?: "")
+            .replace("\"", "")
+        val umamiWebsiteId = (
+            providers.gradleProperty("umami.website.id").orNull ?: System.getenv("UMAMI_WEBSITE_ID")
+                ?: ""
+            )
+            .replace("\"", "")
+        buildConfigField("String", "UMAMI_ENDPOINT", "\"$umamiEndpoint\"")
+        buildConfigField("String", "UMAMI_WEBSITE_ID", "\"$umamiWebsiteId\"")
         // <-- FORK
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

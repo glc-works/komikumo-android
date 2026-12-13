@@ -4,14 +4,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,15 +35,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
+import mihon.feature.common.MsyncCard
 import mihon.feature.migration.FallbackSourceResolver
 import mihon.feature.social.CloudComment
+import mihon.feature.social.CloudCommentSort
 import mihon.feature.social.CloudReview
 import mihon.feature.social.CloudWorkSummary
+import mihon.feature.sync.GlcSyncAuthLauncher
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Block
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.Favorite
+import mihon.icons.materialsymbols.roundedfilled.Favorite
 import mihon.sync.model.CanonicalMetadataMapper
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.util.collectAsState
@@ -91,9 +106,229 @@ fun MangaFallbackSourceBanner(
 }
 
 /**
- * Opt-in Steam-style community section backed by `glc-works/msync-cloud`.
- * Renders nothing and makes zero network requests unless enabled in Cloud Sync settings,
- * and strictly blocks Private Vault (NSFW) profiles from resolving or publishing titles.
+ * Reusable 1-tap opt-in card shown when Community Catalog is disabled (non-Vault profiles only).
+ * Makes zero network requests until the user explicitly taps Enable.
+ */
+@Composable
+fun CommunityOptInCard(
+    onEnable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    MsyncCard(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(ForkR.string.community_optin_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(ForkR.string.community_optin_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilledTonalButton(onClick = onEnable) {
+                Text(text = stringResource(ForkR.string.community_optin_enable))
+            }
+        }
+    }
+}
+
+/**
+ * Reusable 1-tap GLC ID Sign-In + Create Free GLC ID (500 MB) CTA for community write actions.
+ */
+@Composable
+fun CommunityAuthPromptCard(
+    onSignIn: () -> Unit,
+    onSignUp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(ForkR.string.community_signin_required),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(ForkR.string.glc_ecosystem_benefit_caption),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onSignUp,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(ForkR.string.glc_free_signup_short),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onSignIn,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(ForkR.string.more_sync_card_sign_in_action),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shared comment item card with spoiler tap-to-reveal, 1-tap Upvote toggle, own Delete, and Report.
+ */
+@Composable
+fun CommunityCommentCard(
+    comment: CloudComment,
+    isRevealed: Boolean,
+    isReported: Boolean,
+    canInteract: Boolean,
+    onRevealSpoiler: () -> Unit,
+    onToggleVote: () -> Unit,
+    onDelete: () -> Unit,
+    onReport: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hidden = comment.isSpoiler && !isRevealed
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = hidden) { onRevealSpoiler() },
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = buildString {
+                        append(comment.authorHandle)
+                        if (comment.chapterNumber != null) {
+                            append(" · Ch. ")
+                            append(formatChapterNumber(comment.chapterNumber))
+                        }
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                text = if (hidden) {
+                    stringResource(ForkR.string.community_spoiler_reveal)
+                } else {
+                    comment.body
+                },
+                style = MaterialTheme.typography.bodySmall,
+                fontStyle = if (hidden) FontStyle.Italic else FontStyle.Normal,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(
+                    enabled = canInteract,
+                    onClick = onToggleVote,
+                ) {
+                    Icon(
+                        imageVector = if (comment.viewerLiked) {
+                            MaterialSymbols.RoundedFilled.Favorite
+                        } else {
+                            MaterialSymbols.Rounded.Favorite
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = if (comment.viewerLiked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = comment.likeCount.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                if (canInteract && comment.isOwn) {
+                    TextButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(ForkR.string.community_delete_action),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                } else if (canInteract) {
+                    TextButton(
+                        enabled = !isReported,
+                        onClick = onReport,
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Block,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        val reportLabelRes = if (isReported) {
+                            ForkR.string.community_reported_label
+                        } else {
+                            ForkR.string.community_report_action
+                        }
+                        Text(
+                            text = stringResource(reportLabelRes),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun formatChapterNumber(chapterNumber: Double): String {
+    val asLong = chapterNumber.toLong()
+    return if (chapterNumber == asLong.toDouble()) asLong.toString() else chapterNumber.toString()
+}
+
+/**
+ * Opt-in Steam/Webtoon-style community section backed by `glc-works/msync-cloud`.
+ * Makes zero network requests unless enabled, shows a 1-tap opt-in card when disabled on
+ * non-Vault profiles, and strictly blocks Private Vault (NSFW) profiles from ever resolving
+ * or publishing titles.
  */
 @Composable
 fun MangaCommunitySection(
@@ -104,7 +339,20 @@ fun MangaCommunitySection(
     val enabled by context.appGraph.syncPreferences.communityCatalogEnabled.collectAsState()
     val profileState by context.appGraph.profileManager.state.collectFlowAsState()
     val isVaultProfile = profileState.activeProfile.isNsfwVault
-    if (!enabled || isVaultProfile) return
+    if (isVaultProfile) return
+
+    if (!enabled) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            CommunityOptInCard(
+                onEnable = { context.appGraph.syncPreferences.communityCatalogEnabled.set(true) },
+            )
+        }
+        return
+    }
 
     val client = remember { context.appGraph.msyncCloudClient }
     val scope = rememberCoroutineScope()
@@ -112,9 +360,11 @@ fun MangaCommunitySection(
     var reviews by remember(manga.id) { mutableStateOf<List<CloudReview>>(emptyList()) }
     var comments by remember(manga.id) { mutableStateOf<List<CloudComment>>(emptyList()) }
     var revealedSpoilers by remember(manga.id) { mutableStateOf(emptySet<String>()) }
+    var reportedIds by remember(manga.id) { mutableStateOf(emptySet<String>()) }
     var commentDraft by remember(manga.id) { mutableStateOf("") }
     var chapterInput by remember(manga.id) { mutableStateOf("") }
     var chapterFilter by remember(manga.id) { mutableStateOf("") }
+    var sortMode by remember(manga.id) { mutableStateOf(CloudCommentSort.TOP) }
     var markSpoiler by remember(manga.id) { mutableStateOf(false) }
     var selectedStars by remember(manga.id) { mutableIntStateOf(0) }
     var isSubmitting by remember { mutableStateOf(false) }
@@ -130,17 +380,18 @@ fun MangaCommunitySection(
         selectedStars = resolved?.userRating ?: 0
         if (resolved != null) {
             reviews = client.fetchReviews(resolved.workId)
-            comments = client.fetchComments(resolved.workId)
+            comments = client.fetchComments(resolved.workId, sort = sortMode)
         }
     }
 
-    LaunchedEffect(summary?.workId, chapterFilter) {
+    LaunchedEffect(summary?.workId, chapterFilter, sortMode) {
         val workId = summary?.workId ?: return@LaunchedEffect
         val filterCh = chapterFilter.trim().toDoubleOrNull()
-        comments = client.fetchComments(workId, chapterNumber = filterCh)
+        comments = client.fetchComments(workId, chapterNumber = filterCh, sort = sortMode)
     }
 
     val currentSummary = summary ?: return
+    val hasAuth = client.hasAuthToken()
 
     Column(
         modifier = modifier
@@ -173,7 +424,7 @@ fun MangaCommunitySection(
                 style = MaterialTheme.typography.bodyMedium,
             )
 
-            if (client.hasAuthToken()) {
+            if (hasAuth) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     for (star in 1..5) {
                         IconButton(
@@ -236,7 +487,7 @@ fun MangaCommunitySection(
             }
         }
 
-        if (client.hasAuthToken()) {
+        if (hasAuth) {
             OutlinedTextField(
                 value = commentDraft,
                 onValueChange = { commentDraft = it },
@@ -297,62 +548,84 @@ fun MangaCommunitySection(
                 }
             }
         } else {
-            Text(
-                text = stringResource(ForkR.string.community_signin_required),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            CommunityAuthPromptCard(
+                onSignIn = { GlcSyncAuthLauncher.startSignIn(context, context.appGraph.syncCoordinator) },
+                onSignUp = { GlcSyncAuthLauncher.startSignUp(context, context.appGraph.syncCoordinator) },
             )
         }
 
-        OutlinedTextField(
-            value = chapterFilter,
-            onValueChange = { next ->
-                if (next.length <= 8 && next.all { it.isDigit() || it == '.' }) {
-                    chapterFilter = next
-                }
-            },
-            placeholder = { Text(stringResource(ForkR.string.community_chapter_filter_hint)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        Row(
             modifier = Modifier.fillMaxWidth(),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = sortMode == CloudCommentSort.TOP,
+                onClick = { sortMode = CloudCommentSort.TOP },
+                label = { Text(stringResource(ForkR.string.community_sort_top)) },
+            )
+            FilterChip(
+                selected = sortMode == CloudCommentSort.NEW,
+                onClick = { sortMode = CloudCommentSort.NEW },
+                label = { Text(stringResource(ForkR.string.community_sort_new)) },
+            )
+            OutlinedTextField(
+                value = chapterFilter,
+                onValueChange = { next ->
+                    if (next.length <= 8 && next.all { it.isDigit() || it == '.' }) {
+                        chapterFilter = next
+                    }
+                },
+                placeholder = { Text(stringResource(ForkR.string.community_chapter_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.weight(1f),
+            )
+        }
 
-        comments.take(8).forEach { comment ->
-            val hidden = comment.isSpoiler && comment.id !in revealedSpoilers
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = hidden) {
-                        revealedSpoilers = revealedSpoilers + comment.id
-                    },
-            ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = buildString {
-                            append(comment.authorHandle)
-                            if (comment.chapterNumber != null) {
-                                append(" · Ch. ")
-                                append(comment.chapterNumber)
+        if (comments.isEmpty()) {
+            Text(
+                text = stringResource(ForkR.string.community_empty_comments),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            comments.take(10).forEach { comment ->
+                CommunityCommentCard(
+                    comment = comment,
+                    isRevealed = comment.id in revealedSpoilers,
+                    isReported = comment.id in reportedIds,
+                    canInteract = hasAuth,
+                    onRevealSpoiler = { revealedSpoilers = revealedSpoilers + comment.id },
+                    onToggleVote = {
+                        scope.launch {
+                            val res = client.toggleCommentVote(currentSummary.workId, comment.id) ?: return@launch
+                            comments = comments.map { existing ->
+                                if (existing.id == comment.id) {
+                                    existing.copy(likeCount = res.likeCount, viewerLiked = res.liked)
+                                } else {
+                                    existing
+                                }
                             }
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = if (hidden) {
-                            stringResource(ForkR.string.community_spoiler_reveal)
-                        } else {
-                            comment.body
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontStyle = if (hidden) FontStyle.Italic else FontStyle.Normal,
-                    )
-                }
+                        }
+                    },
+                    onDelete = {
+                        scope.launch {
+                            if (client.deleteComment(currentSummary.workId, comment.id)) {
+                                comments = comments.filterNot { it.id == comment.id }
+                            }
+                        }
+                    },
+                    onReport = {
+                        scope.launch {
+                            val res = client.reportComment(currentSummary.workId, comment.id) ?: return@launch
+                            reportedIds = reportedIds + comment.id
+                            if (res.hidden) {
+                                comments = comments.filterNot { it.id == comment.id }
+                            }
+                        }
+                    },
+                )
             }
         }
     }

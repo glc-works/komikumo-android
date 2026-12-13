@@ -207,4 +207,72 @@ class ComposeUiSmokeTest {
 
         composeRule.onNodeWithText("Cover-themed Manga Header").assertIsDisplayed()
     }
+
+    @Test
+    fun communityOptInAndAuthPromptCardsTriggerEnableSignInAndFreeSignUpCallbacks() {
+        var enabled = false
+        var signedIn = false
+        var signedUp = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    eu.kanade.presentation.manga.components.CommunityOptInCard(
+                        onEnable = { enabled = true },
+                    )
+                    eu.kanade.presentation.manga.components.CommunityAuthPromptCard(
+                        onSignIn = { signedIn = true },
+                        onSignUp = { signedUp = true },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Enable community").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Sign up free").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed().performClick()
+        assertTrue("Expected Enable community callback", enabled)
+        assertTrue("Expected Sign up free callback", signedUp)
+        assertTrue("Expected Sign in callback", signedIn)
+    }
+
+    @Test
+    fun communityCommentCardHandlesSpoilerRevealVoteAndOwnDelete() {
+        var revealed = false
+        var voted = false
+        var deleted = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                eu.kanade.presentation.manga.components.CommunityCommentCard(
+                    comment = mihon.feature.social.CloudComment(
+                        id = "cmt_1",
+                        workId = "wrk_1",
+                        chapterNumber = 42.0,
+                        authorHandle = "dexa",
+                        body = "Secret plot twist",
+                        isSpoiler = true,
+                        likeCount = 9,
+                        viewerLiked = false,
+                        isOwn = true,
+                    ),
+                    isRevealed = false,
+                    isReported = false,
+                    canInteract = true,
+                    onRevealSpoiler = { revealed = true },
+                    onToggleVote = { voted = true },
+                    onDelete = { deleted = true },
+                    onReport = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("dexa · Ch. 42").assertIsDisplayed()
+        composeRule.onNodeWithText("Spoiler · Tap to reveal").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("9").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Delete").assertIsDisplayed().performClick()
+        assertTrue("Expected spoiler reveal callback", revealed)
+        assertTrue("Expected upvote toggle callback", voted)
+        assertTrue("Expected own comment delete callback", deleted)
+    }
 }
