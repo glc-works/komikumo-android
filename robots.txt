@@ -1,4 +1,3 @@
 User-agent: *
 Allow: /
-
-Sitemap: https://glc-works.github.io/mihon-sync/sitemap.xml
+Sitemap: https://msync.glcode.id/sitemap.xml
