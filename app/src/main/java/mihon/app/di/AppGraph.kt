@@ -127,6 +127,7 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
     val mangaRecommendationsService: mihon.feature.manga.MangaRecommendationsService
     val updateManga: eu.kanade.domain.manga.interactor.UpdateManga
     val msyncCloudClient: mihon.feature.social.MsyncCloudClient
+    val catalogContributionBridge: mihon.feature.social.CatalogContributionBridge
     val umamiReporter: mihon.feature.telemetry.UmamiReporter
     // <-- FORK
 

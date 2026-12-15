@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.common.MsyncCard
 import mihon.feature.migration.FallbackSourceResolver
+import mihon.feature.social.CatalogContributionMapper
 import mihon.feature.social.CloudComment
 import mihon.feature.social.CloudCommentSort
 import mihon.feature.social.CloudReview
@@ -338,8 +339,7 @@ fun MangaCommunitySection(
     val context = LocalContext.current
     val enabled by context.appGraph.syncPreferences.communityCatalogEnabled.collectAsState()
     val profileState by context.appGraph.profileManager.state.collectFlowAsState()
-    val isVaultProfile = profileState.activeProfile.isNsfwVault
-    if (isVaultProfile) return
+    if (!CatalogContributionMapper.isPublicIndexableManga(manga, profileState.activeProfile)) return
 
     if (!enabled) {
         Column(
@@ -375,6 +375,9 @@ fun MangaCommunitySection(
             title = manga.title,
             author = manga.author,
             fingerprint = fingerprint,
+            synopsis = manga.description?.trim()?.take(2000)?.ifEmpty { null },
+            status = CatalogContributionMapper.mapMangaStatus(manga.status),
+            coverUrl = CatalogContributionMapper.safeHttpsCoverUrl(manga.thumbnailUrl),
         )
         summary = resolved
         selectedStars = resolved?.userRating ?: 0

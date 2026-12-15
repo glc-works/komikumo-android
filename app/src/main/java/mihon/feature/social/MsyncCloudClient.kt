@@ -4,6 +4,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -28,6 +29,53 @@ data class CloudWorkResolveRequest(
     val title: String,
     val author: String? = null,
     val fingerprint: CanonicalWorkFingerprint,
+    val synopsis: String? = null,
+    val status: String? = null,
+    val coverUrl: String? = null,
+)
+
+@Serializable
+data class CloudChapterMetadataInput(
+    val chapterNumber: Double,
+    val volumeNumber: Double? = null,
+    val chapterTitle: String? = null,
+    val publishedAtMs: Long? = null,
+)
+
+@Serializable
+data class CloudSyncChaptersRequest(
+    val chapters: List<CloudChapterMetadataInput>,
+)
+
+@Serializable
+data class CloudSyncChaptersResponse(
+    val workId: String,
+    val syncedCount: Int = 0,
+    val totalChapters: Int = 0,
+)
+
+@Serializable
+data class CloudBatchContributeItem(
+    val title: String,
+    val author: String? = null,
+    val fingerprint: CanonicalWorkFingerprint,
+    val synopsis: String? = null,
+    val status: String? = null,
+    val coverUrl: String? = null,
+    val chapters: List<CloudChapterMetadataInput> = emptyList(),
+)
+
+@Serializable
+data class CloudBatchContributeRequest(
+    val items: List<CloudBatchContributeItem>,
+)
+
+@Serializable
+data class CloudBatchContributeResponse(
+    val processed: Int = 0,
+    val skipped: Int = 0,
+    val chaptersSynced: Int = 0,
+    val workIds: List<String> = emptyList(),
 )
 
 @Serializable
@@ -176,13 +224,23 @@ class MsyncCloudClient(
         title: String,
         author: String?,
         fingerprint: CanonicalWorkFingerprint,
+        synopsis: String? = null,
+        status: String? = null,
+        coverUrl: String? = null,
     ): CloudWorkSummary? {
         if (!isEnabled()) return null
         val base = baseUrl() ?: return null
         return withContext(Dispatchers.IO) {
             val payload = json.encodeToString(
                 CloudWorkResolveRequest.serializer(),
-                CloudWorkResolveRequest(title = title, author = author, fingerprint = fingerprint),
+                CloudWorkResolveRequest(
+                    title = title,
+                    author = author,
+                    fingerprint = fingerprint,
+                    synopsis = synopsis,
+                    status = status,
+                    coverUrl = coverUrl,
+                ),
             )
             val (code, body) = executeWithAuthRetry(requireAuth = false) { token ->
                 Request.Builder()
@@ -194,6 +252,96 @@ class MsyncCloudClient(
             } ?: return@withContext null
             if (code !in 200..299) return@withContext null
             runCatching { json.decodeFromString(CloudWorkSummary.serializer(), body) }.getOrNull()
+        }
+    }
+
+    suspend fun syncWorkChapters(
+        workId: String,
+        chapters: List<CloudChapterMetadataInput>,
+    ): CloudSyncChaptersResponse? {
+        if (!isEnabled() || chapters.isEmpty()) return null
+        val base = baseUrl() ?: return null
+        val safeId = encodedSegment(workId)
+        return withContext(Dispatchers.IO) {
+            val payload = json.encodeToString(
+                CloudSyncChaptersRequest.serializer(),
+                CloudSyncChaptersRequest(chapters = chapters),
+            )
+            val (code, body) = executeWithAuthRetry(requireAuth = false) { token ->
+                Request.Builder()
+                    .url("$base/v1/works/$safeId/chapters/sync")
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .header("Accept", "application/json")
+                    .apply { if (token != null) header("Authorization", "Bearer $token") }
+                    .build()
+            } ?: return@withContext null
+            if (code !in 200..299) return@withContext null
+            runCatching {
+                json.decodeFromString(CloudSyncChaptersResponse.serializer(), body)
+            }.getOrNull()
+        }
+    }
+
+    suspend fun contributeWorksBatch(
+        items: List<CloudBatchContributeItem>,
+    ): CloudBatchContributeResponse? {
+        if (!isEnabled() || items.isEmpty()) return null
+        val base = baseUrl() ?: return null
+        return withContext(Dispatchers.IO) {
+            val payload = json.encodeToString(
+                CloudBatchContributeRequest.serializer(),
+                CloudBatchContributeRequest(items = items),
+            )
+            val batchResp = executeWithAuthRetry(requireAuth = false) { token ->
+                Request.Builder()
+                    .url("$base/v1/works/contribute-batch")
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .header("Accept", "application/json")
+                    .apply { if (token != null) header("Authorization", "Bearer $token") }
+                    .build()
+            } ?: return@withContext null
+
+            val (code, body) = batchResp
+            if (code in 200..299) {
+                return@withContext runCatching {
+                    json.decodeFromString(CloudBatchContributeResponse.serializer(), body)
+                }.getOrNull()
+            }
+            if (code != 404 && code != 405) {
+                return@withContext null
+            }
+
+            // Backward-compatible throttled fallback when talking to an older msync-api without /contribute-batch
+            var processed = 0
+            var chaptersSynced = 0
+            val workIds = mutableListOf<String>()
+            for (item in items) {
+                val summary = resolveWork(
+                    title = item.title,
+                    author = item.author,
+                    fingerprint = item.fingerprint,
+                    synopsis = item.synopsis,
+                    status = item.status,
+                    coverUrl = item.coverUrl,
+                )
+                if (summary != null) {
+                    processed++
+                    workIds += summary.workId
+                    if (item.chapters.isNotEmpty()) {
+                        val synced = syncWorkChapters(summary.workId, item.chapters)
+                        if (synced != null) {
+                            chaptersSynced += synced.syncedCount
+                        }
+                    }
+                }
+                delay(FALLBACK_ITEM_DELAY_MS)
+            }
+            CloudBatchContributeResponse(
+                processed = processed,
+                skipped = items.size - processed,
+                chaptersSynced = chaptersSynced,
+                workIds = workIds,
+            )
         }
     }
 
@@ -392,6 +540,7 @@ class MsyncCloudClient(
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private const val LEGACY_DEFAULT_URL = "https://cloud.glcode.id"
+        private const val FALLBACK_ITEM_DELAY_MS = 220L
 
         internal fun normalizeBaseUrl(rawUrl: String): String? {
             val trimmed = rawUrl.trim().trimEnd('/')

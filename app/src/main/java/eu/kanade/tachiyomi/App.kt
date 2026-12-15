@@ -131,6 +131,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     @Inject
     private lateinit var cloudTrackerBridge: mihon.feature.sync.CloudTrackerBridge
+
+    @Inject
+    private lateinit var catalogContributionBridge: mihon.feature.social.CatalogContributionBridge
     // <-- FORK
 
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
@@ -258,6 +261,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
         syncCoordinator.start()
         cloudTrackerBridge.start()
+        catalogContributionBridge.start()
         // <-- FORK
     }
 

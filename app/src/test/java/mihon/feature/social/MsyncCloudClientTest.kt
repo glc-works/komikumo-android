@@ -1,10 +1,17 @@
 package mihon.feature.social
 
+import eu.kanade.tachiyomi.source.model.SManga
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
+import mihon.feature.profile.DEFAULT_PROFILE_ID
+import mihon.feature.profile.ProfileConfig
+import mihon.feature.profile.ProfileRegistry
+import mihon.feature.profile.ProfileState
 import mihon.sync.config.SyncPreferences
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.Manga
 
 class MsyncCloudClientTest {
 
@@ -67,5 +74,91 @@ class MsyncCloudClientTest {
         )
         report.reported shouldBe true
         report.hidden shouldBe false
+
+        val batchResp = json.decodeFromString(
+            CloudBatchContributeResponse.serializer(),
+            """{"processed":3,"skipped":1,"chaptersSynced":42,"workIds":["wrk_1","wrk_2","wrk_3"]}""",
+        )
+        batchResp.processed shouldBe 3
+        batchResp.skipped shouldBe 1
+        batchResp.chaptersSynced shouldBe 42
+        batchResp.workIds.size shouldBe 3
+    }
+
+    @Test
+    fun `CatalogContributionMapper blocks hidden vault profiles and NSFW genres and sanitizes chapters`() {
+        val publicProfile = ProfileState()
+        val vaultProfile = ProfileState(
+            registry = ProfileRegistry(
+                profiles = listOf(
+                    ProfileConfig.defaultProfile(),
+                    ProfileConfig(
+                        profileId = "vault_1",
+                        displayName = "Vault",
+                        isHidden = true,
+                        isNsfwVault = true,
+                        categoryIds = setOf(99L),
+                    ),
+                ),
+            ),
+            activeProfileId = "vault_1",
+        )
+        val defaultWithVaultClaimed = vaultProfile.copy(activeProfileId = DEFAULT_PROFILE_ID)
+
+        val publicManga = Manga.create().copy(
+            id = 1L,
+            title = "Solo Leveling",
+            author = "Chugong",
+            description = "Weakest hunter.",
+            genre = listOf("Action", "Fantasy"),
+            status = SManga.COMPLETED.toLong(),
+            thumbnailUrl = "https://cdn.example/cover.webp",
+        )
+        val nsfwManga = publicManga.copy(id = 2L, title = "Secret Adult", genre = listOf("Hentai"))
+
+        CatalogContributionMapper.isPublicIndexable(publicManga, publicProfile, emptyList()) shouldBe true
+        CatalogContributionMapper.isPublicIndexable(publicManga, vaultProfile, setOf(99L)) shouldBe false
+        // Vault-claimed category manga must never leak even while default profile is active
+        CatalogContributionMapper.isPublicIndexable(publicManga, defaultWithVaultClaimed, setOf(99L)) shouldBe false
+        CatalogContributionMapper.isPublicIndexable(nsfwManga, publicProfile, emptyList()) shouldBe false
+
+        val chapters = listOf(
+            Chapter.create().copy(
+                id = 10L,
+                chapterNumber = 1.0,
+                name = "Ch. 1 - Prologue",
+                url = "https://pirate.example/ch1",
+            ),
+            Chapter.create().copy(
+                id = 11L,
+                chapterNumber = 1.0,
+                name = "",
+                url = "https://pirate.example/ch1-dup",
+            ),
+            Chapter.create().copy(
+                id = 12L,
+                chapterNumber = -1.0,
+                name = "Unnumbered",
+            ),
+        )
+        val mapped = CatalogContributionMapper.toChapterInputs(chapters)
+        mapped.size shouldBe 1
+        mapped[0].chapterNumber shouldBe 1.0
+        mapped[0].chapterTitle shouldBe "Prologue"
+
+        val item = CatalogContributionMapper.buildBatchItem(publicManga, emptyList(), chapters)!!
+        item.status shouldBe "completed"
+        item.coverUrl shouldBe "https://cdn.example/cover.webp"
+        item.chapters.size shouldBe 1
+        val digest1 = CatalogContributionMapper.computeDigest(item)
+        val digest2 = CatalogContributionMapper.computeDigest(
+            item.copy(
+                chapters = item.chapters + CloudChapterMetadataInput(
+                    chapterNumber = 2.0,
+                    chapterTitle = "Awakening",
+                ),
+            ),
+        )
+        (digest1 != digest2) shouldBe true
     }
 }
