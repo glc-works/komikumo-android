@@ -36,7 +36,7 @@ class ReaderPreferences(
 
     val autoDetectWebtoon: Preference<Boolean> = preferenceStore.getBoolean(
         "pref_auto_detect_webtoon",
-        false,
+        true,
     )
 
     val flashOnPageChange: Preference<Boolean> = preferenceStore.getBoolean("pref_reader_flash", false)

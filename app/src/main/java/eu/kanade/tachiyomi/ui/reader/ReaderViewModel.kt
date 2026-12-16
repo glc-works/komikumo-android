@@ -350,9 +350,10 @@ class ReaderViewModel(
     private suspend fun init() {
         withContext(Dispatchers.IO) {
             try {
-                val manga = getManga.await(mangaId) ?: error("Requested manga of id $mangaId not found")
+                var manga = getManga.await(mangaId) ?: error("Requested manga of id $mangaId not found")
                 val source = sourceManager.getOrStub(manga.source)
                 incognitoMode = getIncognitoState.await(manga.source)
+                manga = maybeAutoSwitchWebtoonFromMetadata(manga)
                 mutableState.update { it.copy(manga = manga, source = source) }
                 if (chapterId == -1L) chapterId = initialChapterId
 
@@ -369,8 +370,6 @@ class ReaderViewModel(
                     preloadPageCount = { readerPreferences.preloadPageCount.get() },
                 )
 
-                maybeAutoSwitchWebtoonFromMetadata(manga)
-
                 chapterList = loadChapterList()
                 loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id })
             } catch (e: Throwable) {
@@ -382,6 +381,8 @@ class ReaderViewModel(
         }
     }
 
+    private var webtoonDetectJob: Job? = null
+
     private fun shouldRunWebtoonAutoDetect(targetManga: Manga?): Boolean {
         val m = targetManga ?: return false
         if (!readerPreferences.autoDetectWebtoon.get()) return false
@@ -390,51 +391,73 @@ class ReaderViewModel(
         return defaultMode.type !is ReadingMode.ViewerType.Webtoon
     }
 
-    private fun maybeAutoSwitchWebtoonFromMetadata(targetManga: Manga) {
-        if (!shouldRunWebtoonAutoDetect(targetManga)) return
-        if (mihon.feature.reader.WebtoonDetector.hasWebtoonMetadataHint(targetManga.genre)) {
-            setMangaReadingMode(ReadingMode.WEBTOON)
-            viewModelScope.launch(Dispatchers.Main) {
-                context.toast(context.getString(mihon.i18n.fork.R.string.reader_auto_webtoon_toast))
-            }
+    private suspend fun maybeAutoSwitchWebtoonFromMetadata(targetManga: Manga): Manga {
+        if (!shouldRunWebtoonAutoDetect(targetManga)) return targetManga
+        if (!mihon.feature.reader.WebtoonDetector.hasWebtoonMetadataHint(targetManga.genre)) {
+            return targetManga
         }
+        setMangaViewerFlags.awaitSetReadingMode(targetManga.id, ReadingMode.WEBTOON.flagValue.toLong())
+        val updated = getManga.await(targetManga.id) ?: targetManga
+        viewModelScope.launch(Dispatchers.Main) {
+            context.toast(context.getString(mihon.i18n.fork.R.string.reader_auto_webtoon_toast))
+        }
+        return updated
     }
 
     private fun scheduleWebtoonDimensionCheck(chapter: ReaderChapter) {
+        webtoonDetectJob?.cancel()
         val currentManga = manga ?: return
         if (!shouldRunWebtoonAutoDetect(currentManga)) return
-        val pages = chapter.pages.orEmpty().take(3)
+        val pages = chapter.pages.orEmpty().take(6)
         if (pages.isEmpty()) return
 
-        viewModelScope.launch(Dispatchers.IO) {
+        webtoonDetectJob = viewModelScope.launch(Dispatchers.IO) {
             val sampled = mutableListOf<Pair<Int, Int>>()
-            for (page in pages) {
-                // Wait briefly for the page stream to become ready without forcing redundant downloads
-                var attempts = 0
-                while (page.stream == null && attempts < 20) {
-                    kotlinx.coroutines.delay(250)
-                    attempts++
-                }
-                val streamFn = page.stream ?: continue
-                runCatching {
-                    val opts = android.graphics.BitmapFactory.Options().apply {
-                        inJustDecodeBounds = true
-                    }
-                    streamFn().use { input ->
-                        android.graphics.BitmapFactory.decodeStream(input, null, opts)
-                    }
-                    if (opts.outWidth > 0 && opts.outHeight > 0) {
-                        sampled.add(opts.outWidth to opts.outHeight)
-                    }
-                }
-                if (mihon.feature.reader.WebtoonDetector.shouldAutoSwitchToWebtoon(sampled)) {
-                    if (shouldRunWebtoonAutoDetect(manga)) {
-                        setMangaReadingMode(ReadingMode.WEBTOON)
-                        withContext(Dispatchers.Main) {
-                            context.toast(context.getString(mihon.i18n.fork.R.string.reader_auto_webtoon_toast))
+            val lock = Any()
+            val switched = java.util.concurrent.atomic.AtomicBoolean(false)
+
+            kotlinx.coroutines.withTimeoutOrNull(30_000L) {
+                kotlinx.coroutines.coroutineScope {
+                    for (page in pages) {
+                        launch {
+                            val finalState = if (page.status == Page.State.Ready) {
+                                Page.State.Ready
+                            } else {
+                                page.statusFlow.first { it == Page.State.Ready || it is Page.State.Error }
+                            }
+                            if (finalState != Page.State.Ready || switched.get()) return@launch
+                            val streamFn = page.stream ?: return@launch
+                            val dims = runCatching {
+                                val opts = android.graphics.BitmapFactory.Options().apply {
+                                    inJustDecodeBounds = true
+                                }
+                                streamFn().use { input ->
+                                    android.graphics.BitmapFactory.decodeStream(input, null, opts)
+                                }
+                                if (opts.outWidth > 0 && opts.outHeight > 0) {
+                                    opts.outWidth to opts.outHeight
+                                } else {
+                                    null
+                                }
+                            }.getOrNull() ?: return@launch
+
+                            val shouldSwitch = synchronized(lock) {
+                                sampled.add(dims)
+                                mihon.feature.reader.WebtoonDetector.shouldAutoSwitchToWebtoon(sampled)
+                            }
+                            if (shouldSwitch && switched.compareAndSet(false, true)) {
+                                if (shouldRunWebtoonAutoDetect(manga)) {
+                                    setMangaReadingMode(ReadingMode.WEBTOON)
+                                    withContext(Dispatchers.Main) {
+                                        context.toast(
+                                            context.getString(mihon.i18n.fork.R.string.reader_auto_webtoon_toast),
+                                        )
+                                    }
+                                }
+                                webtoonDetectJob?.cancel()
+                            }
                         }
                     }
-                    return@launch
                 }
             }
         }
@@ -457,7 +480,6 @@ class ReaderViewModel(
             chapterList.getOrNull(chapterPos + 1),
         )
         preloadNextChapterAfter(newChapters)
-        scheduleWebtoonDimensionCheck(chapter)
 
         withContext(Dispatchers.Main) {
             val toDownload = cancelQueuedDownloads(newChapters.currChapter)
@@ -477,6 +499,8 @@ class ReaderViewModel(
                 )
             }
         }
+        // Start observing page dimensions after viewerChapters attach so PageLoader is active
+        scheduleWebtoonDimensionCheck(chapter)
         return newChapters
     }
 
@@ -927,8 +951,9 @@ class ReaderViewModel(
                 // Save current page
                 val currChapter = currChapters.currChapter
                 currChapter.requestedPage = currChapter.chapter.lastPageRead
-
-                mutableState.update { it.copy(manga = updatedManga) }
+            }
+            mutableState.update { it.copy(manga = updatedManga) }
+            if (currChapters != null) {
                 eventChannel.send(Event.ReloadViewerChapters)
             }
         }
