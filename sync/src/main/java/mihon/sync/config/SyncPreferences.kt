@@ -39,7 +39,7 @@ class SyncPreferences(
 
     val syncPortableRepos = preferenceStore.getBoolean("sync_portable_repos", true)
 
-    val communityCatalogEnabled = preferenceStore.getBoolean("sync_community_catalog_enabled", false)
+    val communityCatalogEnabled = preferenceStore.getBoolean("sync_community_catalog_enabled", true)
 
     val msyncCloudBaseUrl = preferenceStore.getString("sync_msync_cloud_base_url", DEFAULT_MSYNC_CLOUD_URL)
 

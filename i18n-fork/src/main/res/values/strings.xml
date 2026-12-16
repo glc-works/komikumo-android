@@ -307,7 +307,7 @@
     <string name="sync_portable_repos_title">Sync Portable &amp; Aidoku plugin repos</string>
     <string name="sync_portable_repos_summary">Keep subscribed non-APK and Aidoku plugin repositories synced across devices</string>
     <string name="sync_community_catalog_title">Smart normalization &amp; community catalog (msync-cloud)</string>
-    <string name="sync_community_catalog_summary">Opt-in 2-way canonical normalization, cross-source duplicate anchors, ratings, and spoiler-tagged chapter discussions (Vault/NSFW stay 100% local)</string>
+    <string name="sync_community_catalog_summary">2-way canonical normalization, cross-source duplicate anchors, ratings, and spoiler-tagged chapter discussions (Vault/NSFW stay 100% local)</string>
     <string name="manga_fallback_sources_title">Fallback source (%1$s)</string>
     <string name="manga_fallback_sources_action">Open fallback</string>
     <string name="community_section_title">Community (msync-cloud)</string>

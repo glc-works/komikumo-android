@@ -306,7 +306,7 @@
     <string name="sync_portable_repos_title">Sinkronkan repo plugin Portable &amp; Aidoku</string>
     <string name="sync_portable_repos_summary">Simpan daftar repo plugin non-APK dan Aidoku agar otomatis tersinkron lintas perangkat</string>
     <string name="sync_community_catalog_title">Normalisasi pintar &amp; katalog komunitas (msync-cloud)</string>
-    <string name="sync_community_catalog_summary">Opt-in normalisasi kanonik 2-arah, anchor duplikat lintas source, rating, dan diskusi chapter ber-spoiler (Vault/NSFW tetap 100% lokal)</string>
+    <string name="sync_community_catalog_summary">Normalisasi kanonik 2-arah, anchor duplikat lintas source, rating, dan diskusi chapter ber-spoiler (Vault/NSFW tetap 100% lokal)</string>
     <string name="manga_fallback_sources_title">Sumber cadangan (%1$s)</string>
     <string name="manga_fallback_sources_action">Buka cadangan</string>
     <string name="community_section_title">Komunitas (msync-cloud)</string>
