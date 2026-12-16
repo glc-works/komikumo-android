@@ -182,8 +182,16 @@ fun AboutScreen() {
             // FORK -->
             item {
                 TextPreferenceWidget(
+                    title = androidStringResource(ForkR.string.support_msync_donate_title),
+                    subtitle = androidStringResource(ForkR.string.support_msync_donate_subtitle),
+                    onPreferenceClick = { uriHandler.openUri(Constants.URL_SUPPORT_MSYNC) },
+                )
+            }
+
+            item {
+                TextPreferenceWidget(
                     title = stringResource(MR.strings.privacy_policy),
-                    onPreferenceClick = { uriHandler.openUri("https://glc-works.github.io/mihon-sync/#privacy") },
+                    onPreferenceClick = { uriHandler.openUri(Constants.URL_PRIVACY) },
                 )
             }
 
@@ -197,12 +205,12 @@ fun AboutScreen() {
                     LinkIcon(
                         label = stringResource(MR.strings.website),
                         icon = MaterialSymbols.Rounded.Public,
-                        url = "https://glc-works.github.io/mihon-sync/",
+                        url = Constants.URL_WEBSITE,
                     )
                     LinkIcon(
                         label = "GitHub",
                         icon = SimpleIcons.Github,
-                        url = "https://github.com/glc-works/mihon-sync",
+                        url = Constants.URL_GITHUB_MSYNC,
                     )
                 }
             }

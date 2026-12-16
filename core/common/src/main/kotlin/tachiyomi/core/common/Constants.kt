@@ -1,11 +1,16 @@
 package tachiyomi.core.common
 
 object Constants {
-    const val URL_HELP = "https://mihon.app/docs/guides/troubleshooting/"
-    const val URL_HELP_UPCOMING = "https://mihon.app/docs/faq/updates/upcoming"
-    const val URL_DONATE_PATREON = "https://patreon.com/mihon/membership"
-    const val URL_DONATE_OPENCOLLECTIVE = "https://opencollective.com/mihon/contribute"
-    const val URL_DISCORD = "https://discord.gg/mihon"
+    const val URL_HELP = "https://msync.glcode.id/docs"
+    const val URL_HELP_UPCOMING = "https://msync.glcode.id/faq"
+    const val URL_WEBSITE = "https://msync.glcode.id/"
+    const val URL_PRIVACY = "https://msync.glcode.id/docs#privacy"
+    const val URL_SUPPORT_MSYNC = "https://msync.glcode.id/support"
+    const val URL_GITHUB_MSYNC = "https://github.com/glc-works/mihon-sync"
+    const val URL_UPSTREAM_MIHON = "https://mihon.app/"
+    const val URL_DONATE_PATREON = URL_SUPPORT_MSYNC
+    const val URL_DONATE_OPENCOLLECTIVE = URL_SUPPORT_MSYNC
+    const val URL_DISCORD = URL_SUPPORT_MSYNC
 
     const val MANGA_EXTRA = "manga"
 

@@ -660,4 +660,13 @@
     <string name="sync_fork_guard_title">APK build sendiri / fork terdeteksi</string>
     <string name="sync_fork_guard_body">APK ini tidak ditandatangani GLC Works dan masih memakai OIDC client bawaan. Daftarkan aplikasi OIDC gratis Anda sendiri di account.glcode.id/developer (lihat docs/FORKING.md) atau gunakan WebDAV / S3 Kustom di bawah.</string>
     <string name="sync_fork_guard_action">Buka Portal Developer GLC</string>
+    <string name="support_msync_intro">Mihon Sync &amp; MSync dikembangkan secara independen oleh GLC Works. Dukungan Anda membantu biaya server katalog komunitas, infrastruktur sync lintas perangkat, dan build otomatis.</string>
+    <string name="support_msync_donate_title">Dukung MSync (Saweria, Trakteer, Patreon &amp; lainnya)</string>
+    <string name="support_msync_donate_subtitle">Buka msync.glcode.id/support untuk seluruh saluran donasi &amp; sponsor aktif</string>
+    <string name="support_msync_website_title">Situs &amp; Community Hub MSync</string>
+    <string name="support_msync_website_subtitle">Jelajahi katalog, indeks chapter, kreator &amp; web reader di msync.glcode.id</string>
+    <string name="support_msync_github_title">Beri Bintang &amp; Kontribusi di GitHub</string>
+    <string name="support_msync_github_subtitle">glc-works/mihon-sync · Laporkan bug atau bantu pengembangan</string>
+    <string name="support_msync_upstream_note">Mihon Sync dibangun di atas proyek open-source Mihon. Anda juga dapat mengunjungi proyek upstream di bawah ini:</string>
+    <string name="support_msync_upstream_title">Proyek Upstream (Mihon)</string>
 </resources>

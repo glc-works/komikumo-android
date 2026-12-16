@@ -26,14 +26,16 @@ import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.OpenCollective
-import mihon.icons.simpleicons.Patreon
+import mihon.icons.materialsymbols.rounded.Public
+import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
+import mihon.icons.simpleicons.Github
 import mihon.icons.simpleicons.SimpleIcons
 import tachiyomi.core.common.Constants
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun SupportUsScreen() {
@@ -77,38 +79,44 @@ fun SupportUsScreen() {
             Spacer(modifier = Modifier.height(paddingValues.calculateTopPadding()))
 
             Text(
-                text = stringResource(MR.strings.supportUsScreen_perks),
+                text = androidStringResource(ForkR.string.support_msync_intro),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
             )
 
             SupportItem(
-                icon = SimpleIcons.Patreon,
-                title = stringResource(MR.strings.supportUsScreen_donationPlatform_patreon),
-                onClick = { uriHandler.openUri(Constants.URL_DONATE_PATREON) },
+                icon = MaterialSymbols.RoundedFilled.VolunteerActivism,
+                title = androidStringResource(ForkR.string.support_msync_donate_title),
+                subtitle = androidStringResource(ForkR.string.support_msync_donate_subtitle),
+                onClick = { uriHandler.openUri(Constants.URL_SUPPORT_MSYNC) },
             )
             SupportItem(
-                icon = SimpleIcons.OpenCollective,
-                title = stringResource(MR.strings.supportUsScreen_donationPlatform_opencollective),
-                onClick = { uriHandler.openUri(Constants.URL_DONATE_OPENCOLLECTIVE) },
+                icon = MaterialSymbols.Rounded.Public,
+                title = androidStringResource(ForkR.string.support_msync_website_title),
+                subtitle = androidStringResource(ForkR.string.support_msync_website_subtitle),
+                onClick = { uriHandler.openUri(Constants.URL_WEBSITE) },
             )
+            SupportItem(
+                icon = SimpleIcons.Github,
+                title = androidStringResource(ForkR.string.support_msync_github_title),
+                subtitle = androidStringResource(ForkR.string.support_msync_github_subtitle),
+                onClick = { uriHandler.openUri(Constants.URL_GITHUB_MSYNC) },
+            )
+
+            Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
 
             Text(
-                text = stringResource(MR.strings.supportUsScreen_currentlySupportedBy, 200),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-            )
-
-            Text(
-                text = stringResource(MR.strings.supportUsScreen_contactForDetailsMessage),
-                style = MaterialTheme.typography.bodyMedium,
+                text = androidStringResource(ForkR.string.support_msync_upstream_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
             )
 
             SupportItem(
-                icon = SimpleIcons.Discord,
-                title = stringResource(MR.strings.supportUsScreen_contactPlatform),
-                onClick = { uriHandler.openUri(Constants.URL_DISCORD) },
+                icon = MaterialSymbols.Rounded.Public,
+                title = androidStringResource(ForkR.string.support_msync_upstream_title),
+                subtitle = Constants.URL_UPSTREAM_MIHON,
+                onClick = { uriHandler.openUri(Constants.URL_UPSTREAM_MIHON) },
             )
 
             Spacer(modifier = Modifier.height(paddingValues.calculateBottomPadding()))
@@ -120,11 +128,13 @@ fun SupportUsScreen() {
 private fun SupportItem(
     icon: ImageVector,
     title: String,
+    subtitle: String? = null,
     onClick: () -> Unit,
 ) {
     Card {
         TextPreferenceWidget(
             title = title,
+            subtitle = subtitle,
             icon = icon,
             widget = {
                 Icon(
