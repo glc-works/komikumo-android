@@ -4,11 +4,14 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.manga.interactor.UpdateManga
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import mihon.feature.migration.FallbackSourceBinding
 import mihon.feature.migration.FallbackSourceBindingStore
 import mihon.feature.profile.ProfileManager
+import mihon.feature.social.CatalogContributionBridge
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.chapter.model.ChapterUpdate
@@ -53,6 +56,7 @@ class LibraryDuplicateResolverService(
     private val sourceManager: SourceManager,
     private val profileManager: ProfileManager,
     private val fallbackSourceBindingStore: FallbackSourceBindingStore,
+    private val catalogContributionBridge: CatalogContributionBridge,
 ) {
 
     suspend fun scanActiveProfileDuplicates(): List<LibraryDuplicateGroup> = withContext(Dispatchers.IO) {
@@ -60,6 +64,19 @@ class LibraryDuplicateResolverService(
         val libraryItems = getLibraryManga.await()
             .filter { profileState.isMangaVisible(it.categories) }
         if (libraryItems.size < 2) return@withContext emptyList()
+
+        // Opportunistic bounded cloud normalization refresh so cross-source canonical anchors stay fresh
+        if (!profileState.activeProfile.isNsfwVault && !profileState.activeProfile.isHidden) {
+            try {
+                withTimeoutOrNull(CLOUD_NORMALIZE_SCAN_TIMEOUT_MS) {
+                    catalogContributionBridge.contributeLibraryNow(force = false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Offline or transient API error: fall back cleanly to local + cached anchors
+            }
+        }
 
         val categoriesById = getCategories.await().associateBy { it.id }
         val tracksByManga = trackRepository.getTracks().groupBy { it.mangaId }
@@ -73,11 +90,13 @@ class LibraryDuplicateResolverService(
                 .maxOfOrNull { it.chapterNumber }
                 ?: 0.0
             val mangaTracks = tracksByManga[manga.id].orEmpty()
-            val anchors = mangaTracks
+            val localAnchors = mangaTracks
                 .mapNotNull { tr ->
                     if (tr.remoteId > 0L) "${tr.trackerId}:${tr.remoteId}" else null
                 }
                 .toSet()
+            val cloudAnchors = catalogContributionBridge.anchorsForManga(manga)
+            val anchors = localAnchors + cloudAnchors
             val visibleCatIds = lib.categories.filter { it > 0L && profileState.isCategoryVisible(it) }
             val catNames = visibleCatIds.mapNotNull { categoriesById[it]?.name }
 
@@ -201,5 +220,6 @@ class LibraryDuplicateResolverService(
 
     companion object {
         private const val CHAPTER_EPSILON = 0.001
+        private const val CLOUD_NORMALIZE_SCAN_TIMEOUT_MS = 4_000L
     }
 }

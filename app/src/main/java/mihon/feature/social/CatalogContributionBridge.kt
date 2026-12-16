@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -24,6 +25,7 @@ import mihon.feature.profile.ProfileState
 import mihon.sync.config.SyncPreferences
 import mihon.sync.engine.SyncCoordinator
 import mihon.sync.model.CanonicalMetadataMapper
+import mihon.sync.model.WireExternalIds
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.repository.CategoryRepository
@@ -145,11 +147,34 @@ object CatalogContributionMapper {
             maxCh.toString(),
         ).joinToString("|")
     }
+
+    fun toAnchorTokens(anchor: CloudNormalizedAnchor): Set<String> = buildSet {
+        if (anchor.workId.isNotBlank()) {
+            add("cloud:${anchor.workId}")
+        }
+        val ext = anchor.externalIds ?: return@buildSet
+        ext.mal?.takeIf { it > 0L }?.let { add("${CanonicalMetadataMapper.TRACKER_MYANIMELIST}:$it") }
+        ext.anilist?.takeIf { it > 0L }?.let { add("${CanonicalMetadataMapper.TRACKER_ANILIST}:$it") }
+        ext.kitsu?.takeIf { it > 0L }?.let { add("${CanonicalMetadataMapper.TRACKER_KITSU}:$it") }
+        ext.mangaupdates?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            add("${CanonicalMetadataMapper.TRACKER_MANGA_UPDATES}:$it")
+        }
+    }
 }
 
+@Serializable
+data class CloudNormalizedAnchor(
+    val workId: String,
+    val canonicalTitle: String,
+    val externalIds: WireExternalIds? = null,
+    val canonicalTags: List<String> = emptyList(),
+)
+
 /**
- * Background contributor that indexes opt-in, non-NSFW, profile-visible library metadata
- * and chapter number/title indices to `msync-api.glcode.id`.
+ * 2-way Smart Library Normalization bridge that submits opt-in, non-NSFW, profile-visible
+ * library metadata + chapter indices to `msync-api.glcode.id` and caches the returned
+ * canonical anchors (`workId` + AniList/MAL/Kitsu external IDs) locally to improve
+ * cross-source duplicate detection.
  *
  * Fail-closed: never runs when [SyncPreferences.communityCatalogEnabled] is false, never runs
  * inside hidden or NSFW vault profiles, never transmits source URLs or page images, and caches
@@ -172,8 +197,13 @@ class CatalogContributionBridge(
     private val started = AtomicBoolean(false)
     private val inFlight = AtomicBoolean(false)
     private val digestPref = preferenceStore.getString(PREF_CONTRIB_DIGESTS_KEY, "{}")
+    private val anchorsPref = preferenceStore.getString(PREF_CLOUD_ANCHORS_KEY, "{}")
     private val digestSerializer = MapSerializer(String.serializer(), String.serializer())
+    private val anchorsSerializer = MapSerializer(String.serializer(), CloudNormalizedAnchor.serializer())
     private val json = Json { ignoreUnknownKeys = true }
+
+    @Volatile
+    private var anchorsCache: Map<String, CloudNormalizedAnchor>? = null
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -208,6 +238,21 @@ class CatalogContributionBridge(
         }
     }
 
+    /**
+     * Returns cached canonical anchor tokens (`cloud:<workId>`, `<trackerId>:<remoteId>`)
+     * for [manga] when Smart Normalization is enabled on a public profile.
+     * Always returns empty set for hidden/vault profiles or NSFW entries.
+     */
+    fun anchorsForManga(manga: Manga): Set<String> {
+        if (!syncPreferences.communityCatalogEnabled.get()) return emptySet()
+        val activeProfile = profileManager.state.value.activeProfile
+        if (!CatalogContributionMapper.isPublicIndexableManga(manga, activeProfile)) return emptySet()
+        val normTitle = CanonicalMetadataMapper.normalizeTitleForFingerprint(manga.title)
+        if (normTitle.isEmpty()) return emptySet()
+        val anchor = loadAnchors()[normTitle] ?: return emptySet()
+        return CatalogContributionMapper.toAnchorTokens(anchor)
+    }
+
     private suspend fun safeRunContribution() {
         try {
             contributeLibraryNow(force = false)
@@ -230,6 +275,7 @@ class CatalogContributionBridge(
             if (favorites.isEmpty()) return@withContext 0
 
             val sentDigests = if (force) mutableMapOf() else loadDigests().toMutableMap()
+            val storedAnchors = loadAnchors().toMutableMap()
             val candidates = mutableListOf<Pair<String, Pair<String, CloudBatchContributeItem>>>()
             val seenKeys = HashSet<String>()
 
@@ -268,7 +314,41 @@ class CatalogContributionBridge(
                 for ((key, pair) in chunk) {
                     sentDigests[key] = pair.first
                 }
+                var anchorsChanged = false
+                for (summary in resp.works) {
+                    val anchor = CloudNormalizedAnchor(
+                        workId = summary.workId,
+                        canonicalTitle = summary.canonicalTitle,
+                        externalIds = summary.externalIds,
+                        canonicalTags = summary.tags,
+                    )
+                    val canonicalKey = CanonicalMetadataMapper.normalizeTitleForFingerprint(summary.canonicalTitle)
+                    if (canonicalKey.isNotEmpty() && storedAnchors[canonicalKey] != anchor) {
+                        storedAnchors[canonicalKey] = anchor
+                        anchorsChanged = true
+                    }
+                }
+                // Also bind original submitted keys when order matches 1:1 so alt-language titles resolve directly
+                if (resp.works.size == chunk.size) {
+                    for (idx in chunk.indices) {
+                        val submittedKey = chunk[idx].first
+                        val summary = resp.works[idx]
+                        val anchor = CloudNormalizedAnchor(
+                            workId = summary.workId,
+                            canonicalTitle = summary.canonicalTitle,
+                            externalIds = summary.externalIds,
+                            canonicalTags = summary.tags,
+                        )
+                        if (storedAnchors[submittedKey] != anchor) {
+                            storedAnchors[submittedKey] = anchor
+                            anchorsChanged = true
+                        }
+                    }
+                }
                 saveDigests(sentDigests)
+                if (anchorsChanged) {
+                    saveAnchors(storedAnchors)
+                }
             }
             totalProcessed
         } finally {
@@ -292,8 +372,31 @@ class CatalogContributionBridge(
         }
     }
 
+    private fun loadAnchors(): Map<String, CloudNormalizedAnchor> {
+        anchorsCache?.let { return it }
+        val loaded = runCatching {
+            val raw = anchorsPref.get()
+            if (raw.isBlank()) emptyMap() else json.decodeFromString(anchorsSerializer, raw)
+        }.getOrDefault(emptyMap())
+        anchorsCache = loaded
+        return loaded
+    }
+
+    private fun saveAnchors(map: Map<String, CloudNormalizedAnchor>) {
+        val capped = if (map.size > MAX_STORED_DIGESTS) {
+            map.entries.toList().takeLast(MAX_STORED_DIGESTS).associate { it.key to it.value }
+        } else {
+            map
+        }
+        anchorsCache = capped
+        runCatching {
+            anchorsPref.set(json.encodeToString(anchorsSerializer, capped))
+        }
+    }
+
     companion object {
         private const val PREF_CONTRIB_DIGESTS_KEY = "sync_catalog_contrib_digests_v1"
+        private const val PREF_CLOUD_ANCHORS_KEY = "sync_cloud_work_anchors_v1"
         private const val BATCH_CHUNK_SIZE = 25
         private const val MAX_STORED_DIGESTS = 4000
         private const val STARTUP_DELAY_MS = 5_000L

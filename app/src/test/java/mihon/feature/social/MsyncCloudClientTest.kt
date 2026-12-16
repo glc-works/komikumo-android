@@ -77,12 +77,41 @@ class MsyncCloudClientTest {
 
         val batchResp = json.decodeFromString(
             CloudBatchContributeResponse.serializer(),
-            """{"processed":3,"skipped":1,"chaptersSynced":42,"workIds":["wrk_1","wrk_2","wrk_3"]}""",
+            """
+            {
+              "processed": 3,
+              "skipped": 1,
+              "chaptersSynced": 42,
+              "workIds": ["wrk_1", "wrk_2", "wrk_3"],
+              "works": [
+                {
+                  "workId": "wrk_1",
+                  "canonicalTitle": "Solo Leveling",
+                  "author": "Chugong",
+                  "tags": ["manhwa", "action"],
+                  "externalIds": { "anilist": 105398, "mal": 121496 }
+                }
+              ]
+            }
+            """.trimIndent(),
         )
         batchResp.processed shouldBe 3
         batchResp.skipped shouldBe 1
         batchResp.chaptersSynced shouldBe 42
         batchResp.workIds.size shouldBe 3
+        batchResp.works.size shouldBe 1
+        batchResp.works[0].externalIds?.anilist shouldBe 105398L
+        batchResp.works[0].externalIds?.mal shouldBe 121496L
+
+        val anchorTokens = CatalogContributionMapper.toAnchorTokens(
+            CloudNormalizedAnchor(
+                workId = "wrk_1",
+                canonicalTitle = "Solo Leveling",
+                externalIds = batchResp.works[0].externalIds,
+                canonicalTags = batchResp.works[0].tags,
+            ),
+        )
+        anchorTokens shouldBe setOf("cloud:wrk_1", "1:121496", "2:105398")
     }
 
     @Test

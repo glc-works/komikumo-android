@@ -13,6 +13,7 @@ import mihon.sync.config.SyncCredentialStore
 import mihon.sync.config.SyncPreferences
 import mihon.sync.di.SyncHttpClient
 import mihon.sync.model.CanonicalWorkFingerprint
+import mihon.sync.model.WireExternalIds
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -76,6 +77,7 @@ data class CloudBatchContributeResponse(
     val skipped: Int = 0,
     val chaptersSynced: Int = 0,
     val workIds: List<String> = emptyList(),
+    val works: List<CloudWorkSummary> = emptyList(),
 )
 
 @Serializable
@@ -86,6 +88,13 @@ data class CloudWorkSummary(
     val ratingCount: Int = 0,
     val commentCount: Int = 0,
     val userRating: Int? = null,
+    val author: String? = null,
+    val synopsis: String? = null,
+    val status: String? = null,
+    val releaseYear: Int? = null,
+    val coverUrl: String? = null,
+    val tags: List<String> = emptyList(),
+    val externalIds: WireExternalIds? = null,
 )
 
 @Serializable
@@ -315,6 +324,7 @@ class MsyncCloudClient(
             var processed = 0
             var chaptersSynced = 0
             val workIds = mutableListOf<String>()
+            val works = mutableListOf<CloudWorkSummary>()
             for (item in items) {
                 val summary = resolveWork(
                     title = item.title,
@@ -327,6 +337,7 @@ class MsyncCloudClient(
                 if (summary != null) {
                     processed++
                     workIds += summary.workId
+                    works += summary
                     if (item.chapters.isNotEmpty()) {
                         val synced = syncWorkChapters(summary.workId, item.chapters)
                         if (synced != null) {
@@ -341,6 +352,7 @@ class MsyncCloudClient(
                 skipped = items.size - processed,
                 chaptersSynced = chaptersSynced,
                 workIds = workIds,
+                works = works,
             )
         }
     }
