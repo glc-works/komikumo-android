@@ -182,8 +182,7 @@ fun AboutScreen() {
             // FORK -->
             item {
                 TextPreferenceWidget(
-                    title = androidStringResource(ForkR.string.support_msync_donate_title),
-                    subtitle = androidStringResource(ForkR.string.support_msync_donate_subtitle),
+                    title = stringResource(MR.strings.label_support_us),
                     onPreferenceClick = { uriHandler.openUri(Constants.URL_SUPPORT_MSYNC) },
                 )
             }

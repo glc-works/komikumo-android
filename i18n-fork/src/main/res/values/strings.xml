@@ -664,8 +664,8 @@
     <string name="sync_fork_guard_body">This APK is not signed by GLC Works and still uses the default OIDC client. Register your own free OIDC app at account.glcode.id/developer (see docs/FORKING.md) or use Custom WebDAV / S3 below.</string>
     <string name="sync_fork_guard_action">Open GLC Developer Portal</string>
     <string name="support_msync_intro">Mihon Sync &amp; MSync are independently maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
-    <string name="support_msync_donate_title">Support MSync (Saweria, Trakteer, Patreon &amp; more)</string>
-    <string name="support_msync_donate_subtitle">Open msync.glcode.id/support for all active donation &amp; sponsor channels</string>
+    <string name="support_msync_donate_title">Support us</string>
+    <string name="support_msync_donate_subtitle">msync.glcode.id/support</string>
     <string name="support_msync_website_title">MSync Website &amp; Community Hub</string>
     <string name="support_msync_website_subtitle">Browse catalog, chapter index, creators &amp; web reader at msync.glcode.id</string>
     <string name="support_msync_github_title">Star &amp; Contribute on GitHub</string>
