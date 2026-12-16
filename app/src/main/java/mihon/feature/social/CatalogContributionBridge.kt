@@ -119,12 +119,52 @@ object CatalogContributionMapper {
         return byKey.values.toList()
     }
 
+    fun toTrackerListings(tracks: List<Track>): List<CloudTrackerListing> {
+        if (tracks.isEmpty()) return emptyList()
+        val byTracker = LinkedHashMap<String, CloudTrackerListing>()
+        for (track in tracks) {
+            if (track.private || track.remoteId <= 0L) continue
+            val trackerName = when (track.trackerId) {
+                CanonicalMetadataMapper.TRACKER_MYANIMELIST -> "mal"
+                CanonicalMetadataMapper.TRACKER_ANILIST -> "anilist"
+                CanonicalMetadataMapper.TRACKER_KITSU -> "kitsu"
+                CanonicalMetadataMapper.TRACKER_MANGA_UPDATES -> "mangaupdates"
+                else -> null
+            } ?: continue
+            if (trackerName in byTracker) continue
+            val url = track.remoteUrl.trim().takeIf { it.startsWith("https://") && it.length <= 500 }
+            byTracker[trackerName] = CloudTrackerListing(
+                tracker = trackerName,
+                remoteId = track.remoteId.toString(),
+                listedTitle = track.title.trim().take(240),
+                url = url,
+            )
+        }
+        return byTracker.values.toList()
+    }
+
+    fun toSourceSignals(
+        manga: Manga,
+        chapters: List<CloudChapterMetadataInput>,
+    ): List<CloudSourceAvailabilitySignal> {
+        if (manga.source <= 0L) return emptyList()
+        val maxCh = chapters.maxOfOrNull { it.chapterNumber }
+        return listOf(
+            CloudSourceAvailabilitySignal(
+                sourceKey = "mihon:${manga.source}",
+                lang = null,
+                latestChapter = maxCh,
+            ),
+        )
+    }
+
     fun buildBatchItem(
         manga: Manga,
         tracks: List<Track>,
         chapters: List<Chapter>,
     ): CloudBatchContributeItem? {
         val fingerprint = CanonicalMetadataMapper.buildFingerprint(manga, tracks) ?: return null
+        val chapterInputs = toChapterInputs(chapters)
         return CloudBatchContributeItem(
             title = manga.title.trim(),
             author = manga.author?.trim()?.ifEmpty { null },
@@ -132,20 +172,57 @@ object CatalogContributionMapper {
             synopsis = manga.description?.trim()?.take(2000)?.ifEmpty { null },
             status = mapMangaStatus(manga.status),
             coverUrl = safeHttpsCoverUrl(manga.thumbnailUrl),
-            chapters = toChapterInputs(chapters),
+            chapters = chapterInputs,
+            trackerListings = toTrackerListings(tracks),
+            sourceSignals = toSourceSignals(manga, chapterInputs),
         )
     }
 
     fun computeDigest(item: CloudBatchContributeItem): String {
         val maxCh = item.chapters.maxOfOrNull { it.chapterNumber } ?: 0.0
+        val trackerSig = item.trackerListings.joinToString(",") { "${it.tracker}:${it.remoteId}" }
+        val sourceSig = item.sourceSignals.joinToString(",") { it.sourceKey }
         return listOf(
             item.fingerprint.normalizedTitle,
             item.fingerprint.normalizedAuthor.orEmpty(),
             if (item.coverUrl != null) "1" else "0",
             if (item.synopsis != null) "1" else "0",
             item.chapters.size.toString(),
+            trackerSig,
+            sourceSig,
             maxCh.toString(),
         ).joinToString("|")
+    }
+
+    fun trimItemForCheckResult(
+        fullItem: CloudBatchContributeItem,
+        check: CloudCatalogCheckResult,
+        isFirstContribution: Boolean,
+    ): CloudBatchContributeItem? {
+        if (!check.exists) return fullItem
+        val localMax = fullItem.chapters.maxOfOrNull { it.chapterNumber }
+        val serverLatest = check.serverLatestChapter
+        val deltaChapters = when {
+            check.serverChapterCount == 0 -> fullItem.chapters
+            serverLatest != null -> fullItem.chapters.filter { it.chapterNumber > serverLatest + 0.001 }
+            else -> fullItem.chapters
+        }
+        val needsChapters = check.needsChapters ||
+            (localMax != null && (serverLatest == null || localMax > serverLatest + 0.001))
+        val hasMetadata = fullItem.synopsis != null || fullItem.coverUrl != null || fullItem.author != null
+        val sendMetadata = check.needsMetadata && hasMetadata
+        val sendChapters = needsChapters && deltaChapters.isNotEmpty()
+        val sendSignalsOnly = isFirstContribution &&
+            (fullItem.trackerListings.isNotEmpty() || fullItem.sourceSignals.isNotEmpty())
+
+        if (!sendMetadata && !sendChapters && !sendSignalsOnly) {
+            return null
+        }
+        return fullItem.copy(
+            synopsis = if (sendMetadata) fullItem.synopsis else null,
+            coverUrl = if (sendMetadata) fullItem.coverUrl else null,
+            chapters = if (sendChapters) deltaChapters else emptyList(),
+        )
     }
 
     fun toAnchorTokens(anchor: CloudNormalizedAnchor): Set<String> = buildSet {
@@ -171,10 +248,10 @@ data class CloudNormalizedAnchor(
 )
 
 /**
- * 2-way Smart Library Normalization bridge that submits opt-in, non-NSFW, profile-visible
- * library metadata + chapter indices to `msync-api.glcode.id` and caches the returned
- * canonical anchors (`workId` + AniList/MAL/Kitsu external IDs) locally to improve
- * cross-source duplicate detection.
+ * 2-way Smart Library Normalization bridge that performs a lightweight check-first manifest
+ * against `msync-api.glcode.id` (`POST /v1/works/catalog-check`), caches canonical anchors
+ * (`workId`, `externalIds`, and multilingual aliases) immediately, and uploads only missing
+ * works, missing metadata, delta chapters, or first-time tracker/source signals.
  *
  * Fail-closed: never runs when [SyncPreferences.communityCatalogEnabled] is false, never runs
  * inside hidden or NSFW vault profiles, never transmits source URLs or page images, and caches
@@ -269,6 +346,45 @@ class CatalogContributionBridge(
     @Volatile
     private var lastRunAtMs: Long = 0L
 
+    private data class CandidateWork(
+        val key: String,
+        val digest: String,
+        val prevDigest: String?,
+        val fullItem: CloudBatchContributeItem,
+    )
+
+    private fun storeAnchorWithAliases(
+        storedAnchors: MutableMap<String, CloudNormalizedAnchor>,
+        summary: CloudWorkSummary,
+        submittedKey: String? = null,
+        aliases: List<String> = emptyList(),
+    ): Boolean {
+        val anchor = CloudNormalizedAnchor(
+            workId = summary.workId,
+            canonicalTitle = summary.canonicalTitle,
+            externalIds = summary.externalIds,
+            canonicalTags = summary.tags,
+        )
+        var changed = false
+        val canonicalKey = CanonicalMetadataMapper.normalizeTitleForFingerprint(summary.canonicalTitle)
+        if (canonicalKey.isNotEmpty() && storedAnchors[canonicalKey] != anchor) {
+            storedAnchors[canonicalKey] = anchor
+            changed = true
+        }
+        if (!submittedKey.isNullOrEmpty() && storedAnchors[submittedKey] != anchor) {
+            storedAnchors[submittedKey] = anchor
+            changed = true
+        }
+        for (alias in aliases) {
+            val aliasKey = CanonicalMetadataMapper.normalizeTitleForFingerprint(alias)
+            if (aliasKey.isNotEmpty() && storedAnchors[aliasKey] != anchor) {
+                storedAnchors[aliasKey] = anchor
+                changed = true
+            }
+        }
+        return changed
+    }
+
     suspend fun contributeLibraryNow(force: Boolean = false): Int = withContext(Dispatchers.IO) {
         if (!syncPreferences.communityCatalogEnabled.get()) return@withContext 0
         if (!force && !syncCoordinator.canRunAutoNetworkWork()) return@withContext 0
@@ -284,7 +400,7 @@ class CatalogContributionBridge(
 
             val sentDigests = if (force) mutableMapOf() else loadDigests().toMutableMap()
             val storedAnchors = loadAnchors().toMutableMap()
-            val candidates = mutableListOf<Pair<String, Pair<String, CloudBatchContributeItem>>>()
+            val candidates = mutableListOf<CandidateWork>()
             val seenKeys = HashSet<String>()
 
             for (manga in favorites) {
@@ -302,22 +418,96 @@ class CatalogContributionBridge(
                 val digest = CatalogContributionMapper.computeDigest(fullItem)
                 val prevDigest = sentDigests[key]
                 if (prevDigest == digest) continue
-
-                // Send only newly added chapters when this work was already contributed before
-                val prevMaxCh = prevDigest?.substringAfterLast('|')?.toDoubleOrNull()
-                val deltaItem = if (!force && prevMaxCh != null && prevMaxCh > 0.0) {
-                    val newChapters = fullItem.chapters.filter { it.chapterNumber > prevMaxCh }
-                    fullItem.copy(chapters = newChapters)
-                } else {
-                    fullItem
-                }
-                candidates += key to (digest to deltaItem)
+                candidates += CandidateWork(
+                    key = key,
+                    digest = digest,
+                    prevDigest = prevDigest,
+                    fullItem = fullItem,
+                )
             }
 
             if (candidates.isEmpty()) return@withContext 0
 
+            // Phase 1: lightweight catalog-check to reuse existing works/aliases and upload only gaps
+            val checkByKey = HashMap<String, CloudCatalogCheckResult>(candidates.size)
+            var checkSupported = true
+            for (checkChunk in candidates.chunked(CHECK_CHUNK_SIZE)) {
+                val currentProfile = profileManager.state.value.activeProfile
+                if (currentProfile.profileId != activeProfile.profileId ||
+                    currentProfile.isNsfwVault ||
+                    currentProfile.isHidden ||
+                    !syncPreferences.communityCatalogEnabled.get()
+                ) {
+                    return@withContext 0
+                }
+                val manifest = checkChunk.map { cand ->
+                    CloudCatalogCheckItem(
+                        key = cand.key,
+                        normalizedTitle = cand.fullItem.fingerprint.normalizedTitle,
+                        normalizedAuthor = cand.fullItem.fingerprint.normalizedAuthor,
+                        externalIds = cand.fullItem.fingerprint.externalIds,
+                        localMaxChapter = cand.fullItem.chapters.maxOfOrNull { it.chapterNumber },
+                        localChapterCount = cand.fullItem.chapters.size,
+                    )
+                }
+                val checkResp = msyncCloudClient.checkCatalog(manifest)
+                if (checkResp == null) {
+                    checkSupported = false
+                    break
+                }
+                for (res in checkResp.results) {
+                    checkByKey[res.key] = res
+                }
+            }
+
+            val toUpload = mutableListOf<Triple<String, String, CloudBatchContributeItem>>()
+            var digestsChanged = false
+            var anchorsChanged = false
+
+            for (cand in candidates) {
+                val check = if (checkSupported) checkByKey[cand.key] else null
+                if (check != null) {
+                    check.work?.let { summary ->
+                        if (storeAnchorWithAliases(storedAnchors, summary, cand.key, check.aliases)) {
+                            anchorsChanged = true
+                        }
+                    }
+                    val trimmed = CatalogContributionMapper.trimItemForCheckResult(
+                        fullItem = cand.fullItem,
+                        check = check,
+                        isFirstContribution = cand.prevDigest == null,
+                    )
+                    if (trimmed == null) {
+                        sentDigests[cand.key] = cand.digest
+                        digestsChanged = true
+                    } else {
+                        toUpload += Triple(cand.key, cand.digest, trimmed)
+                    }
+                } else {
+                    val prevMaxCh = cand.prevDigest?.substringAfterLast('|')?.toDoubleOrNull()
+                    val deltaItem = if (!force && prevMaxCh != null && prevMaxCh > 0.0) {
+                        cand.fullItem.copy(
+                            chapters = cand.fullItem.chapters.filter { it.chapterNumber > prevMaxCh },
+                        )
+                    } else {
+                        cand.fullItem
+                    }
+                    toUpload += Triple(cand.key, cand.digest, deltaItem)
+                }
+            }
+
+            if (digestsChanged) {
+                saveDigests(sentDigests)
+            }
+            if (anchorsChanged) {
+                saveAnchors(storedAnchors)
+            }
+
+            if (toUpload.isEmpty()) return@withContext 0
+
+            // Phase 2: upload only missing works, missing metadata, delta chapters, or first-time signals
             var totalProcessed = 0
-            for (chunk in candidates.chunked(BATCH_CHUNK_SIZE)) {
+            for (chunk in toUpload.chunked(BATCH_CHUNK_SIZE)) {
                 val currentProfile = profileManager.state.value.activeProfile
                 if (currentProfile.profileId != activeProfile.profileId ||
                     currentProfile.isNsfwVault ||
@@ -326,45 +516,27 @@ class CatalogContributionBridge(
                 ) {
                     break
                 }
-                val resp = msyncCloudClient.contributeWorksBatch(chunk.map { it.second.second })
+                val resp = msyncCloudClient.contributeWorksBatch(chunk.map { it.third })
                     ?: break
                 totalProcessed += resp.processed
-                for ((key, pair) in chunk) {
-                    sentDigests[key] = pair.first
+                for ((key, digest, _) in chunk) {
+                    sentDigests[key] = digest
                 }
-                var anchorsChanged = false
+                var chunkAnchorsChanged = false
                 for (summary in resp.works) {
-                    val anchor = CloudNormalizedAnchor(
-                        workId = summary.workId,
-                        canonicalTitle = summary.canonicalTitle,
-                        externalIds = summary.externalIds,
-                        canonicalTags = summary.tags,
-                    )
-                    val canonicalKey = CanonicalMetadataMapper.normalizeTitleForFingerprint(summary.canonicalTitle)
-                    if (canonicalKey.isNotEmpty() && storedAnchors[canonicalKey] != anchor) {
-                        storedAnchors[canonicalKey] = anchor
-                        anchorsChanged = true
+                    if (storeAnchorWithAliases(storedAnchors, summary)) {
+                        chunkAnchorsChanged = true
                     }
                 }
-                // Also bind original submitted keys when order matches 1:1 so alt-language titles resolve directly
                 if (resp.works.size == chunk.size) {
                     for (idx in chunk.indices) {
-                        val submittedKey = chunk[idx].first
-                        val summary = resp.works[idx]
-                        val anchor = CloudNormalizedAnchor(
-                            workId = summary.workId,
-                            canonicalTitle = summary.canonicalTitle,
-                            externalIds = summary.externalIds,
-                            canonicalTags = summary.tags,
-                        )
-                        if (storedAnchors[submittedKey] != anchor) {
-                            storedAnchors[submittedKey] = anchor
-                            anchorsChanged = true
+                        if (storeAnchorWithAliases(storedAnchors, resp.works[idx], submittedKey = chunk[idx].first)) {
+                            chunkAnchorsChanged = true
                         }
                     }
                 }
                 saveDigests(sentDigests)
-                if (anchorsChanged) {
+                if (chunkAnchorsChanged) {
                     saveAnchors(storedAnchors)
                 }
             }
@@ -415,6 +587,7 @@ class CatalogContributionBridge(
     companion object {
         private const val PREF_CONTRIB_DIGESTS_KEY = "sync_catalog_contrib_digests_v1"
         private const val PREF_CLOUD_ANCHORS_KEY = "sync_cloud_work_anchors_v1"
+        private const val CHECK_CHUNK_SIZE = 100
         private const val BATCH_CHUNK_SIZE = 25
         private const val MAX_STORED_DIGESTS = 4000
         private const val STARTUP_DELAY_MS = 15_000L

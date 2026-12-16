@@ -190,4 +190,112 @@ class MsyncCloudClientTest {
         )
         (digest1 != digest2) shouldBe true
     }
+
+    @Test
+    fun `CatalogContributionMapper builds opaque source signals and trims check-first payloads`() {
+        val manga = Manga.create().copy(
+            id = 42L,
+            source = 777123456L,
+            url = "https://scanlator.invalid/manga/solo-leveling",
+            title = "Solo Leveling",
+            author = "Chugong",
+            description = "Weakest hunter.",
+            thumbnailUrl = "https://cdn.example/solo.webp",
+        )
+        val tracks = listOf(
+            tachiyomi.domain.track.model.Track(
+                id = 1L,
+                mangaId = 42L,
+                trackerId = 2L,
+                remoteId = 105398L,
+                libraryId = null,
+                title = "Ore dake Level Up na Ken",
+                lastChapterRead = 100.0,
+                totalChapters = 200L,
+                status = 1L,
+                score = 9.0,
+                remoteUrl = "https://anilist.co/manga/105398",
+                startDate = null,
+                finishDate = null,
+                private = false,
+            ),
+            tachiyomi.domain.track.model.Track(
+                id = 2L,
+                mangaId = 42L,
+                trackerId = 1L,
+                remoteId = 121496L,
+                libraryId = null,
+                title = "Private Track Should Be Skipped",
+                lastChapterRead = 100.0,
+                totalChapters = 200L,
+                status = 1L,
+                score = 9.0,
+                remoteUrl = "https://myanimelist.net/manga/121496",
+                startDate = null,
+                finishDate = null,
+                private = true,
+            ),
+        )
+        val chapters = listOf(
+            Chapter.create().copy(id = 1L, chapterNumber = 1.0, name = "Ch. 1"),
+            Chapter.create().copy(id = 2L, chapterNumber = 2.0, name = "Ch. 2"),
+            Chapter.create().copy(id = 3L, chapterNumber = 3.0, name = "Ch. 3"),
+        )
+
+        val full = CatalogContributionMapper.buildBatchItem(manga, tracks, chapters)!!
+        full.trackerListings.size shouldBe 1
+        full.trackerListings[0].tracker shouldBe "anilist"
+        full.trackerListings[0].listedTitle shouldBe "Ore dake Level Up na Ken"
+        full.sourceSignals.size shouldBe 1
+        full.sourceSignals[0].sourceKey shouldBe "mihon:777123456"
+        full.sourceSignals[0].latestChapter shouldBe 3.0
+
+        val checkJson = """
+            {
+              "results": [
+                {
+                  "key": "solo leveling",
+                  "exists": true,
+                  "needsMetadata": false,
+                  "needsChapters": true,
+                  "serverLatestChapter": 2.0,
+                  "serverChapterCount": 2,
+                  "aliases": ["Ore dake Level Up na Ken", "나 혼자만 레벨업"]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsedCheck = json.decodeFromString(CloudCatalogCheckResponse.serializer(), checkJson)
+        val check = parsedCheck.results.single()
+        check.aliases.size shouldBe 2
+
+        // Existing work with newer chapter: strips metadata and sends only ch > 2.0
+        val trimmedDelta = CatalogContributionMapper.trimItemForCheckResult(
+            fullItem = full,
+            check = check,
+            isFirstContribution = false,
+        )!!
+        trimmedDelta.synopsis.shouldBeNull()
+        trimmedDelta.coverUrl.shouldBeNull()
+        trimmedDelta.chapters.map { it.chapterNumber } shouldBe listOf(3.0)
+
+        // Existing work completely up to date and already contributed before: skips completely
+        val upToDateCheck = check.copy(needsChapters = false, serverLatestChapter = 3.0, serverChapterCount = 3)
+        CatalogContributionMapper.trimItemForCheckResult(
+            fullItem = full,
+            check = upToDateCheck,
+            isFirstContribution = false,
+        ).shouldBeNull()
+
+        // First-time contribution on up-to-date work: sends signal-only payload (no chapters/synopsis/cover)
+        val signalOnly = CatalogContributionMapper.trimItemForCheckResult(
+            fullItem = full,
+            check = upToDateCheck,
+            isFirstContribution = true,
+        )!!
+        signalOnly.chapters.size shouldBe 0
+        signalOnly.synopsis.shouldBeNull()
+        signalOnly.coverUrl.shouldBeNull()
+        signalOnly.sourceSignals.size shouldBe 1
+    }
 }

@@ -56,6 +56,53 @@ data class CloudSyncChaptersResponse(
 )
 
 @Serializable
+data class CloudTrackerListing(
+    val tracker: String,
+    val remoteId: String,
+    val listedTitle: String,
+    val url: String? = null,
+)
+
+@Serializable
+data class CloudSourceAvailabilitySignal(
+    val sourceKey: String,
+    val lang: String? = null,
+    val latestChapter: Double? = null,
+)
+
+@Serializable
+data class CloudCatalogCheckItem(
+    val key: String,
+    val normalizedTitle: String,
+    val normalizedAuthor: String? = null,
+    val externalIds: WireExternalIds? = null,
+    val localMaxChapter: Double? = null,
+    val localChapterCount: Int? = null,
+)
+
+@Serializable
+data class CloudCatalogCheckRequest(
+    val items: List<CloudCatalogCheckItem>,
+)
+
+@Serializable
+data class CloudCatalogCheckResult(
+    val key: String,
+    val exists: Boolean,
+    val needsMetadata: Boolean = false,
+    val needsChapters: Boolean = false,
+    val serverLatestChapter: Double? = null,
+    val serverChapterCount: Int = 0,
+    val aliases: List<String> = emptyList(),
+    val work: CloudWorkSummary? = null,
+)
+
+@Serializable
+data class CloudCatalogCheckResponse(
+    val results: List<CloudCatalogCheckResult> = emptyList(),
+)
+
+@Serializable
 data class CloudBatchContributeItem(
     val title: String,
     val author: String? = null,
@@ -64,6 +111,8 @@ data class CloudBatchContributeItem(
     val status: String? = null,
     val coverUrl: String? = null,
     val chapters: List<CloudChapterMetadataInput> = emptyList(),
+    val trackerListings: List<CloudTrackerListing> = emptyList(),
+    val sourceSignals: List<CloudSourceAvailabilitySignal> = emptyList(),
 )
 
 @Serializable
@@ -287,6 +336,31 @@ class MsyncCloudClient(
             if (code !in 200..299) return@withContext null
             runCatching {
                 json.decodeFromString(CloudSyncChaptersResponse.serializer(), body)
+            }.getOrNull()
+        }
+    }
+
+    suspend fun checkCatalog(
+        items: List<CloudCatalogCheckItem>,
+    ): CloudCatalogCheckResponse? {
+        if (!isEnabled() || items.isEmpty()) return null
+        val base = baseUrl() ?: return null
+        return withContext(Dispatchers.IO) {
+            val payload = json.encodeToString(
+                CloudCatalogCheckRequest.serializer(),
+                CloudCatalogCheckRequest(items = items),
+            )
+            val (code, body) = executeWithAuthRetry(requireAuth = false) { token ->
+                Request.Builder()
+                    .url("$base/v1/works/catalog-check")
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .header("Accept", "application/json")
+                    .apply { if (token != null) header("Authorization", "Bearer $token") }
+                    .build()
+            } ?: return@withContext null
+            if (code !in 200..299) return@withContext null
+            runCatching {
+                json.decodeFromString(CloudCatalogCheckResponse.serializer(), body)
             }.getOrNull()
         }
     }
