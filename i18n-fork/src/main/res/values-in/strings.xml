@@ -52,6 +52,8 @@
     <string name="sync_reauth_banner">Sesi habis atau dicabut di server. Masuk ulang untuk melanjutkan sinkronisasi (data lokal tetap aman).</string>
     <string name="sync_action_sign_in_again">Masuk ulang</string>
     <string name="sync_action_update_credentials">Perbarui kredensial</string>
+    <string name="sync_wifi_only">Sinkronkan hanya di Wi-Fi</string>
+    <string name="sync_wifi_only_summary">Hemat kuota seluler dengan menjalankan sinkronisasi otomatis &amp; pembaruan katalog hanya saat Wi-Fi (Sync Now manual tetap bisa dipakai)</string>
     <string name="sync_devices_section">Perangkat tersinkron</string>
     <string name="sync_device_this">Perangkat ini</string>
     <string name="sync_device_peer_meta">Urutan #%1$d · %2$s</string>

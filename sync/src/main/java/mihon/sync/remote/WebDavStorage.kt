@@ -25,6 +25,7 @@ class WebDavStorage(
     private val normalizedBaseUrl = baseUrl.trimEnd('/')
     private val normalizedPrefix = prefix.trim('/')
     private val authHeader = Credentials.basic(username, password, Charsets.UTF_8)
+    private val ensuredDirs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     override suspend fun ensureDirectory(relativePath: String) = withContext(Dispatchers.IO) {
         val prefixCount = normalizedPrefix.split('/').count { it.isNotBlank() }
@@ -33,6 +34,8 @@ class WebDavStorage(
         val accumulated = mutableListOf<String>()
         for ((index, segment) in segments.withIndex()) {
             accumulated += segment
+            val key = accumulated.joinToString("/")
+            if (!ensuredDirs.add(key)) continue
             val url = buildUrl(accumulated, trailingSlash = true)
             val request = Request.Builder()
                 .url(url)
@@ -47,8 +50,9 @@ class WebDavStorage(
                     setOf(200, 201, 204, 301, 302, 405)
                 }
                 if (response.code !in allowed) {
+                    ensuredDirs.remove(key)
                     throw SyncRemoteException(
-                        "WebDAV MKCOL failed (${response.code}) for ${accumulated.joinToString("/")}",
+                        "WebDAV MKCOL failed (${response.code}) for $key",
                         response.code,
                     )
                 }
@@ -97,16 +101,31 @@ class WebDavStorage(
         withContext(Dispatchers.IO) {
             val segments = fullSegments(relativePath)
             val url = buildUrl(segments, trailingSlash = false)
+            val mediaType = contentType.toMediaType()
             val request = Request.Builder()
                 .url(url)
                 .header("Authorization", authHeader)
-                .put(bytes.toRequestBody(contentType.toMediaType()))
+                .put(bytes.toRequestBody(mediaType))
                 .build()
-            httpClient.newCall(request).execute().use { response ->
-                if (response.code !in setOf(200, 201, 204)) {
-                    throw SyncRemoteException("WebDAV PUT failed (${response.code}) for $relativePath", response.code)
+            val code = httpClient.newCall(request).execute().use { it.code }
+            if (code in setOf(200, 201, 204)) return@withContext
+
+            if (code == 404 || code == 409) {
+                val parentRel = relativePath.trim('/').substringBeforeLast('/', "")
+                if (parentRel.isNotEmpty()) {
+                    ensureDirectory(parentRel)
+                    val retryCode = httpClient.newCall(
+                        Request.Builder()
+                            .url(url)
+                            .header("Authorization", authHeader)
+                            .put(bytes.toRequestBody(mediaType))
+                            .build(),
+                    ).execute().use { it.code }
+                    if (retryCode in setOf(200, 201, 204)) return@withContext
+                    throw SyncRemoteException("WebDAV PUT failed ($retryCode) for $relativePath", retryCode)
                 }
             }
+            throw SyncRemoteException("WebDAV PUT failed ($code) for $relativePath", code)
         }
 
     override suspend fun delete(relativePath: String) = withContext(Dispatchers.IO) {

@@ -678,7 +678,12 @@ class SyncEngineEndToEndTest {
         result.pulledOps shouldBe 0
         devB.syncDb.getPeerCursor("$profileId:dev-a")?.lastSeq shouldBe 1L
 
-        // Now Device A publishes a NEW encrypted snapshot AFTER disabledAtMs -> Device B must still report an actionable error
+        // Unchanged custom profile on Device A skips redundant re-upload (0 bytes wasted)
+        val noOpPush = devA.engine.syncNow(remote)
+        noOpPush.pushedOps shouldBe 0
+
+        // Now Device A has a real change and publishes a NEW encrypted snapshot AFTER disabledAtMs -> Device B must report an actionable error
+        coEvery { devA.categoryRepo.getAll() } returns listOf(vaultCat.copy(flags = 2L))
         devA.engine.syncNow(remote)
         val headPath = "profiles/$profileId/devices/dev-a/head.json"
         val updatedHead = json.decodeFromString(

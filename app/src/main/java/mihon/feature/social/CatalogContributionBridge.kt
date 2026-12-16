@@ -254,6 +254,9 @@ class CatalogContributionBridge(
     }
 
     private suspend fun safeRunContribution() {
+        if (!syncCoordinator.canRunAutoNetworkWork()) return
+        val now = System.currentTimeMillis()
+        if (now - lastRunAtMs < MIN_CONTRIBUTION_INTERVAL_MS) return
         try {
             contributeLibraryNow(force = false)
         } catch (e: CancellationException) {
@@ -263,14 +266,19 @@ class CatalogContributionBridge(
         }
     }
 
+    @Volatile
+    private var lastRunAtMs: Long = 0L
+
     suspend fun contributeLibraryNow(force: Boolean = false): Int = withContext(Dispatchers.IO) {
         if (!syncPreferences.communityCatalogEnabled.get()) return@withContext 0
+        if (!force && !syncCoordinator.canRunAutoNetworkWork()) return@withContext 0
         val profileState = profileManager.state.value
         val activeProfile = profileState.activeProfile
         if (activeProfile.isNsfwVault || activeProfile.isHidden) return@withContext 0
         if (!inFlight.compareAndSet(false, true)) return@withContext 0
 
         try {
+            lastRunAtMs = System.currentTimeMillis()
             val favorites = mangaRepository.getFavorites()
             if (favorites.isEmpty()) return@withContext 0
 
@@ -288,12 +296,22 @@ class CatalogContributionBridge(
                 }
                 val tracks = trackRepository.getTracksByMangaId(manga.id)
                 val chapters = chapterRepository.getChapterByMangaId(manga.id)
-                val item = CatalogContributionMapper.buildBatchItem(manga, tracks, chapters) ?: continue
-                val key = item.fingerprint.normalizedTitle
+                val fullItem = CatalogContributionMapper.buildBatchItem(manga, tracks, chapters) ?: continue
+                val key = fullItem.fingerprint.normalizedTitle
                 if (key.isEmpty() || !seenKeys.add(key)) continue
-                val digest = CatalogContributionMapper.computeDigest(item)
-                if (sentDigests[key] == digest) continue
-                candidates += key to (digest to item)
+                val digest = CatalogContributionMapper.computeDigest(fullItem)
+                val prevDigest = sentDigests[key]
+                if (prevDigest == digest) continue
+
+                // Send only newly added chapters when this work was already contributed before
+                val prevMaxCh = prevDigest?.substringAfterLast('|')?.toDoubleOrNull()
+                val deltaItem = if (!force && prevMaxCh != null && prevMaxCh > 0.0) {
+                    val newChapters = fullItem.chapters.filter { it.chapterNumber > prevMaxCh }
+                    fullItem.copy(chapters = newChapters)
+                } else {
+                    fullItem
+                }
+                candidates += key to (digest to deltaItem)
             }
 
             if (candidates.isEmpty()) return@withContext 0
@@ -399,6 +417,7 @@ class CatalogContributionBridge(
         private const val PREF_CLOUD_ANCHORS_KEY = "sync_cloud_work_anchors_v1"
         private const val BATCH_CHUNK_SIZE = 25
         private const val MAX_STORED_DIGESTS = 4000
-        private const val STARTUP_DELAY_MS = 5_000L
+        private const val STARTUP_DELAY_MS = 15_000L
+        private const val MIN_CONTRIBUTION_INTERVAL_MS = 30 * 60 * 1000L
     }
 }

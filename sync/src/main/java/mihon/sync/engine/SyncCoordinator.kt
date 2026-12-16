@@ -1,6 +1,8 @@
 package mihon.sync.engine
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -79,6 +81,19 @@ class SyncCoordinator(
     private var lastForegroundPullMs = 0L
     private val syncInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    fun canRunAutoNetworkWork(): Boolean {
+        if (!preferences.syncWifiOnly.get()) return true
+        return isOnUnmeteredNetwork()
+    }
+
+    private fun isOnUnmeteredNetwork(): Boolean = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return@runCatching true
+        val active = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(active) ?: return@runCatching false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }.getOrDefault(true)
+
     fun start() {
         if (started) return
         started = true
@@ -87,7 +102,10 @@ class SyncCoordinator(
             updatePeriodicSchedule()
             eventRecorder.outboxChanged.collect {
                 refreshStatus()
-                if (preferences.backendType.get() != SyncBackendType.NONE && preferences.autoSyncEnabled.get()) {
+                if (preferences.backendType.get() != SyncBackendType.NONE &&
+                    preferences.autoSyncEnabled.get() &&
+                    canRunAutoNetworkWork()
+                ) {
                     scheduleDebouncedSync()
                 }
             }
@@ -95,7 +113,12 @@ class SyncCoordinator(
     }
 
     fun onAppForeground() {
-        if (preferences.backendType.get() == SyncBackendType.NONE || !preferences.autoSyncEnabled.get()) return
+        if (preferences.backendType.get() == SyncBackendType.NONE ||
+            !preferences.autoSyncEnabled.get() ||
+            !canRunAutoNetworkWork()
+        ) {
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastForegroundPullMs < FOREGROUND_PULL_THROTTLE_MS) return
         lastForegroundPullMs = now
@@ -107,7 +130,10 @@ class SyncCoordinator(
         scope.launch {
             runCatching {
                 eventRecorder.flushPending()
-                if (preferences.autoSyncEnabled.get() && syncDb.getPendingOutboxCount() > 0) {
+                if (preferences.autoSyncEnabled.get() &&
+                    canRunAutoNetworkWork() &&
+                    syncDb.getPendingOutboxCount() > 0
+                ) {
                     syncNow()
                 }
             }.onFailure { e ->
@@ -130,7 +156,9 @@ class SyncCoordinator(
         scheduledPushJob?.cancel()
         scheduledPushJob = scope.launch {
             delay(PUSH_DEBOUNCE_MS)
-            syncNow()
+            if (canRunAutoNetworkWork()) {
+                syncNow()
+            }
         }
     }
 
@@ -377,10 +405,15 @@ class SyncCoordinator(
         runCatching {
             val workManager = WorkManager.getInstance(context)
             if (preferences.backendType.get() != SyncBackendType.NONE && preferences.autoSyncEnabled.get()) {
+                val networkType = if (preferences.syncWifiOnly.get()) {
+                    NetworkType.UNMETERED
+                } else {
+                    NetworkType.CONNECTED
+                }
                 val constraints = Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiredNetworkType(networkType)
                     .build()
-                val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+                val request = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES)
                     .setConstraints(constraints)
                     .build()
                 workManager.enqueueUniquePeriodicWork(
@@ -434,7 +467,9 @@ class SyncCoordinator(
             }
             appendLine("Device: ${preferences.deviceName.get()} ($shortDeviceId)")
             appendLine("Prefix: /${preferences.remotePrefix.get()}")
-            appendLine("Auto sync: ${preferences.autoSyncEnabled.get()}")
+            appendLine(
+                "Auto sync: ${preferences.autoSyncEnabled.get()} (Wi-Fi only: ${preferences.syncWifiOnly.get()})",
+            )
             appendLine("Bootstrapped: $bootstrapped")
             appendLine("Local headSeq: $headSeq, snapshotSeq: $snapshotSeq")
             appendLine("Pending outbox: $pending")
@@ -489,7 +524,7 @@ class SyncCoordinator(
     )
 
     companion object {
-        private const val PUSH_DEBOUNCE_MS = 3_000L
-        private const val FOREGROUND_PULL_THROTTLE_MS = 30_000L
+        private const val PUSH_DEBOUNCE_MS = 10_000L
+        private const val FOREGROUND_PULL_THROTTLE_MS = 120_000L
     }
 }

@@ -366,6 +366,60 @@ class SyncStateDatabase(
         }
     }
 
+    suspend fun getAllTombstones(): Map<Pair<String, String>, Long> = withDbLock {
+        val conn = openLocked()
+        val result = hashMapOf<Pair<String, String>, Long>()
+        conn.prepare("SELECT entity_key, kind, deleted_at FROM sync_tombstones").use { stmt ->
+            while (stmt.step()) {
+                result[stmt.getText(0) to stmt.getText(1)] = stmt.getLong(2)
+            }
+        }
+        result
+    }
+
+    suspend fun recordTombstonesBatch(entries: List<Triple<String, TombstoneKind, Long>>) = withDbLock {
+        if (entries.isEmpty()) return@withDbLock
+        val conn = openLocked()
+        conn.execSQL("BEGIN IMMEDIATE")
+        try {
+            val stmt = conn.prepare(
+                """
+                INSERT INTO sync_tombstones (entity_key, kind, deleted_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(entity_key, kind) DO UPDATE SET
+                    deleted_at = MAX(sync_tombstones.deleted_at, excluded.deleted_at)
+                """.trimIndent(),
+            )
+            try {
+                for ((entityKey, kind, deletedAt) in entries) {
+                    stmt.reset()
+                    stmt.clearBindings()
+                    stmt.bindText(1, entityKey)
+                    stmt.bindText(2, kind.wireName)
+                    stmt.bindLong(3, deletedAt)
+                    stmt.step()
+                }
+            } finally {
+                stmt.close()
+            }
+            conn.execSQL("COMMIT")
+        } catch (e: Throwable) {
+            runCatching { conn.execSQL("ROLLBACK") }
+            throw e
+        }
+    }
+
+    suspend fun getAllEntityClocks(): Map<String, Long> = withDbLock {
+        val conn = openLocked()
+        val result = hashMapOf<String, Long>()
+        conn.prepare("SELECT entity_key, updated_at FROM sync_entity_clocks").use { stmt ->
+            while (stmt.step()) {
+                result[stmt.getText(0)] = stmt.getLong(1)
+            }
+        }
+        result
+    }
+
     suspend fun isOpApplied(opId: String): Boolean = withDbLock {
         val conn = openLocked()
         conn.prepare("SELECT 1 FROM sync_applied_ops WHERE op_id = ?").use { stmt ->

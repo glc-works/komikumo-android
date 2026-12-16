@@ -33,6 +33,8 @@ class SyncPreferences(
 
     val autoSyncEnabled = preferenceStore.getBoolean("sync_auto_enabled", true)
 
+    val syncWifiOnly = preferenceStore.getBoolean("sync_wifi_only", false)
+
     val autoSyncTrackersAfterCloudSync = preferenceStore.getBoolean("sync_auto_trackers_after_cloud", true)
 
     val autoPullAheadTrackers = preferenceStore.getBoolean("sync_auto_pull_ahead_trackers", false)

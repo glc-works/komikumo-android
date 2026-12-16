@@ -53,6 +53,8 @@
     <string name="sync_reauth_banner">Session expired or revoked on server. Sign in again to resume syncing (local data is kept).</string>
     <string name="sync_action_sign_in_again">Sign in again</string>
     <string name="sync_action_update_credentials">Update credentials</string>
+    <string name="sync_wifi_only">Sync on Wi-Fi only</string>
+    <string name="sync_wifi_only_summary">Save mobile data by running automatic cloud sync and catalog updates only on unmetered Wi-Fi (manual Sync Now always works)</string>
     <string name="sync_devices_section">Synced devices</string>
     <string name="sync_device_this">This device</string>
     <string name="sync_device_peer_meta">Seq #%1$d · %2$s</string>

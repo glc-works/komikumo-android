@@ -4,6 +4,9 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,6 +35,7 @@ import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.data.track.TrackRepositoryImpl
 import java.security.GeneralSecurityException
+import java.security.MessageDigest
 import java.util.UUID
 
 data class SyncCycleResult(
@@ -111,7 +115,7 @@ class SyncEngine(
 
                 // First-time connect: pull peers first, then seed existing local library/history/repos once.
                 val needsBootstrap = syncDb.getMeta(SyncStateDatabase.META_BOOTSTRAPPED) != "1"
-                val pullFirst = pullPeers(storage, scope, onProgress)
+                val pullResult = pullPeers(storage, scope, onProgress)
                 if (needsBootstrap) {
                     val seedScope = scope.copy(
                         claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
@@ -124,22 +128,16 @@ class SyncEngine(
                     claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
                 )
                 val (pushedOps, compacted) = pushLocalOutbox(storage, pushScope, onProgress)
-                val pullAfter = if (needsBootstrap) {
-                    PullResult(0, emptyList())
-                } else {
-                    pullPeers(storage, pushScope, onProgress)
-                }
-                val cryptoErrors = pullFirst.cryptoErrors + pullAfter.cryptoErrors
-                if (cryptoErrors.isNotEmpty()) {
-                    throw E2ePassphraseRequiredException(cryptoErrors.joinToString("; "))
+                if (pullResult.cryptoErrors.isNotEmpty()) {
+                    throw E2ePassphraseRequiredException(pullResult.cryptoErrors.joinToString("; "))
                 }
                 preferences.lastSyncAtMs.set(System.currentTimeMillis())
 
                 SyncCycleResult(
                     pushedOps = pushedOps,
-                    pulledOps = pullFirst.appliedOps + pullAfter.appliedOps,
+                    pulledOps = pullResult.appliedOps,
                     compacted = compacted,
-                    progressedMangaIds = pullFirst.progressedMangaIds + pullAfter.progressedMangaIds,
+                    progressedMangaIds = pullResult.progressedMangaIds,
                 )
             }
         }
@@ -169,7 +167,6 @@ class SyncEngine(
         onProgress("Preparing ${scope.displayName} snapshot…")
         val deviceId = preferences.deviceId()
         val deviceDir = "${scope.devicesPrefix}/$deviceId"
-        storage.ensureDirectory(deviceDir)
 
         val positivePairs = collectScopedSnapshotOps(scope)
         val positiveOps = positivePairs.map { it.second }
@@ -262,12 +259,18 @@ class SyncEngine(
 
         val seqMetaKey = "profile:${scope.profileId}:head_seq"
         val snapMetaKey = "profile:${scope.profileId}:snapshot_file"
-        val nextSeq = (syncDb.getMeta(seqMetaKey)?.toLongOrNull() ?: 0L) + 1L
+        val hashMetaKey = "profile:${scope.profileId}:snapshot_hash"
+        val prevSeq = syncDb.getMeta(seqMetaKey)?.toLongOrNull() ?: 0L
+        val nextSeq = prevSeq + 1L
 
         val combinedOps = (positiveOps + removalAndResetOps).mapIndexed { idx, op ->
             op.copy(seq = idx + 1L)
         }
         val compactedOps = DeltaCodec.compactOperations(combinedOps)
+        val contentHash = computeProfileSnapshotHash(compactedOps, passphrase != null)
+        if (prevSeq > 0L && syncDb.getMeta(hashMetaKey) == contentHash) {
+            return 0
+        }
         val gzipBytes = DeltaCodec.encodeGzipJsonl(compactedOps, json)
 
         val wireBytes: ByteArray
@@ -290,6 +293,7 @@ class SyncEngine(
         writeHead(storage, deviceDir, nextSeq, nextSeq, snapshotName, emptyList())
         syncDb.setMeta(seqMetaKey, nextSeq.toString())
         syncDb.setMeta(snapMetaKey, snapshotName)
+        syncDb.setMeta(hashMetaKey, contentHash)
         saveMetaStringSet(knownMangaKeyMeta, trackedMangaKeys)
         saveMetaStringSet(knownCatMeta, trackedCategoryNames)
         recordPrivateMangaKeys(trackedMangaKeys)
@@ -302,6 +306,17 @@ class SyncEngine(
             runCatching { storage.delete("$deviceDir/$oldSnapshot") }
         }
         return compactedOps.size
+    }
+
+    private fun computeProfileSnapshotHash(ops: List<SyncOperation>, encrypted: Boolean): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(if (encrypted) 1 else 0)
+        for (op in ops) {
+            val canonical = op.copy(opId = "", seq = 0L, timestamp = 0L)
+            digest.update(json.encodeToString(SyncOperation.serializer(), canonical).toByteArray(Charsets.UTF_8))
+            digest.update('\n'.code.toByte())
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private suspend fun excludedMangaKeysAndCategories(
@@ -435,7 +450,6 @@ class SyncEngine(
         val deviceId = preferences.deviceId()
         val deviceDir = "${scope.devicesPrefix}/$deviceId"
         val opsDir = "$deviceDir/ops"
-        storage.ensureDirectory(opsDir)
 
         val existingEntries = syncDb.getLocalOpFiles().toMutableList()
         val uncompactedOpsAfterPush = existingEntries.sumOf { it.count } + pendingCount
@@ -569,14 +583,21 @@ class SyncEngine(
         val cryptoErrors = mutableListOf<String>()
         val progressedMangaIds = linkedSetOf<Long>()
 
-        for (peerId in peerDirs) {
-            val headBytes = storage.getBytes("$devicesRoot/$peerId/head.json") ?: continue
-            val head = runCatching {
-                json.decodeFromString(DeviceHead.serializer(), headBytes.toString(Charsets.UTF_8))
-            }.onFailure { e ->
-                logcat(LogPriority.WARN, e) { "Skipping unreadable head.json for peer $peerId" }
-            }.getOrNull() ?: continue
+        val peerHeads = coroutineScope {
+            peerDirs.map { peerId ->
+                async {
+                    val headBytes = storage.getBytes("$devicesRoot/$peerId/head.json") ?: return@async null
+                    val head = runCatching {
+                        json.decodeFromString(DeviceHead.serializer(), headBytes.toString(Charsets.UTF_8))
+                    }.onFailure { e ->
+                        logcat(LogPriority.WARN, e) { "Skipping unreadable head.json for peer $peerId" }
+                    }.getOrNull() ?: return@async null
+                    peerId to head
+                }
+            }.awaitAll().filterNotNull()
+        }
 
+        for ((peerId, head) in peerHeads) {
             val cursorKey = if (scope.isDefault) peerId else "${scope.profileId}:$peerId"
             syncDb.setPeerName(cursorKey, head.deviceName)
 
@@ -928,8 +949,8 @@ class SyncEngine(
     }
 
     companion object {
-        const val COMPACTION_FILE_THRESHOLD = 25
-        const val COMPACTION_OPS_THRESHOLD = 200
+        const val COMPACTION_FILE_THRESHOLD = 40
+        const val COMPACTION_OPS_THRESHOLD = 1_000
         const val SQLITE_IN_CHUNK_SIZE = 500
         const val OUTBOX_BATCH_SIZE = 500
         private const val SEED_TX_BATCH_SIZE = 1_000

@@ -525,6 +525,7 @@ data object SettingsSyncScreen : NavKey {
                 }
 
                 item(key = "sync_settings_card") {
+                    val wifiOnly by preferences.syncWifiOnly.collectAsState()
                     val autoPullAhead by preferences.autoPullAheadTrackers.collectAsState()
                     val syncPortableRepos by preferences.syncPortableRepos.collectAsState()
                     val communityCatalog by preferences.communityCatalogEnabled.collectAsState()
@@ -572,6 +573,47 @@ data object SettingsSyncScreen : NavKey {
                                 checked = autoSync,
                                 onCheckedChange = { enabled ->
                                     preferences.autoSyncEnabled.set(enabled)
+                                    coordinator.updatePeriodicSchedule()
+                                },
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val next = !wifiOnly
+                                    preferences.syncWifiOnly.set(next)
+                                    coordinator.updatePeriodicSchedule()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Download,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(ForkR.string.sync_wifi_only),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = stringResource(ForkR.string.sync_wifi_only_summary),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = wifiOnly,
+                                onCheckedChange = { enabled ->
+                                    preferences.syncWifiOnly.set(enabled)
                                     coordinator.updatePeriodicSchedule()
                                 },
                             )
