@@ -644,19 +644,19 @@ class MsyncCloudClient(
         val safeWork = encodedSegment(workId.trim())
         if (safeWork.isEmpty()) return null
         return withContext(Dispatchers.IO) {
-            val req = Request.Builder()
-                .url("$base/v1/works/$safeWork/details")
-                .get()
-                .header("Accept", "application/json")
-                .build()
-            val respPair = runCatching {
-                httpClient.newCall(req).execute().use { resp ->
-                    resp.code to resp.body.string()
-                }
-            }.getOrNull() ?: return@withContext null
-            if (respPair.first !in 200..299) return@withContext null
+            val (code, respBody) = executeWithAuthRetry(requireAuth = false) { token ->
+                Request.Builder()
+                    .url("$base/v1/works/$safeWork/details")
+                    .get()
+                    .header("Accept", "application/json")
+                    .apply {
+                        if (token != null) header("Authorization", "Bearer $token")
+                    }
+                    .build()
+            } ?: return@withContext null
+            if (code !in 200..299) return@withContext null
             runCatching {
-                json.decodeFromString(CloudWorkDetailsResponse.serializer(), respPair.second)
+                json.decodeFromString(CloudWorkDetailsResponse.serializer(), respBody)
             }.getOrNull()
         }
     }
