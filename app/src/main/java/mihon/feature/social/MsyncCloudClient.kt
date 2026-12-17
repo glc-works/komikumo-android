@@ -71,6 +71,21 @@ data class CloudSourceAvailabilitySignal(
 )
 
 @Serializable
+data class CloudSourceAvailabilityRecord(
+    val sourceKey: String,
+    val lang: String = "",
+    val latestChapter: Double? = null,
+    val reportCount: Int = 1,
+    val updatedAtMs: Long = 0L,
+)
+
+@Serializable
+data class CloudWorkDetailsResponse(
+    val workId: String,
+    val sourceAvailability: List<CloudSourceAvailabilityRecord> = emptyList(),
+)
+
+@Serializable
 data class CloudCatalogCheckItem(
     val key: String,
     val normalizedTitle: String,
@@ -619,6 +634,29 @@ class MsyncCloudClient(
             if (code !in 200..299) return@withContext null
             runCatching {
                 json.decodeFromString(CloudReportCommentResponse.serializer(), respBody)
+            }.getOrNull()
+        }
+    }
+
+    suspend fun fetchWorkDetails(workId: String): CloudWorkDetailsResponse? {
+        if (!isEnabled()) return null
+        val base = baseUrl() ?: return null
+        val safeWork = encodedSegment(workId.trim())
+        if (safeWork.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url("$base/v1/works/$safeWork/details")
+                .get()
+                .header("Accept", "application/json")
+                .build()
+            val respPair = runCatching {
+                httpClient.newCall(req).execute().use { resp ->
+                    resp.code to resp.body.string()
+                }
+            }.getOrNull() ?: return@withContext null
+            if (respPair.first !in 200..299) return@withContext null
+            runCatching {
+                json.decodeFromString(CloudWorkDetailsResponse.serializer(), respPair.second)
             }.getOrNull()
         }
     }

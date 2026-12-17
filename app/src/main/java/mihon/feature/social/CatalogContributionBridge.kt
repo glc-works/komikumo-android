@@ -330,6 +330,19 @@ class CatalogContributionBridge(
         return CatalogContributionMapper.toAnchorTokens(anchor)
     }
 
+    /**
+     * Returns the cached canonical `workId` for [manga] when Smart Normalization is active on a
+     * public profile. Fail-closed for hidden/vault profiles and NSFW entries.
+     */
+    fun cachedWorkIdForManga(manga: Manga): String? {
+        if (!syncPreferences.communityCatalogEnabled.get()) return null
+        val activeProfile = profileManager.state.value.activeProfile
+        if (!CatalogContributionMapper.isPublicIndexableManga(manga, activeProfile)) return null
+        val normTitle = CanonicalMetadataMapper.normalizeTitleForFingerprint(manga.title)
+        if (normTitle.isEmpty()) return null
+        return loadAnchors()[normTitle]?.workId?.takeIf { it.isNotBlank() }
+    }
+
     private suspend fun safeRunContribution() {
         if (!syncCoordinator.canRunAutoNetworkWork()) return
         val now = System.currentTimeMillis()

@@ -14,6 +14,10 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import mihon.feature.migration.SmartMigrationRanker
+import mihon.feature.social.CatalogContributionBridge
+import mihon.feature.social.MsyncCloudClient
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.source.service.SourceManager
@@ -27,6 +31,8 @@ class MigrateSearchViewModel(
     getManga: GetManga,
     preferences: SourcePreferences,
     private val sourceManager: SourceManager,
+    private val msyncCloudClient: MsyncCloudClient,
+    private val catalogContributionBridge: CatalogContributionBridge,
 ) : SearchViewModel(
     sourcePreferences = sourcePreferences,
     sourceManager = sourceManager,
@@ -44,10 +50,16 @@ class MigrateSearchViewModel(
 
     private val migrationSources by lazy { sourcePreferences.migrationSources.get() }
 
+    @Volatile
+    private var rankedMigrationSources: List<Long>? = null
+
+    private fun activeSourceOrder(): List<Long> = rankedMigrationSources ?: migrationSources
+
     override val sortComparator = { map: Map<Source, SearchItemResult> ->
+        val order = activeSourceOrder()
         compareBy<Source>(
             { (map[it] as? SearchItemResult.Success)?.isEmpty ?: true },
-            { migrationSources.indexOf(it.id) },
+            { order.indexOf(it.id).let { idx -> if (idx >= 0) idx else Int.MAX_VALUE } },
         )
     }
 
@@ -60,11 +72,25 @@ class MigrateSearchViewModel(
                     searchQuery = manga.title,
                 )
             }
+            val workId = catalogContributionBridge.cachedWorkIdForManga(manga)
+            if (workId != null && msyncCloudClient.isEnabled()) {
+                val details = withTimeoutOrNull(2500L) {
+                    runCatching { msyncCloudClient.fetchWorkDetails(workId) }.getOrNull()
+                }
+                val availability = details?.sourceAvailability.orEmpty()
+                if (availability.isNotEmpty()) {
+                    rankedMigrationSources = SmartMigrationRanker.rankSourceIds(
+                        installedSourceIds = migrationSources,
+                        availability = availability,
+                        excludeSourceId = manga.source,
+                    )
+                }
+            }
             search()
         }
     }
 
     override suspend fun getEnabledSources(): List<Source> {
-        return migrationSources.mapNotNull { sourceManager.get(it) }
+        return activeSourceOrder().mapNotNull { sourceManager.get(it) }
     }
 }

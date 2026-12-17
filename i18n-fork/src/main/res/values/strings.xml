@@ -412,6 +412,7 @@
     <string name="stats_for_you_cta_body_generic">Explore curated SFW manga recommendations and trending picks you can search across your installed sources.</string>
     <string name="stats_for_you_cta_action">Open For You Feed</string>
     <string name="stats_for_you_vault_note">Public discovery feed is paused in Private Vault profiles to keep your vault private.</string>
+    <string name="stats_share_wrapped">Share Reading Wrapped</string>
     <string name="for_you_tab_title">For You</string>
     <string name="for_you_refresh">Refresh recommendations</string>
     <string name="for_you_reset_hidden">Restore %1$d hidden</string>

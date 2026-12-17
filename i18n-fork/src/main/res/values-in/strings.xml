@@ -411,6 +411,7 @@
     <string name="stats_for_you_cta_body_generic">Jelajahi rekomendasi manga SFW pilihan dan judul populer yang bisa langsung dicari di sumber terpasang.</string>
     <string name="stats_for_you_cta_action">Buka Feed Untukmu</string>
     <string name="stats_for_you_vault_note">Feed rekomendasi publik dijeda di profil Private Vault demi menjaga privasimu.</string>
+    <string name="stats_share_wrapped">Bagikan Reading Wrapped</string>
     <string name="for_you_tab_title">Untukmu</string>
     <string name="for_you_refresh">Segarkan rekomendasi</string>
     <string name="for_you_reset_hidden">Pulihkan %1$d disembunyikan</string>
