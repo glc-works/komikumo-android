@@ -14,6 +14,8 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.serialization.json.Json
+import mihon.feature.tracking.TrackerListImportable
+import mihon.feature.tracking.TrackerRemoteListEntry
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -23,7 +25,8 @@ class MangaBaka(
     dependencies: TrackerDependencies,
     private val json: Json,
 ) : BaseTracker(11L, "MangaBaka", dependencies),
-    DeletableTracker {
+    DeletableTracker,
+    TrackerListImportable {
 
     private val interceptor by lazy { MangaBakaInterceptor(this, json) }
     private val api by lazy { MangaBakaApi(id, client, interceptor, json) }
@@ -129,11 +132,25 @@ class MangaBaka(
         return track
     }
 
+    fun authUrl(): android.net.Uri {
+        val req = MangaBakaApi.createAuthRequest()
+        trackPreferences.trackCodeVerifier(this).set(req.codeVerifier)
+        trackPreferences.trackOAuthState(this).set(req.state)
+        return req.uri
+    }
+
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(code: String) {
         try {
-            val oauth = api.getAccessToken(code)
+            val persistedVerifier = trackPreferences.trackCodeVerifier(this).get()
+            val oauth = if (persistedVerifier.isNotEmpty()) {
+                api.getAccessToken(code, persistedVerifier)
+            } else {
+                api.getAccessToken(code)
+            }
+            trackPreferences.trackCodeVerifier(this).delete()
+            trackPreferences.trackOAuthState(this).delete()
             interceptor.setAuth(oauth)
             val currentUser = api.getCurrentUser()
             val scoreType = when (currentUser.ratingSteps) {
@@ -180,16 +197,29 @@ class MangaBaka(
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = api.verifyOAuthState(state)
+    fun verifyOAuthState(state: String): Boolean {
+        val persisted = trackPreferences.trackOAuthState(this).get()
+        return if (persisted.isNotEmpty()) {
+            api.verifyOAuthState(state, persisted)
+        } else {
+            api.verifyOAuthState(state)
+        }
+    }
 
     override fun logout() {
         super.logout()
         trackPreferences.trackToken(this).delete()
+        trackPreferences.trackCodeVerifier(this).delete()
+        trackPreferences.trackOAuthState(this).delete()
         interceptor.setAuth(null)
     }
 
     override suspend fun delete(track: DomainTrack) {
         api.deleteLibManga(track)
+    }
+
+    override suspend fun fetchUserMangaList(): List<TrackerRemoteListEntry> {
+        return api.fetchUserMangaList()
     }
 
     private fun getDefaultStatus(): Long = when (defaultStatusPreference.get()) {

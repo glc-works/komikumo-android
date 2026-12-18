@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
+import mihon.feature.tracking.TrackerListImportable
+import mihon.feature.tracking.TrackerRemoteListEntry
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import java.text.DecimalFormat
@@ -24,7 +26,8 @@ class Kitsu(
     dependencies: TrackerDependencies,
     private val json: Json,
 ) : BaseTracker(3L, "Kitsu", dependencies),
-    DeletableTracker {
+    DeletableTracker,
+    TrackerListImportable {
 
     private data class RatingSystem(
         val name: String,
@@ -219,6 +222,11 @@ class Kitsu(
     override fun logout() {
         super.logout()
         interceptor.newAuth(null)
+    }
+
+    override suspend fun fetchUserMangaList(): List<TrackerRemoteListEntry> {
+        val userId = getPassword().ifBlank { api.getCurrentUser().id }
+        return api.fetchUserMangaList(userId)
     }
 
     fun saveToken(oauth: KitsuOAuth?) {

@@ -230,14 +230,14 @@ class ComickApi(
     /**
      * @throws ComickMissingScopesException Thrown when user does not grant offline_access or library:write
      */
-    suspend fun getAccessToken(code: String): ComickOAuth {
+    suspend fun getAccessToken(code: String, verifier: String = codeVerifier): ComickOAuth {
         return withContext(Dispatchers.IO) {
             val formBody = FormBody.Builder()
                 .add("grant_type", "authorization_code")
                 .add("client_id", CLIENT_ID)
                 .add("code", code)
                 .add("redirect_uri", REDIRECT_URI)
-                .add("code_verifier", codeVerifier)
+                .add("code_verifier", verifier)
                 .add("resource", RESOURCE_URL)
                 .build()
 
@@ -263,7 +263,8 @@ class ComickApi(
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = state == oauthStateParam
+    fun verifyOAuthState(state: String, expectedState: String = oauthStateParam): Boolean =
+        expectedState.isNotEmpty() && state == expectedState
 
     companion object {
         private const val CLIENT_ID = "SGrUojDvbgqfhSCQbwfCjUPIccYMJdBH"
@@ -279,16 +280,29 @@ class ComickApi(
         private var codeVerifier: String = ""
         private var oauthStateParam: String = ""
 
-        fun authUrl(): Uri = "$OAUTH_URL/authorize".toUri().buildUpon()
-            .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("client_id", CLIENT_ID)
-            .appendQueryParameter("redirect_uri", REDIRECT_URI)
-            .appendQueryParameter("scope", SCOPES)
-            .appendQueryParameter("resource", RESOURCE_URL)
-            .appendQueryParameter("state", getOAuthStateParam())
-            .appendQueryParameter("code_challenge", getPkceS256ChallengeCode())
-            .appendQueryParameter("code_challenge_method", "S256")
-            .build()
+        data class AuthRequest(
+            val uri: Uri,
+            val codeVerifier: String,
+            val state: String,
+        )
+
+        fun createAuthRequest(): AuthRequest {
+            val state = getOAuthStateParam()
+            val challenge = getPkceS256ChallengeCode()
+            val uri = "$OAUTH_URL/authorize".toUri().buildUpon()
+                .appendQueryParameter("response_type", "code")
+                .appendQueryParameter("client_id", CLIENT_ID)
+                .appendQueryParameter("redirect_uri", REDIRECT_URI)
+                .appendQueryParameter("scope", SCOPES)
+                .appendQueryParameter("resource", RESOURCE_URL)
+                .appendQueryParameter("state", state)
+                .appendQueryParameter("code_challenge", challenge)
+                .appendQueryParameter("code_challenge_method", "S256")
+                .build()
+            return AuthRequest(uri = uri, codeVerifier = codeVerifier, state = state)
+        }
+
+        fun authUrl(): Uri = createAuthRequest().uri
 
         fun refreshTokenRequest(refreshToken: String) = POST(
             "$OAUTH_URL/token",

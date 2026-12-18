@@ -140,11 +140,23 @@ class MyAnimeList(
         return api.findListItem(track) ?: add(track)
     }
 
+    fun authUrl(): android.net.Uri {
+        val verifier = MyAnimeListApi.generateCodeVerifier()
+        trackPreferences.trackCodeVerifier(this).set(verifier)
+        return MyAnimeListApi.authUrl(verifier)
+    }
+
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(authCode: String) {
         try {
-            val oauth = api.getAccessToken(authCode)
+            val persistedVerifier = trackPreferences.trackCodeVerifier(this).get()
+            val oauth = if (persistedVerifier.isNotEmpty()) {
+                api.getAccessToken(authCode, persistedVerifier)
+            } else {
+                api.getAccessToken(authCode)
+            }
+            trackPreferences.trackCodeVerifier(this).delete()
             interceptor.setAuth(oauth)
             val username = api.getCurrentUser()
             saveDisplayUsername(username)

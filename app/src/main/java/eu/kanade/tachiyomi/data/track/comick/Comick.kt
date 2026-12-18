@@ -99,11 +99,25 @@ class Comick(
         return track
     }
 
+    fun authUrl(): android.net.Uri {
+        val req = ComickApi.createAuthRequest()
+        trackPreferences.trackCodeVerifier(this).set(req.codeVerifier)
+        trackPreferences.trackOAuthState(this).set(req.state)
+        return req.uri
+    }
+
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(code: String) {
         try {
-            val oauth = api.getAccessToken(code)
+            val persistedVerifier = trackPreferences.trackCodeVerifier(this).get()
+            val oauth = if (persistedVerifier.isNotEmpty()) {
+                api.getAccessToken(code, persistedVerifier)
+            } else {
+                api.getAccessToken(code)
+            }
+            trackPreferences.trackCodeVerifier(this).delete()
+            trackPreferences.trackOAuthState(this).delete()
             interceptor.setAuth(oauth)
             val currentUser = api.getCurrentUser()
             saveDisplayUsername(currentUser.username ?: currentUser.id)
@@ -132,11 +146,20 @@ class Comick(
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = api.verifyOAuthState(state)
+    fun verifyOAuthState(state: String): Boolean {
+        val persisted = trackPreferences.trackOAuthState(this).get()
+        return if (persisted.isNotEmpty()) {
+            api.verifyOAuthState(state, persisted)
+        } else {
+            api.verifyOAuthState(state)
+        }
+    }
 
     override fun logout() {
         super.logout()
         trackPreferences.trackToken(this).delete()
+        trackPreferences.trackCodeVerifier(this).delete()
+        trackPreferences.trackOAuthState(this).delete()
         interceptor.setAuth(null)
     }
 

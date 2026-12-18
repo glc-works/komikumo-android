@@ -205,4 +205,209 @@ object TrackerListParsers {
             else -> TrackerImportStatus.PLAN_TO_READ to MyAnimeList.PLAN_TO_READ
         }
     }
+
+    data class KitsuPageParseResult(
+        val entries: List<TrackerRemoteListEntry>,
+        val nextUrl: String?,
+    )
+
+    fun parseKitsuLibraryPage(
+        responseBody: String,
+        trackerId: Long,
+    ): KitsuPageParseResult {
+        val root = runCatching { json.parseToJsonElement(responseBody).jsonObject }.getOrNull()
+            ?: return KitsuPageParseResult(emptyList(), nextUrl = null)
+        val data = root["data"] as? JsonArray ?: return KitsuPageParseResult(emptyList(), nextUrl = null)
+        val included = root["included"] as? JsonArray
+        val mangaById = HashMap<String, JsonObject>()
+        included?.forEach { elem ->
+            val obj = elem as? JsonObject ?: return@forEach
+            if (obj["type"]?.jsonPrimitive?.contentOrNull == "manga") {
+                val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                mangaById[id] = obj
+            }
+        }
+        val nextUrl = root["links"]?.jsonObject?.get("next")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val entries = data.mapNotNull { elem ->
+            val item = elem as? JsonObject ?: return@mapNotNull null
+            val attrs = item["attributes"] as? JsonObject ?: return@mapNotNull null
+            val relMangaId = item["relationships"]?.jsonObject
+                ?.get("manga")?.jsonObject
+                ?.get("data")?.jsonObject
+                ?.get("id")?.jsonPrimitive?.contentOrNull
+                ?: return@mapNotNull null
+            val mangaObj = mangaById[relMangaId] ?: return@mapNotNull null
+            val mAttrs = mangaObj["attributes"] as? JsonObject ?: return@mapNotNull null
+            val subtype = mAttrs["subtype"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
+            if (subtype == "novel") return@mapNotNull null
+
+            val titlesObj = mAttrs["titles"] as? JsonObject
+            val canonical = mAttrs["canonicalTitle"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val en = titlesObj?.get("en")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val enJp = titlesObj?.get("en_jp")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val primaryTitle = canonical ?: en ?: enJp ?: return@mapNotNull null
+            val altTitles = listOfNotNull(en, enJp, canonical)
+                .filterNot { it.equals(primaryTitle, ignoreCase = true) }
+                .distinct()
+
+            val remoteId = relMangaId.toLongOrNull() ?: return@mapNotNull null
+            val statusStr = attrs["status"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
+            val (importStatus, rawStatus) = mapKitsuStatus(statusStr)
+            val poster = mAttrs["posterImage"] as? JsonObject
+            val coverUrl = poster?.get("large")?.jsonPrimitive?.contentOrNull
+                ?: poster?.get("medium")?.jsonPrimitive?.contentOrNull
+                ?: poster?.get("original")?.jsonPrimitive?.contentOrNull
+            val slug = mAttrs["slug"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+
+            TrackerRemoteListEntry(
+                trackerId = trackerId,
+                remoteId = remoteId,
+                libraryId = item["id"]?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
+                title = primaryTitle,
+                altTitles = altTitles,
+                coverUrl = coverUrl,
+                trackingUrl = slug?.let { "https://kitsu.app/manga/$it" } ?: "https://kitsu.app/manga/$remoteId",
+                status = importStatus,
+                rawTrackerStatus = rawStatus,
+                lastChapterRead = attrs["progress"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                totalChapters = mAttrs["chapterCount"]?.jsonPrimitive?.longOrNull ?: 0L,
+                score = attrs["ratingTwenty"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                isAdult = mAttrs["nsfw"]?.jsonPrimitive?.booleanOrNull == true,
+            )
+        }
+        return KitsuPageParseResult(entries = entries, nextUrl = nextUrl)
+    }
+
+    data class MangaUpdatesPageParseResult(
+        val entries: List<TrackerRemoteListEntry>,
+        val totalHits: Int,
+    )
+
+    fun parseMangaUpdatesListPage(
+        responseBody: String,
+        trackerId: Long,
+        listId: Long,
+    ): MangaUpdatesPageParseResult {
+        val root = runCatching { json.parseToJsonElement(responseBody).jsonObject }.getOrNull()
+            ?: return MangaUpdatesPageParseResult(emptyList(), totalHits = 0)
+        val totalHits = root["total_hits"]?.jsonPrimitive?.longOrNull?.toInt() ?: 0
+        val results = root["results"] as? JsonArray
+            ?: return MangaUpdatesPageParseResult(emptyList(), totalHits = totalHits)
+        val (importStatus, rawStatus) = mapMangaUpdatesListId(listId)
+
+        val entries = results.mapNotNull { elem ->
+            val wrapper = elem as? JsonObject ?: return@mapNotNull null
+            val record = (wrapper["record"] as? JsonObject) ?: wrapper
+            val series = record["series"] as? JsonObject ?: return@mapNotNull null
+            val remoteId = series["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+            val title = series["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val statusObj = record["status"] as? JsonObject
+            val chapter = statusObj?.get("chapter")?.jsonPrimitive?.doubleOrNull ?: 0.0
+            val url = series["url"]?.jsonPrimitive?.contentOrNull
+                ?: "https://www.mangaupdates.com/series.html?id=$remoteId"
+
+            TrackerRemoteListEntry(
+                trackerId = trackerId,
+                remoteId = remoteId,
+                title = title,
+                trackingUrl = url,
+                status = importStatus,
+                rawTrackerStatus = rawStatus,
+                lastChapterRead = chapter,
+            )
+        }
+        return MangaUpdatesPageParseResult(entries = entries, totalHits = totalHits)
+    }
+
+    data class MangaBakaPageParseResult(
+        val entries: List<TrackerRemoteListEntry>,
+        val hasNextPage: Boolean,
+    )
+
+    fun parseMangaBakaLibraryPage(
+        responseBody: String,
+        trackerId: Long,
+    ): MangaBakaPageParseResult {
+        val root = runCatching { json.parseToJsonElement(responseBody).jsonObject }.getOrNull()
+            ?: return MangaBakaPageParseResult(emptyList(), hasNextPage = false)
+        val data = root["data"] as? JsonArray ?: return MangaBakaPageParseResult(emptyList(), hasNextPage = false)
+        val pagination = root["pagination"] as? JsonObject
+        val hasNext = pagination?.get("next")?.jsonPrimitive?.contentOrNull != null ||
+            pagination?.get("has_next")?.jsonPrimitive?.booleanOrNull == true ||
+            (
+                (pagination?.get("page")?.jsonPrimitive?.longOrNull ?: 1L) <
+                    (pagination?.get("pages")?.jsonPrimitive?.longOrNull ?: 1L)
+                )
+
+        val entries = data.mapNotNull { elem ->
+            val obj = elem as? JsonObject ?: return@mapNotNull null
+            val series = (obj["Series"] as? JsonObject) ?: (obj["series"] as? JsonObject)
+            val remoteId = obj["series_id"]?.jsonPrimitive?.longOrNull
+                ?: series?.get("id")?.jsonPrimitive?.longOrNull
+                ?: return@mapNotNull null
+            val title = series?.get("title")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: series?.get("romanized_title")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: obj["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val romanized = series?.get("romanized_title")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val nativeTitle = series?.get("native_title")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val altTitles = listOfNotNull(romanized, nativeTitle)
+                .filterNot { it.equals(title, ignoreCase = true) }
+                .distinct()
+            val stateStr = obj["state"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
+            val (importStatus, rawStatus) = mapMangaBakaState(stateStr)
+            val coverObj = series?.get("cover") as? JsonObject
+            val coverUrl = coverObj?.get("x250")?.jsonObject?.get("x2")?.jsonPrimitive?.contentOrNull
+                ?: coverObj?.get("raw")?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+
+            TrackerRemoteListEntry(
+                trackerId = trackerId,
+                remoteId = remoteId,
+                title = title,
+                altTitles = altTitles,
+                coverUrl = coverUrl,
+                trackingUrl = "https://mangabaka.org/$remoteId",
+                status = importStatus,
+                rawTrackerStatus = rawStatus,
+                lastChapterRead = obj["progress_chapter"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                totalChapters = series?.get("total_chapters")?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
+                score = obj["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                isAdult = series?.get("content_rating")?.jsonPrimitive?.contentOrNull?.lowercase() in
+                    setOf("erotica", "pornographic"),
+            )
+        }
+        return MangaBakaPageParseResult(entries = entries, hasNextPage = hasNext)
+    }
+
+    private fun mapKitsuStatus(status: String): Pair<TrackerImportStatus, Long> = when (status) {
+        "current" -> TrackerImportStatus.READING to eu.kanade.tachiyomi.data.track.kitsu.Kitsu.READING
+        "completed" -> TrackerImportStatus.COMPLETED to eu.kanade.tachiyomi.data.track.kitsu.Kitsu.COMPLETED
+        "on_hold" -> TrackerImportStatus.ON_HOLD to eu.kanade.tachiyomi.data.track.kitsu.Kitsu.ON_HOLD
+        "dropped" -> TrackerImportStatus.DROPPED to eu.kanade.tachiyomi.data.track.kitsu.Kitsu.DROPPED
+        else -> TrackerImportStatus.PLAN_TO_READ to eu.kanade.tachiyomi.data.track.kitsu.Kitsu.PLAN_TO_READ
+    }
+
+    private fun mapMangaUpdatesListId(listId: Long): Pair<TrackerImportStatus, Long> = when (listId) {
+        eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.READING_LIST ->
+            TrackerImportStatus.READING to eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.READING_LIST
+        eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.COMPLETE_LIST ->
+            TrackerImportStatus.COMPLETED to eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.COMPLETE_LIST
+        eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.ON_HOLD_LIST ->
+            TrackerImportStatus.ON_HOLD to eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.ON_HOLD_LIST
+        eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.UNFINISHED_LIST ->
+            TrackerImportStatus.DROPPED to eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.UNFINISHED_LIST
+        else -> TrackerImportStatus.PLAN_TO_READ to eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.WISH_LIST
+    }
+
+    private fun mapMangaBakaState(state: String): Pair<TrackerImportStatus, Long> = when (state) {
+        "reading" -> TrackerImportStatus.READING to eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.READING
+        "completed" -> TrackerImportStatus.COMPLETED to eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.COMPLETED
+        "paused" -> TrackerImportStatus.ON_HOLD to eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.PAUSED
+        "dropped" -> TrackerImportStatus.DROPPED to eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.DROPPED
+        "rereading" -> TrackerImportStatus.REREADING to eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.REREADING
+        "considering" ->
+            TrackerImportStatus.PLAN_TO_READ to eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.CONSIDERING
+        else -> TrackerImportStatus.PLAN_TO_READ to eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka.PLAN_TO_READ
+    }
 }

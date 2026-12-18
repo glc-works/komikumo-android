@@ -45,6 +45,7 @@ class CloudflareInterceptor(
     // Requests to a host share its lock while a challenge is solved under it alone, so concurrent requests wait for
     // one WebView instead of each opening their own
     private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
+    private val hostFailureNanos = ConcurrentHashMap<String, Long>()
 
     private val listenerScript = """
         addEventListener("message", ({data}) => {
@@ -63,7 +64,8 @@ class CloudflareInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val lock = hostLocks.computeIfAbsent(request.url.host) { ReentrantReadWriteLock() }
+        val host = request.url.host
+        val lock = hostLocks.computeIfAbsent(host) { ReentrantReadWriteLock() }
 
         val (response, clearance) = lock.read {
             val response = chain.proceed(request)
@@ -71,15 +73,28 @@ class CloudflareInterceptor(
             response to clearance(request.url)
         }
 
+        val waitStartedNanos = System.nanoTime()
         // write releases the read hold of a request made from within another to the same host, like an extension
         // refreshing a token, which would otherwise wait on itself
         lock.write {
             // Another request may have solved the challenge while this one waited
             if (isCleared(request.url, clearance)) {
                 response.close()
+            } else if ((hostFailureNanos[host] ?: Long.MIN_VALUE) >= waitStartedNanos) {
+                // Another request queued ahead of this one already failed solving Cloudflare on this host.
+                response.close()
+                throw IOException(
+                    context.stringResource(MR.strings.information_cloudflare_bypass_failure),
+                    CloudflareBypassException(),
+                )
             } else {
                 if (!prepareWebView()) return response
-                solve(request, response, clearance)
+                try {
+                    solve(request, response, clearance)
+                } catch (e: IOException) {
+                    hostFailureNanos[host] = System.nanoTime()
+                    throw e
+                }
             }
         }
 

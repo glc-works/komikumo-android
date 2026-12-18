@@ -42,12 +42,12 @@ class MyAnimeListApi(
 
     private val authClient = client.newBuilder().addInterceptor(interceptor).build()
 
-    suspend fun getAccessToken(authCode: String): MALOAuth {
+    suspend fun getAccessToken(authCode: String, verifier: String = codeVerifier): MALOAuth {
         return withContext(Dispatchers.IO) {
             val formBody: RequestBody = FormBody.Builder()
                 .add("client_id", CLIENT_ID)
                 .add("code", authCode)
-                .add("code_verifier", codeVerifier)
+                .add("code_verifier", verifier)
                 .add("grant_type", "authorization_code")
                 .build()
             with(json) {
@@ -321,11 +321,14 @@ class MyAnimeListApi(
 
         private var codeVerifier: String = ""
 
-        fun authUrl(): Uri = "$BASE_OAUTH_URL/authorize".toUri().buildUpon()
-            .appendQueryParameter("client_id", CLIENT_ID)
-            .appendQueryParameter("code_challenge", getPkceChallengeCode())
-            .appendQueryParameter("response_type", "code")
-            .build()
+        fun authUrl(verifier: String = getPkceChallengeCode()): Uri {
+            codeVerifier = verifier
+            return "$BASE_OAUTH_URL/authorize".toUri().buildUpon()
+                .appendQueryParameter("client_id", CLIENT_ID)
+                .appendQueryParameter("code_challenge", verifier)
+                .appendQueryParameter("response_type", "code")
+                .build()
+        }
 
         fun mangaUrl(id: Long): Uri = "$BASE_API_URL/manga".toUri().buildUpon()
             .appendPath(id.toString())
@@ -348,6 +351,8 @@ class MyAnimeListApi(
 
             return POST("$BASE_OAUTH_URL/token", body = formBody, headers = headers)
         }
+
+        fun generateCodeVerifier(): String = PkceUtil.generateCodeVerifier()
 
         private fun getPkceChallengeCode(): String {
             codeVerifier = PkceUtil.generateCodeVerifier()

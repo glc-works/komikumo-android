@@ -259,6 +259,34 @@ class KitsuApi(
             }
     }
 
+    suspend fun fetchUserMangaList(userId: String): List<mihon.feature.tracking.TrackerRemoteListEntry> {
+        val cleanId = userId.trim()
+        if (cleanId.isEmpty()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val all = mutableListOf<mihon.feature.tracking.TrackerRemoteListEntry>()
+            val seen = HashSet<Long>()
+            var nextUrl: String? =
+                "https://kitsu.app/api/edge/library-entries?filter[userId]=$cleanId" +
+                    "&filter[kind]=manga&include=manga&page[limit]=50&page[offset]=0"
+            var pages = 0
+            while (!nextUrl.isNullOrBlank() && pages < 40) {
+                pages++
+                val request = okhttp3.Request.Builder()
+                    .url(nextUrl)
+                    .header("Accept", "application/vnd.api+json")
+                    .get()
+                    .build()
+                val body = authClient.newCall(request).awaitSuccess().use { it.body.string() }
+                val parsed = mihon.feature.tracking.TrackerListParsers.parseKitsuLibraryPage(body, trackerId)
+                parsed.entries.forEach { entry ->
+                    if (seen.add(entry.remoteId)) all.add(entry)
+                }
+                nextUrl = parsed.nextUrl
+            }
+            all
+        }
+    }
+
     companion object {
         private const val CLIENT_ID = "dd031b32d2f56c990b1425efe6c42ad847e7fe3ab46bf1299f05ecd856bdb7dd"
         private const val CLIENT_SECRET = "54d7307928f63414defd96399fc31ba847961ceaecef3a5fd93144e960c0e151"

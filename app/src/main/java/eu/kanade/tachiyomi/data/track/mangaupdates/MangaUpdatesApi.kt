@@ -228,6 +228,48 @@ class MangaUpdatesApi(
         }
     }
 
+    suspend fun fetchUserMangaList(trackerId: Long): List<mihon.feature.tracking.TrackerRemoteListEntry> {
+        val lists = listOf(
+            MangaUpdates.READING_LIST,
+            MangaUpdates.COMPLETE_LIST,
+            MangaUpdates.ON_HOLD_LIST,
+            MangaUpdates.UNFINISHED_LIST,
+            MangaUpdates.WISH_LIST,
+        )
+        return withContext(Dispatchers.IO) {
+            val all = mutableListOf<mihon.feature.tracking.TrackerRemoteListEntry>()
+            val seen = HashSet<Long>()
+            for (listId in lists) {
+                var page = 1
+                while (page <= 20) {
+                    val reqBody = buildJsonObject {
+                        put("page", page)
+                        put("perpage", 100)
+                    }
+                    val body = runCatching {
+                        authClient.newCall(
+                            POST(
+                                url = "$BASE_URL/v1/lists/$listId/search",
+                                body = reqBody.toString().toRequestBody(CONTENT_TYPE),
+                            ),
+                        ).awaitSuccess().use { it.body.string() }
+                    }.getOrNull() ?: break
+                    val parsed = mihon.feature.tracking.TrackerListParsers.parseMangaUpdatesListPage(
+                        responseBody = body,
+                        trackerId = trackerId,
+                        listId = listId,
+                    )
+                    parsed.entries.forEach { entry ->
+                        if (seen.add(entry.remoteId)) all.add(entry)
+                    }
+                    if (parsed.entries.isEmpty() || page * 100 >= parsed.totalHits) break
+                    page++
+                }
+            }
+            all
+        }
+    }
+
     companion object {
         private const val BASE_URL = "https://api.mangaupdates.com"
 

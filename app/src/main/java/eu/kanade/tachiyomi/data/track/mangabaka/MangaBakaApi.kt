@@ -140,6 +140,25 @@ class MangaBakaApi(
         }
     }
 
+    suspend fun fetchUserMangaList(): List<mihon.feature.tracking.TrackerRemoteListEntry> {
+        return withContext(Dispatchers.IO) {
+            val all = mutableListOf<mihon.feature.tracking.TrackerRemoteListEntry>()
+            val seen = HashSet<Long>()
+            var page = 1
+            while (page <= 40) {
+                val url = "$LIBRARY_API_URL?page=$page&limit=50"
+                val body = authClient.newCall(GET(url)).awaitSuccess().use { it.body.string() }
+                val parsed = mihon.feature.tracking.TrackerListParsers.parseMangaBakaLibraryPage(body, trackerId)
+                parsed.entries.forEach { entry ->
+                    if (seen.add(entry.remoteId)) all.add(entry)
+                }
+                if (!parsed.hasNextPage || parsed.entries.isEmpty()) break
+                page++
+            }
+            all
+        }
+    }
+
     suspend fun updateLibManga(track: Track): Track {
         return withContext(Dispatchers.IO) {
             val url = "$LIBRARY_API_URL/${track.remote_id}"
@@ -246,12 +265,12 @@ class MangaBakaApi(
         }
     }
 
-    suspend fun getAccessToken(code: String): MangaBakaOAuth {
+    suspend fun getAccessToken(code: String, verifier: String = codeVerifier): MangaBakaOAuth {
         return withContext(Dispatchers.IO) {
             val formBody = FormBody.Builder()
                 .add("client_id", CLIENT_ID)
                 .add("code", code)
-                .add("code_verifier", codeVerifier)
+                .add("code_verifier", verifier)
                 .add("code_challenge_method", "S256")
                 .add("grant_type", "authorization_code")
                 .add("redirect_uri", REDIRECT_URI)
@@ -265,7 +284,8 @@ class MangaBakaApi(
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = state == oauthStateParam
+    fun verifyOAuthState(state: String, expectedState: String = oauthStateParam): Boolean =
+        expectedState.isNotEmpty() && state == expectedState
 
     private fun parseIsoDateAsLocalStartOfDay(isoDate: String?): Long? {
         // The v1 API returns full ISO 8601 strings with a midnight-UTC-truncated time component, regardless of the
@@ -293,15 +313,28 @@ class MangaBakaApi(
         private var codeVerifier: String = ""
         private var oauthStateParam: String = ""
 
-        fun authUrl(): Uri = "$OAUTH_URL/authorize".toUri().buildUpon() //
-            .appendQueryParameter("client_id", CLIENT_ID)
-            .appendQueryParameter("code_challenge", getPkceS256ChallengeCode())
-            .appendQueryParameter("code_challenge_method", "S256")
-            .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("scope", SCOPES)
-            .appendQueryParameter("redirect_uri", REDIRECT_URI)
-            .appendQueryParameter("state", getOAuthStateParam())
-            .build()
+        data class AuthRequest(
+            val uri: Uri,
+            val codeVerifier: String,
+            val state: String,
+        )
+
+        fun createAuthRequest(): AuthRequest {
+            val state = getOAuthStateParam()
+            val challenge = getPkceS256ChallengeCode()
+            val uri = "$OAUTH_URL/authorize".toUri().buildUpon()
+                .appendQueryParameter("client_id", CLIENT_ID)
+                .appendQueryParameter("code_challenge", challenge)
+                .appendQueryParameter("code_challenge_method", "S256")
+                .appendQueryParameter("response_type", "code")
+                .appendQueryParameter("scope", SCOPES)
+                .appendQueryParameter("redirect_uri", REDIRECT_URI)
+                .appendQueryParameter("state", state)
+                .build()
+            return AuthRequest(uri = uri, codeVerifier = codeVerifier, state = state)
+        }
+
+        fun authUrl(): Uri = createAuthRequest().uri
 
         fun refreshTokenRequest(token: String) = POST(
             "$OAUTH_URL/token",
