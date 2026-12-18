@@ -230,7 +230,14 @@ fun unifiedSourcesTab(
                         onInstallExtension = extensionsViewModel::installExtension,
                         onOpenExtension = {
                             if (mihon.feature.portable.PortableExtensionAdapter.isPortablePkg(it.pkgName)) {
-                                privateExtensionToUninstall = it
+                                val configurable = it.sources.firstOrNull { src ->
+                                    src is eu.kanade.tachiyomi.source.ConfigurableSource
+                                }
+                                if (configurable != null) {
+                                    navigator.push(mihon.core.navigation.SourcePreferencesRoute(configurable.id))
+                                } else {
+                                    privateExtensionToUninstall = it
+                                }
                             } else {
                                 navigator.push(ExtensionDetailsRoute(it.pkgName))
                             }

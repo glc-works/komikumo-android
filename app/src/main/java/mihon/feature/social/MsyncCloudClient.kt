@@ -84,7 +84,8 @@ data class CloudWorkDetailsResponse(
     val workId: String,
     val sourceAvailability: List<CloudSourceAvailabilityRecord> = emptyList(),
     val similarWorks: List<CloudWorkSummary> = emptyList(),
-    val scoreDistribution: Map<Int, Int> = emptyMap(),
+    // msync-cloud serializes scoreDistribution as a 5-element array [1-star..5-star].
+    val scoreDistribution: List<Int> = emptyList(),
 )
 
 @Serializable

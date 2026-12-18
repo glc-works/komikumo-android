@@ -356,15 +356,41 @@ class MsyncCloudClientTest {
         myLib.entries[0].progressChapter shouldBe 110.5
         myLib.entries[0].isFavorite shouldBe true
 
+        val details = json.decodeFromString(
+            CloudWorkDetailsResponse.serializer(),
+            """
+            {
+              "workId": "wrk_0123456789abcdef0123456789abcdef",
+              "sourceAvailability": [
+                { "sourceKey": "ext:1234", "lang": "en", "latestChapter": 150.0, "reportCount": 4, "updatedAtMs": 1700000002000 }
+              ],
+              "scoreDistribution": [1, 2, 5, 14, 40],
+              "similarWorks": [
+                { "workId": "wrk_2", "canonicalTitle": "Omniscient Reader", "coverUrl": "/v1/media/covers/cov_2.webp" }
+              ]
+            }
+            """.trimIndent(),
+        )
+        details.scoreDistribution shouldBe listOf(1, 2, 5, 14, 40)
+        details.sourceAvailability.size shouldBe 1
+        details.similarWorks.size shouldBe 1
+
         val merged = mihon.feature.discovery.mergeRecommendations(
             primary = listOf(
-                mihon.feature.manga.MangaRecommendation(1L, "Solo Leveling", null, 96),
+                mihon.feature.manga.MangaRecommendation(101L, "Solo Leveling", null, 96),
+                mihon.feature.manga.MangaRecommendation(202L, "Sousou no Frieren", null, 95),
             ),
             secondary = listOf(
-                mihon.feature.manga.MangaRecommendation(2L, "solo leveling", null, 88),
-                mihon.feature.manga.MangaRecommendation(3L, "Frieren", null, 92),
+                mihon.feature.manga.MangaRecommendation(102L, "solo leveling", null, 88),
+                // Same AniList ID under a different English title must be deduplicated so LazyRow keys stay unique.
+                mihon.feature.manga.MangaRecommendation(202L, "Frieren: Beyond Journey's End", null, 94),
+                mihon.feature.manga.MangaRecommendation(303L, "Dandadan", null, 90),
             ),
         )
-        merged.map { it.title } shouldBe listOf("Solo Leveling", "Frieren")
+        merged.map { it.id } shouldBe listOf(101L, 202L, 303L)
+        mihon.feature.discovery.resolveCloudCoverUrl(
+            "/v1/media/covers/cov_2.webp",
+            "https://msync-api.glcode.id/",
+        ) shouldBe "https://msync-api.glcode.id/v1/media/covers/cov_2.webp"
     }
 }

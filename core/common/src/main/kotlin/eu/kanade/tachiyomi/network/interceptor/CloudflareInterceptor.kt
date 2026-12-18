@@ -66,6 +66,7 @@ class CloudflareInterceptor(
         val request = chain.request()
         val host = request.url.host
         val lock = hostLocks.computeIfAbsent(host) { ReentrantReadWriteLock() }
+        val waitStartedNanos = System.nanoTime()
 
         val (response, clearance) = lock.read {
             val response = chain.proceed(request)
@@ -73,7 +74,6 @@ class CloudflareInterceptor(
             response to clearance(request.url)
         }
 
-        val waitStartedNanos = System.nanoTime()
         // write releases the read hold of a request made from within another to the same host, like an extension
         // refreshing a token, which would otherwise wait on itself
         lock.write {

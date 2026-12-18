@@ -247,8 +247,9 @@ class ForYouViewModel(
                     }
 
                     val anilistTrending = trendingDeferred.await()
+                    val cloudBaseUrl = msyncCloudClient.baseUrl().orEmpty()
                     val cloudTrending = cloudRankingsDeferred.await()
-                        .mapNotNull { it.toMangaRecommendation() }
+                        .mapNotNull { it.toMangaRecommendation(cloudBaseUrl) }
                         .let { MangaRecommendationsService.filterExcludedTitles(it, libraryTitles) }
                     val mergedTrending = mergeRecommendations(
                         primary = cloudTrending,
@@ -335,16 +336,17 @@ class ForYouViewModel(
     }
 }
 
-private fun CloudRankedWorkEntry.toMangaRecommendation(): MangaRecommendation? {
+internal fun CloudRankedWorkEntry.toMangaRecommendation(cloudBaseUrl: String): MangaRecommendation? {
     val title = work.canonicalTitle.trim()
     if (title.isEmpty()) return null
     val stableId = work.externalIds?.anilist
         ?: (-1_000_000L - (work.workId.hashCode().toLong() and 0x7FFF_FFFFL))
     val scorePercent = (work.averageRating * 20.0).toInt().takeIf { work.averageRating > 0.0 }
+    val resolvedCoverUrl = resolveCloudCoverUrl(work.coverUrl, cloudBaseUrl)
     return MangaRecommendation(
         id = stableId,
         title = title,
-        coverUrl = work.coverUrl,
+        coverUrl = resolvedCoverUrl,
         meanScore = scorePercent,
         ratingVotes = work.ratingCount,
         genres = work.tags,
@@ -352,25 +354,39 @@ private fun CloudRankedWorkEntry.toMangaRecommendation(): MangaRecommendation? {
     )
 }
 
+internal fun resolveCloudCoverUrl(rawUrl: String?, cloudBaseUrl: String): String? {
+    val trimmed = rawUrl?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+        return trimmed
+    }
+    if (trimmed.startsWith("/")) {
+        val base = cloudBaseUrl.trimEnd('/')
+        return if (base.isNotEmpty()) "$base$trimmed" else null
+    }
+    return trimmed
+}
+
 internal fun mergeRecommendations(
     primary: List<MangaRecommendation>,
     secondary: List<MangaRecommendation>,
 ): List<MangaRecommendation> {
-    if (primary.isEmpty()) return secondary
-    if (secondary.isEmpty()) return primary
+    val seenIds = HashSet<Long>(primary.size + secondary.size)
     val seenTitles = HashSet<String>(primary.size + secondary.size)
     val result = ArrayList<MangaRecommendation>(primary.size + secondary.size)
     for (rec in primary) {
-        val key = rec.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
-        if (key.isNotEmpty() && seenTitles.add(key)) {
-            result.add(rec)
-        }
+        val titleKey = rec.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+        if (!seenIds.add(rec.id)) continue
+        if (titleKey.isNotEmpty() && !seenTitles.add(titleKey)) continue
+        result.add(rec)
     }
     for (rec in secondary) {
-        val key = rec.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
-        if (key.isEmpty() || seenTitles.add(key)) {
-            result.add(rec)
-        }
+        val titleKey = rec.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+        if (rec.id in seenIds) continue
+        if (titleKey.isNotEmpty() && titleKey in seenTitles) continue
+        seenIds.add(rec.id)
+        if (titleKey.isNotEmpty()) seenTitles.add(titleKey)
+        result.add(rec)
     }
     return result
 }

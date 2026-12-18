@@ -268,7 +268,11 @@ class PortablePluginManager(
             }
             synchronized(storeLock) {
                 val current = readProfileStore(active.profileId)
-                writeProfileStore(active.profileId, current.copy(repos = updated))
+                val refreshedByUrl = updated.associateBy { it.indexUrl }
+                val mergedRepos = current.repos.map { existing ->
+                    refreshedByUrl[existing.indexUrl] ?: existing
+                }
+                writeProfileStore(active.profileId, current.copy(repos = mergedRepos))
             }
             _state.value = loadUiStateForActiveProfile().copy(
                 lastError = errors.takeIf { it.isNotEmpty() }?.joinToString("; "),
@@ -564,6 +568,11 @@ class PortablePluginManager(
     ): InstalledPortablePlugin {
         val downloadHost = PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
         val aixBytes = fetchHttpsBytes(httpClient, entry.pluginUrl, MAX_AIX_BYTES)
+        val actualSha256 = PortablePluginSecurity.sha256Hex(aixBytes)
+        val expectedSha = entry.sha256Hex.trim().lowercase()
+        if (expectedSha.isNotEmpty() && actualSha256 != expectedSha) {
+            throw PortablePluginException.SignatureInvalid("SHA-256 mismatch for ${entry.manifest.pluginId}")
+        }
         val aixBase64 = Base64.getEncoder().encodeToString(aixBytes)
         val info = RustCoreBridge.inspectAidokuAix(aixBase64)
         val isNsfw = info.isNsfw || entry.manifest.isNsfw

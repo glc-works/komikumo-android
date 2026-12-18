@@ -104,6 +104,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
+                <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/work" />
+                <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/works" />
                 <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/title" />
                 <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/titles" />
                 <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/series" />

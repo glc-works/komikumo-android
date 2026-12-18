@@ -20,6 +20,7 @@ import mihon.feature.search.SourceTagHandoff
 import mihon.feature.search.TagCatalogService
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.domain.source.service.SourceManager
 
 @AssistedInject
@@ -36,6 +37,10 @@ class GlobalSearchViewModel(
     override val tagCatalogService: TagCatalogService,
     override val searchHistoryStore: SearchHistoryStore,
     private val sourceGroupStore: SourceGroupStore,
+    private val updateManga: eu.kanade.domain.manga.interactor.UpdateManga,
+    private val setMangaCategories: tachiyomi.domain.category.interactor.SetMangaCategories,
+    private val libraryPreferences: tachiyomi.domain.library.service.LibraryPreferences,
+    private val profileManager: mihon.feature.profile.ProfileManager,
 ) : SearchViewModel(
     initialState = State(
         searchQuery = initialQuery,
@@ -64,6 +69,32 @@ class GlobalSearchViewModel(
         ): GlobalSearchViewModel
     }
 
+    /**
+     * Toggles favorite state while respecting active profile isolation and default category settings.
+     * Returns the new favorite state, or `null` if a custom profile has no category assigned yet.
+     */
+    suspend fun toggleQuickFavorite(manga: tachiyomi.domain.manga.model.Manga): Boolean? {
+        val newFav = !manga.favorite
+        if (!newFav) {
+            updateManga.awaitUpdateFavorite(manga.id, false)
+            return false
+        }
+        val profileState = profileManager.state.value
+        val activeProfile = profileState.activeProfile
+        if (!activeProfile.isDefault) {
+            val targetCategoryId = activeProfile.categoryIds.firstOrNull() ?: return null
+            updateManga.awaitUpdateFavorite(manga.id, true)
+            setMangaCategories.await(manga.id, listOf(targetCategoryId))
+            return true
+        }
+        updateManga.awaitUpdateFavorite(manga.id, true)
+        val defaultCategoryId = libraryPreferences.defaultCategory.get().toLong()
+        if (defaultCategoryId > 0L && profileState.isCategoryVisible(defaultCategoryId)) {
+            setMangaCategories.await(manga.id, listOf(defaultCategoryId))
+        }
+        return true
+    }
+
     init {
         extensionFilter = initialExtensionFilter
         viewModelScope.launch {
@@ -72,12 +103,12 @@ class GlobalSearchViewModel(
                 SourcePickerEntry(
                     id = src.id,
                     name = src.name,
-                    lang = src.lang,
+                    lang = src.legacyLang,
                     isPinned = src.isPinned,
                 )
             }
             val langs = baseSources
-                .mapNotNull { it.lang.takeIf { lang -> lang.isNotBlank() && lang != "other" } }
+                .mapNotNull { it.legacyLang.takeIf { lang -> lang.isNotBlank() && lang != "other" } }
                 .distinct()
                 .sorted()
             updateState {
@@ -122,7 +153,7 @@ class GlobalSearchViewModel(
     fun saveSourceGroup(name: String, sourceIds: Set<Long>, existingId: String?) {
         val saved = sourceGroupStore.saveGroup(name, sourceIds, existingId)
         if (saved != null) {
-            selectSourceGroup(saved)
+            selectSourceGroup(saved, toggleOffIfActive = false)
         }
     }
 
@@ -155,7 +186,7 @@ class GlobalSearchViewModel(
                 } else {
                     current.sourceFilter != SourceFilter.PinnedOnly || source.isPinned
                 }
-                val matchesLanguage = current.selectedLanguage == null || source.lang == current.selectedLanguage
+                val matchesLanguage = current.selectedLanguage == null || source.legacyLang == current.selectedLanguage
                 matchesScope && matchesLanguage
             }
     }

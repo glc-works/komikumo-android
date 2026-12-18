@@ -259,9 +259,9 @@ abstract class SearchViewModel(
         search()
     }
 
-    fun selectSourceGroup(group: SourceGroup?) {
+    fun selectSourceGroup(group: SourceGroup?, toggleOffIfActive: Boolean = true) {
         state.update { current ->
-            if (group == null || current.activeSourceGroupId == group.id) {
+            if (group == null || (toggleOffIfActive && current.activeSourceGroupId == group.id)) {
                 current.copy(
                     activeSourceGroupId = null,
                     selectedSourceIds = emptySet(),

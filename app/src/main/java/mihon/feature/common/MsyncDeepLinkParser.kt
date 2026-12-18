@@ -97,7 +97,9 @@ object MsyncDeepLinkParser {
     }
 
     internal fun humanizeSlug(slug: String): String {
-        val cleaned = slug.trim()
+        val raw = slug.trim()
+        if (raw.isEmpty() || OPAQUE_WORK_ID_REGEX.matches(raw) || UUID_REGEX.matches(raw)) return ""
+        val cleaned = raw
             .replace(TRAILING_ID_REGEX, "")
             .replace('-', ' ')
             .replace('_', ' ')
@@ -109,6 +111,12 @@ object MsyncDeepLinkParser {
             word.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase() else ch.toString() }
         }
     }
+
+    private val OPAQUE_WORK_ID_REGEX = Regex("^wrk_[0-9a-zA-Z]{8,}$")
+    private val UUID_REGEX = Regex(
+        "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        RegexOption.IGNORE_CASE,
+    )
 
     private fun parseQuery(rawQuery: String?): Map<String, String> {
         if (rawQuery.isNullOrBlank()) return emptyMap()

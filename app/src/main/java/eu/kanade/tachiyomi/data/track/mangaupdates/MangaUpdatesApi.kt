@@ -246,14 +246,12 @@ class MangaUpdatesApi(
                         put("page", page)
                         put("perpage", 100)
                     }
-                    val body = runCatching {
-                        authClient.newCall(
-                            POST(
-                                url = "$BASE_URL/v1/lists/$listId/search",
-                                body = reqBody.toString().toRequestBody(CONTENT_TYPE),
-                            ),
-                        ).awaitSuccess().use { it.body.string() }
-                    }.getOrNull() ?: break
+                    val body = authClient.newCall(
+                        POST(
+                            url = "$BASE_URL/v1/lists/$listId/search",
+                            body = reqBody.toString().toRequestBody(CONTENT_TYPE),
+                        ),
+                    ).awaitSuccess().use { it.body.string() }
                     val parsed = mihon.feature.tracking.TrackerListParsers.parseMangaUpdatesListPage(
                         responseBody = body,
                         trackerId = trackerId,

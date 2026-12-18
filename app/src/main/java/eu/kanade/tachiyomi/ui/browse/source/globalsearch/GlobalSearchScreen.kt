@@ -35,13 +35,12 @@ fun GlobalSearchScreen(
         }
     val state by viewModel.state.collectAsState()
     var showSingleLoadingScreen by remember {
-        mutableStateOf(searchQuery.isNotEmpty() && !extensionFilter.isNullOrEmpty() && state.total == 1)
+        mutableStateOf(searchQuery.isNotEmpty() && !extensionFilter.isNullOrEmpty())
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val updateManga = remember { context.appGraph.updateManga }
 
     var showSourcePicker by remember { mutableStateOf(false) }
     var showGroupManager by remember { mutableStateOf(false) }
@@ -51,6 +50,11 @@ fun GlobalSearchScreen(
         LoadingScreen()
 
         LaunchedEffect(state.items) {
+            if (state.items.isEmpty()) return@LaunchedEffect
+            if (state.items.size > 1) {
+                showSingleLoadingScreen = false
+                return@LaunchedEffect
+            }
             when (val result = state.items.values.singleOrNull()) {
                 SearchItemResult.Loading -> return@LaunchedEffect
                 is SearchItemResult.Success -> {
@@ -82,14 +86,16 @@ fun GlobalSearchScreen(
             onLongClickItem = { manga ->
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 scope.launch {
-                    val newFav = !manga.favorite
-                    updateManga.awaitUpdateFavorite(manga.id, newFav)
-                    val msgRes = if (newFav) {
-                        mihon.i18n.fork.R.string.browse_quick_added_library
-                    } else {
-                        mihon.i18n.fork.R.string.browse_quick_removed_library
+                    when (viewModel.toggleQuickFavorite(manga)) {
+                        true -> context.toast(
+                            context.getString(mihon.i18n.fork.R.string.browse_quick_added_library, manga.title),
+                        )
+                        false -> context.toast(
+                            context.getString(mihon.i18n.fork.R.string.browse_quick_removed_library, manga.title),
+                        )
+                        // Custom profile has no category yet; open manga details so user can assign one explicitly.
+                        null -> navigator.push(MangaRoute(manga.id, true))
                     }
-                    context.toast(context.getString(msgRes, manga.title))
                 }
             },
             onSelectSuggestedTag = viewModel::selectSuggestedTag,

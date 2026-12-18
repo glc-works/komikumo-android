@@ -65,7 +65,13 @@ class ExtensionsViewModel(
         field = MutableStateFlow(null)
 
     private val portableUpdatesCount = portablePluginManager.state.map { portable ->
-        val entriesById = portable.repos.flatMap { it.plugins }.associateBy { it.manifest.pluginId }
+        val entriesById = buildMap {
+            for (repo in portable.repos) {
+                for (entry in repo.plugins) {
+                    putIfAbsent(entry.manifest.pluginId, entry)
+                }
+            }
+        }
         portable.installedPlugins.count { installed ->
             installed.hasRemoteUpdate(entriesById[installed.manifest.pluginId])
         }
@@ -93,7 +99,8 @@ class ExtensionsViewModel(
         currentDownloads,
         getExtensions.subscribe(),
         portablePluginManager.state,
-    ) { predicate, downloads, (_updates, _loaded, _available, _notLoaded), portable ->
+        preferences.enabledLanguages.changes(),
+    ) { predicate, downloads, (_updates, _loaded, _available, _notLoaded), portable, enabledLanguages ->
         val repoByPluginId = buildMap {
             for (repo in portable.repos) {
                 for (entry in repo.plugins) {
@@ -117,7 +124,9 @@ class ExtensionsViewModel(
             for (repo in portable.repos) {
                 for (entry in repo.plugins) {
                     val id = entry.manifest.pluginId
-                    if (id !in installedIds && seen.add(id)) {
+                    val lang = entry.manifest.lang.ifBlank { "all" }
+                    val langAllowed = enabledLanguages.isEmpty() || lang in enabledLanguages || lang == "all"
+                    if (langAllowed && id !in installedIds && seen.add(id)) {
                         add(entry.toAvailableExtension(repo))
                     }
                 }
