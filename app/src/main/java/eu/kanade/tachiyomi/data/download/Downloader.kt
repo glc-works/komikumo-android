@@ -354,7 +354,7 @@ class Downloader(
         if (chapters.isEmpty()) return false
 
         val source = sourceManager.get(manga.source) as? HttpSource ?: return false
-        val wasEmpty = queueState.value.isEmpty()
+        val wasIdle = !isRunning
         val chaptersToQueue = withContext(Dispatchers.IO) {
             val downloadedChapterIds = provider.findDownloadedChapterIds(chapters, manga, source)
             val queuedChapterIds = queueState.value.mapTo(HashSet()) { it.chapter.id }
@@ -375,7 +375,7 @@ class Downloader(
             addAllToQueue(chaptersToQueue)
 
             // Start downloader if needed
-            if (autoStart && wasEmpty) {
+            if (autoStart && wasIdle) {
                 val queuedDownloads = queueState.value.count { it.source !is UnmeteredSource }
                 val maxDownloadsFromSource = queueState.value
                     .groupBy { it.source }
@@ -442,9 +442,10 @@ class Downloader(
             return
         }
 
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
-
         try {
+            val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)
+                ?: throw IllegalStateException("Failed to create temporary download directory")
+
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object
@@ -475,6 +476,7 @@ class Downloader(
                             try {
                                 page.imageUrl = download.source.getImageUrl(page)
                             } catch (e: Throwable) {
+                                if (e is CancellationException) throw e
                                 page.status = Page.State.Error(e)
                             }
                         }

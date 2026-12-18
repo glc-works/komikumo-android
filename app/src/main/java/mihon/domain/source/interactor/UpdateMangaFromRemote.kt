@@ -71,7 +71,7 @@ class UpdateMangaFromRemote(
             val update = source.getMangaUpdate(
                 manga = manga.toSManga(),
                 chapters = chapters.map(Chapter::toSChapter),
-                fetchDetails = true,
+                fetchDetails = fetchDetails,
                 fetchChapters = fetchChapters,
             )
             val newChapters = coroutineScope {

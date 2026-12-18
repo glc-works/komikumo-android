@@ -291,7 +291,12 @@ class ReaderViewModel(
             }
             .run {
                 if (basePreferences.downloadedOnly.get()) {
-                    filterDownloaded(manga, downloadCache)
+                    val downloaded = filterDownloaded(manga, downloadCache)
+                    if (selectedChapter != null && downloaded.none { it.id == selectedChapter.id }) {
+                        downloaded + selectedChapter
+                    } else {
+                        downloaded
+                    }
                 } else {
                     this
                 }
@@ -853,6 +858,10 @@ class ReaderViewModel(
      */
     suspend fun loadNextChapter() {
         val nextChapter = state.value.viewerChapters?.nextChapter ?: return
+        updateHistory()
+        restartReadTimer()
+        chapterPageIndex = 0
+        nextChapter.requestedPage = 0
         loadAdjacent(nextChapter)
     }
 
@@ -861,6 +870,10 @@ class ReaderViewModel(
      */
     suspend fun loadPreviousChapter() {
         val prevChapter = state.value.viewerChapters?.prevChapter ?: return
+        updateHistory()
+        restartReadTimer()
+        chapterPageIndex = 0
+        prevChapter.requestedPage = 0
         loadAdjacent(prevChapter)
     }
 
@@ -873,6 +886,9 @@ class ReaderViewModel(
         if (target.chapter.id == state.value.currentChapter?.chapter?.id) return false
         updateHistory()
         restartReadTimer()
+        val resumePage = if (!target.chapter.read) target.chapter.lastPageRead else 0
+        chapterPageIndex = resumePage
+        target.requestedPage = resumePage
         loadAdjacent(target)
         return true
     }
@@ -948,9 +964,13 @@ class ReaderViewModel(
             val updatedManga = getManga.await(manga.id)
             val currChapters = state.value.viewerChapters
             if (currChapters != null) {
-                // Save current page
+                // Save current page (use live chapterPageIndex in incognito mode where lastPageRead isn't persisted)
                 val currChapter = currChapters.currChapter
-                currChapter.requestedPage = currChapter.chapter.lastPageRead
+                currChapter.requestedPage = if (incognitoMode && chapterPageIndex >= 0) {
+                    chapterPageIndex
+                } else {
+                    currChapter.chapter.lastPageRead
+                }
             }
             mutableState.update { it.copy(manga = updatedManga) }
             if (currChapters != null) {
@@ -985,9 +1005,13 @@ class ReaderViewModel(
             val updatedManga = getManga.await(manga.id)
             val currChapters = state.value.viewerChapters
             if (currChapters != null) {
-                // Save current page
+                // Save current page (use live chapterPageIndex in incognito mode where lastPageRead isn't persisted)
                 val currChapter = currChapters.currChapter
-                currChapter.requestedPage = currChapter.chapter.lastPageRead
+                currChapter.requestedPage = if (incognitoMode && chapterPageIndex >= 0) {
+                    chapterPageIndex
+                } else {
+                    currChapter.chapter.lastPageRead
+                }
 
                 mutableState.update { it.copy(manga = updatedManga) }
                 eventChannel.send(Event.SetOrientation(getMangaOrientation()))

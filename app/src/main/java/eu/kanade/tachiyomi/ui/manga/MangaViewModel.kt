@@ -1052,14 +1052,16 @@ class MangaViewModel(
     }
 
     fun toggleAllSelection(selected: Boolean) {
-        selectedChapterIds.value = if (selected) allChapters.orEmpty().mapTo(HashSet()) { it.id } else emptySet()
+        val visible = successState?.processedChapters.orEmpty()
+        selectedChapterIds.value = if (selected) visible.mapTo(HashSet()) { it.id } else emptySet()
         selectedPositions[0] = -1
         selectedPositions[1] = -1
     }
 
     fun invertSelection() {
         val selectedIds = selectedChapterIds.value
-        selectedChapterIds.value = allChapters.orEmpty().filterNot { it.id in selectedIds }.mapTo(HashSet()) { it.id }
+        val visible = successState?.processedChapters.orEmpty()
+        selectedChapterIds.value = visible.filterNot { it.id in selectedIds }.mapTo(HashSet()) { it.id }
         selectedPositions[0] = -1
         selectedPositions[1] = -1
     }
@@ -1155,7 +1157,7 @@ class MangaViewModel(
             }
 
             val isAnySelected by lazy {
-                chapters.fastAny { it.selected }
+                selectedChapters.isNotEmpty()
             }
 
             val selectedChapters by lazy {

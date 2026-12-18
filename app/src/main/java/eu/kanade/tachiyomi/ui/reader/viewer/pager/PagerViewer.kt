@@ -218,15 +218,27 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
         // Remove listener so the change in item doesn't trigger it
         pager.removeOnPageChangeListener(pagerListener)
 
+        val previousItem = adapter.items.getOrNull(pager.currentItem)
         val forceTransition = general.alwaysShowChapterTransition ||
-            adapter.items.getOrNull(pager.currentItem) is ChapterTransition
+            previousItem is ChapterTransition
         adapter.setChapters(chapters, forceTransition)
 
-        // Layout the pager once a chapter is being set
-        if (pager.isGone) {
-            logcat { "Pager first layout" }
+        // Layout the pager once a chapter is being set, or reposition when jumping to a non-adjacent chapter
+        val currentAfterSet = adapter.items.getOrNull(pager.currentItem)
+        val jumpedToNewChapter = previousItem != null &&
+            currentAfterSet != previousItem &&
+            (currentAfterSet as? ReaderPage)?.chapter?.chapter?.id == chapters.currChapter.chapter.id &&
+            (previousItem as? ReaderPage)?.chapter?.chapter?.id != chapters.currChapter.chapter.id
+        if (pager.isGone || jumpedToNewChapter) {
+            if (pager.isGone) logcat { "Pager first layout" }
             val pages = chapters.currChapter.pages ?: return
-            moveToPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
+            if (pages.isNotEmpty()) {
+                val targetIndex = chapters.currChapter.requestedPage.coerceIn(0, pages.lastIndex)
+                val targetPos = adapter.items.indexOf(pages[targetIndex])
+                if (targetPos != -1) {
+                    pager.setCurrentItem(targetPos, false)
+                }
+            }
             pager.isVisible = true
         }
 

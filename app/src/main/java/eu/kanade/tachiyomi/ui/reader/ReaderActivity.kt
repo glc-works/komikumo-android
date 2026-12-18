@@ -796,7 +796,11 @@ class ReaderActivity : BaseActivity() {
             onClickQuickDisplay = viewModel::openQuickDisplayDialog,
             hasActiveDisplayTweaks = customBrightness || colorFilter || autoScroll,
             onClickComments = viewModel::openChapterCommentsDialog.takeIf {
-                state.manga != null && !applicationContext.appGraph.profileManager.state.value.activeProfile.isNsfwVault
+                val m = state.manga
+                m != null && mihon.feature.social.CatalogContributionMapper.isPublicIndexableManga(
+                    m,
+                    applicationContext.appGraph.profileManager.state.value.activeProfile,
+                )
             },
         )
     }
@@ -940,9 +944,7 @@ class ReaderActivity : BaseActivity() {
 
     private fun loadChapterById(chapterId: Long) {
         lifecycleScope.launch {
-            if (viewModel.loadChapterById(chapterId)) {
-                moveToPageIndex(0)
-            }
+            viewModel.loadChapterById(chapterId)
         }
     }
 

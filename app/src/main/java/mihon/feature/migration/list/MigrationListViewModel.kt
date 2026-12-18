@@ -167,7 +167,7 @@ class MigrationListViewModel(
                                 } else {
                                     sources.forEach { source ->
                                         val result = searchSource(manga.manga, source, deepSearchMode)
-                                        if (result != null) return@async result
+                                        if (result != null && result.second.chapterCount > 0) return@async result
                                     }
                                     null
                                 }
@@ -177,11 +177,12 @@ class MigrationListViewModel(
                             return@withPermit
                         }
 
-                        if (result != null && result.first.thumbnailUrl == null) {
+                        var matchedManga = result?.first
+                        if (matchedManga != null && matchedManga.thumbnailUrl == null) {
                             try {
-                                withTimeout(SOURCE_SEARCH_TIMEOUT_MS) {
+                                matchedManga = withTimeout(SOURCE_SEARCH_TIMEOUT_MS) {
                                     updateMangaFromRemote(
-                                        result.first,
+                                        matchedManga,
                                         fetchDetails = true,
                                         manualFetch = true,
                                     ).getOrThrow().manga
@@ -192,7 +193,7 @@ class MigrationListViewModel(
                             }
                         }
 
-                        manga.searchResult.value = result?.first?.toSuccessSearchResult() ?: SearchResult.NotFound
+                        manga.searchResult.value = matchedManga?.toSuccessSearchResult() ?: SearchResult.NotFound
 
                         if (result == null && hideUnmatched) {
                             removeManga(manga)
@@ -370,13 +371,20 @@ class MigrationListViewModel(
         navigateBackChannel.send(Unit)
     }
 
-    fun migrateNow(mangaId: Long, replace: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val manga = items.find { it.manga.id == mangaId } ?: return@launch
-            val target = (manga.searchResult.value as? SearchResult.Success)?.manga ?: return@launch
-            migrateManga(current = manga.manga, target = target, replace = replace)
+    private val activeSingleMigrations = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
-            removeManga(mangaId)
+    fun migrateNow(mangaId: Long, replace: Boolean) {
+        if (!activeSingleMigrations.add(mangaId)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val manga = items.find { it.manga.id == mangaId } ?: return@launch
+                val target = (manga.searchResult.value as? SearchResult.Success)?.manga ?: return@launch
+                migrateManga(current = manga.manga, target = target, replace = replace)
+
+                removeManga(mangaId)
+            } finally {
+                activeSingleMigrations.remove(mangaId)
+            }
         }
     }
 

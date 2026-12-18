@@ -59,7 +59,7 @@ fun ReaderChapterCommentsSheet(
 ) {
     val context = LocalContext.current
     val profileState by context.appGraph.profileManager.state.collectAsState()
-    if (profileState.activeProfile.isNsfwVault) {
+    if (!mihon.feature.social.CatalogContributionMapper.isPublicIndexableManga(manga, profileState.activeProfile)) {
         LaunchedEffect(Unit) { onDismissRequest() }
         return
     }
@@ -225,50 +225,52 @@ fun ReaderChapterCommentsSheet(
 
             HorizontalDivider()
 
-            if (hasAuth && currentWorkId != null) {
-                OutlinedTextField(
-                    value = commentDraft,
-                    onValueChange = { commentDraft = it },
-                    placeholder = { Text(androidStringResource(ForkR.string.community_reader_comment_hint)) },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    FilterChip(
-                        selected = markSpoiler,
-                        onClick = { markSpoiler = !markSpoiler },
-                        label = { Text(androidStringResource(ForkR.string.community_mark_spoiler)) },
+            if (hasAuth) {
+                if (currentWorkId != null) {
+                    OutlinedTextField(
+                        value = commentDraft,
+                        onValueChange = { commentDraft = it },
+                        placeholder = { Text(androidStringResource(ForkR.string.community_reader_comment_hint)) },
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    TextButton(
-                        enabled = !isSubmitting && commentDraft.isNotBlank(),
-                        onClick = {
-                            val draft = commentDraft
-                            val spoiler = markSpoiler
-                            scope.launch {
-                                isSubmitting = true
-                                try {
-                                    val posted = client.postComment(
-                                        workId = currentWorkId,
-                                        body = draft,
-                                        chapterNumber = validChapter,
-                                        isSpoiler = spoiler,
-                                    )
-                                    if (posted != null) {
-                                        comments = listOf(posted) + comments
-                                        commentDraft = ""
-                                        markSpoiler = false
-                                    }
-                                } finally {
-                                    isSubmitting = false
-                                }
-                            }
-                        },
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(androidStringResource(ForkR.string.community_post_action))
+                        FilterChip(
+                            selected = markSpoiler,
+                            onClick = { markSpoiler = !markSpoiler },
+                            label = { Text(androidStringResource(ForkR.string.community_mark_spoiler)) },
+                        )
+                        TextButton(
+                            enabled = !isSubmitting && commentDraft.isNotBlank(),
+                            onClick = {
+                                val draft = commentDraft
+                                val spoiler = markSpoiler
+                                scope.launch {
+                                    isSubmitting = true
+                                    try {
+                                        val posted = client.postComment(
+                                            workId = currentWorkId,
+                                            body = draft,
+                                            chapterNumber = validChapter,
+                                            isSpoiler = spoiler,
+                                        )
+                                        if (posted != null) {
+                                            comments = listOf(posted) + comments
+                                            commentDraft = ""
+                                            markSpoiler = false
+                                        }
+                                    } finally {
+                                        isSubmitting = false
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(androidStringResource(ForkR.string.community_post_action))
+                        }
                     }
                 }
             } else {
