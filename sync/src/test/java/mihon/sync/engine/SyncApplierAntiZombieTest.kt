@@ -234,4 +234,85 @@ class SyncApplierAntiZombieTest {
         coVerify(exactly = 0) { chapterRepo.update(match { it.id == 500L && it.lastPageRead == 7 }) }
         syncDb.close()
     }
+
+    @Test
+    fun `history upsert sends only read_duration delta when updating an existing row`() = runTest {
+        val syncDb = inMemorySyncDb()
+        val mangaRepo = mockk<MangaRepositoryImpl>(relaxed = true)
+        val chapterRepo = mockk<ChapterRepositoryImpl>(relaxed = true)
+        val historyRepo = mockk<HistoryRepositoryImpl>(relaxed = true)
+        val categoryRepo = mockk<CategoryRepositoryImpl>(relaxed = true)
+        val extRepo = mockk<ExtensionStoreRepositoryImpl>(relaxed = true)
+
+        val mangaRef = SyncMangaRef(7L, "/manga/frieren")
+        val manga = Manga.create().copy(id = 70L, source = 7L, url = "/manga/frieren", title = "Frieren")
+        val chMeta = SyncChapterMetadata(url = "/ch/30", name = "Chapter 30", chapterNumber = 30.0)
+        val chapter = Chapter.create().copy(
+            id = 700L,
+            mangaId = 70L,
+            url = "/ch/30",
+            name = "Chapter 30",
+            number = "30",
+        )
+
+        coEvery { mangaRepo.getMangaByUrlAndSourceId("/manga/frieren", 7L) } returns manga
+        coEvery { chapterRepo.getChapterByUrlAndMangaId("/ch/30", 70L) } returns chapter
+        coEvery { historyRepo.getHistoryByMangaId(70L) } returns listOf(
+            tachiyomi.domain.history.model.History(
+                id = 1L,
+                chapterId = 700L,
+                readAt = Instant.fromEpochMilliseconds(1000L),
+                readDuration = 60_000L,
+            ),
+        )
+
+        val applier =
+            SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo, mockk(relaxed = true))
+
+        val op1 = SyncOperation(
+            opId = "hist-1",
+            deviceId = "dev-b",
+            seq = 1,
+            timestamp = 2000L,
+            type = SyncOpType.HISTORY_UPSERT,
+            manga = mangaRef,
+            mangaMeta = SyncMangaMetadata(title = "Frieren"),
+            chapter = chMeta,
+            readAtMs = 2000L,
+            readDurationMs = 90_000L,
+        )
+        val op2 = SyncOperation(
+            opId = "hist-2",
+            deviceId = "dev-c",
+            seq = 2,
+            timestamp = 3000L,
+            type = SyncOpType.HISTORY_UPSERT,
+            manga = mangaRef,
+            mangaMeta = SyncMangaMetadata(title = "Frieren"),
+            chapter = chMeta,
+            readAtMs = 3000L,
+            readDurationMs = 50_000L,
+        )
+
+        applier.applyOperations(listOf(op1, op2)) shouldBe 2
+        coVerify(exactly = 1) {
+            historyRepo.upsertHistory(
+                match {
+                    it.chapterId == 700L &&
+                        it.readAt == Instant.fromEpochMilliseconds(2000L) &&
+                        it.sessionReadDuration == 30_000L
+                },
+            )
+        }
+        coVerify(exactly = 1) {
+            historyRepo.upsertHistory(
+                match {
+                    it.chapterId == 700L &&
+                        it.readAt == Instant.fromEpochMilliseconds(3000L) &&
+                        it.sessionReadDuration == 0L
+                },
+            )
+        }
+        syncDb.close()
+    }
 }

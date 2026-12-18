@@ -225,16 +225,19 @@ class SyncApplier(
         val existingReadAtMs = existing?.readAt?.toEpochMilliseconds() ?: Long.MIN_VALUE
         if (readAtMs < existingReadAtMs) return
 
-        val duration = maxOf(existing?.readDuration ?: 0L, op.readDurationMs ?: 0L)
-        if (existing != null && readAtMs == existingReadAtMs && duration == existing.readDuration) {
+        val existingDuration = existing?.readDuration ?: 0L
+        val duration = maxOf(existingDuration, op.readDurationMs ?: 0L)
+        if (existing != null && readAtMs == existingReadAtMs && duration == existingDuration) {
             return
         }
+        // history.upsert adds sessionReadDuration to the stored read_duration on conflict.
+        val durationDelta = (duration - existingDuration).coerceAtLeast(0L)
         val newReadAt = Instant.fromEpochMilliseconds(readAtMs)
         historyRepository.upsertHistory(
             HistoryUpdate(
                 chapterId = chapter.id,
                 readAt = newReadAt,
-                sessionReadDuration = duration,
+                sessionReadDuration = durationDelta,
             ),
         )
         mangaHistoryMap[chapter.id] = existing?.copy(

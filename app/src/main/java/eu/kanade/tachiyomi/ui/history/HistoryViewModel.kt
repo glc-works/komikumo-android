@@ -191,7 +191,8 @@ class HistoryViewModel(
                 HistoryUpdate(
                     chapterId = history.chapterId,
                     readAt = history.readAt ?: Clock.System.now(),
-                    sessionReadDuration = history.readDuration,
+                    // resetHistoryById only clears read_at and keeps read_duration; upsert adds sessionReadDuration.
+                    sessionReadDuration = 0L,
                 ),
             )
         }
