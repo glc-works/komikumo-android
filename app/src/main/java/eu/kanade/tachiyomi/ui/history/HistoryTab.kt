@@ -170,6 +170,10 @@ fun HistoryTab() {
         }
     }
 
+    androidx.activity.compose.BackHandler(enabled = state.searchQuery != null) {
+        viewModel.updateSearchQuery(null)
+    }
+
     ResultEffect<Unit>(resultKey = TopLevelRoute.History.reselectEventKey) {
         openChapter(context, snackbarHostState, viewModel.getNextChapter())
     }

@@ -26,6 +26,7 @@ import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.tachiyomi.ui.updates.UpdatesSettingsViewModel
+import mihon.app.di.appGraph
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.updates.service.UpdatesPreferences
@@ -160,9 +161,14 @@ private fun ColumnScope.CategoryFilterSheet(
 
     HorizontalDivider(modifier = Modifier.padding(MaterialTheme.padding.extraSmall))
 
-    val allCategories by viewModel.getCategories.subscribe().collectAsState(initial = emptyList())
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val profileState by remember(context) { context.appGraph.profileManager.state }.collectAsState()
+    val rawCategories by viewModel.getCategories.subscribe().collectAsState(initial = emptyList())
+    val allCategories = remember(rawCategories, profileState) {
+        rawCategories.filter { profileState.isCategoryVisible(it.id) }
+    }
 
-    if (allCategories.isEmpty()) {
+    if (rawCategories.isEmpty()) {
         // since it includes the system category, this should only happen when loading is required
         LoadingScreen(modifier = Modifier.padding(16.dp))
         return
@@ -171,7 +177,7 @@ private fun ColumnScope.CategoryFilterSheet(
     val excluded by viewModel.updatesPreferences.filterExcludedCategories.collectAsState()
     val included by viewModel.updatesPreferences.filterIncludedCategories.collectAsState()
 
-    val selected = remember {
+    val selected = remember(allCategories, included, excluded) {
         allCategories.map { category ->
             when (category.id) {
                 in included -> TriState.ENABLED_IS
@@ -183,12 +189,14 @@ private fun ColumnScope.CategoryFilterSheet(
 
     Column {
         allCategories.fastForEachIndexed { idx, category ->
-            val state = selected[idx]
+            val state = selected.getOrElse(idx) { TriState.DISABLED }
             TriStateItem(
                 label = category.visualName,
                 state = state,
                 onClick = {
-                    selected[idx] = state.next()
+                    if (idx in selected.indices) {
+                        selected[idx] = state.next()
+                    }
                     viewModel.cycleCategory(category)
                 },
             )

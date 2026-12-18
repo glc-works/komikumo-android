@@ -143,15 +143,15 @@ object LibraryDynamicGrouper {
                 val tagCounts = HashMap<String, MutableList<Long>>()
                 val untagged = mutableListOf<Long>()
                 items.forEach { item ->
-                    val genres = item.libraryManga.manga.genre.orEmpty()
+                    val normalizedTags = item.libraryManga.manga.genre.orEmpty()
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
-                        .distinctBy { it.lowercase() }
-                    if (genres.isEmpty()) {
+                        .map { g -> TagNormalizer.canonicalize(g)?.displayName ?: g }
+                        .distinct()
+                    if (normalizedTags.isEmpty()) {
                         untagged.add(item.id)
                     } else {
-                        genres.forEach { g ->
-                            val normalized = TagNormalizer.canonicalize(g)?.displayName ?: g
+                        normalizedTags.forEach { normalized ->
                             tagCounts.getOrPut(normalized) { mutableListOf() }.add(item.id)
                         }
                     }
@@ -173,7 +173,7 @@ object LibraryDynamicGrouper {
         if (buckets.isEmpty()) {
             return mapOf(
                 Category(
-                    id = -1000L,
+                    id = SYNTHETIC_CATEGORY_ID_BASE,
                     name = labels.untagged,
                     order = 0L,
                     flags = defaultSortFlags,
@@ -186,7 +186,7 @@ object LibraryDynamicGrouper {
         for ((name, ids) in buckets) {
             result[
                 Category(
-                    id = -1000L - idx,
+                    id = SYNTHETIC_CATEGORY_ID_BASE - idx,
                     name = name,
                     order = idx,
                     flags = defaultSortFlags,
@@ -196,4 +196,9 @@ object LibraryDynamicGrouper {
         }
         return result
     }
+
+    const val SYNTHETIC_CATEGORY_ID_BASE = -1000L
+
+    fun isSyntheticCategory(category: Category?): Boolean =
+        category != null && category.id <= SYNTHETIC_CATEGORY_ID_BASE
 }

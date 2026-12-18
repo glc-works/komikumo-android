@@ -130,23 +130,40 @@ class LibraryViewModel(
     private val activeFilterChips = combine(
         getLibraryItemPreferencesFlow(),
         getTrackingFiltersFlow(),
-    ) { prefs, trackFilters ->
+        syncCoordinator.status.map { it.isConnected }.distinctUntilChanged(),
+    ) { prefs, trackFilters, syncConnected ->
         val trackerNameById = trackerManager.loggedInTrackers().associate { it.id to it.name }
-        mihon.feature.library.LibraryFlowInsights.collectActiveFilters(
+        val chips = mihon.feature.library.LibraryFlowInsights.collectActiveFilters(
             filterDownloaded = prefs.filterDownloaded,
             filterUnread = prefs.filterUnread,
             filterStarted = prefs.filterStarted,
             filterBookmarked = prefs.filterBookmarked,
             filterCompleted = prefs.filterCompleted,
-            filterIntervalCustom = prefs.filterIntervalCustom,
-            filterCloudSync = prefs.filterCloudSync,
+            filterIntervalCustom = if (prefs.skipOutsideReleasePeriod) {
+                prefs.filterIntervalCustom
+            } else {
+                TriState.DISABLED
+            },
+            filterCloudSync = if (syncConnected) prefs.filterCloudSync else TriState.DISABLED,
             filterNsfw = prefs.filterNsfw,
             trackerFilters = trackFilters.entries.map { (id, state) ->
                 Triple(id.toInt(), trackerNameById[id] ?: "Tracker", state)
             },
         )
+        chips to prefs.globalFilterDownloaded
     }
         .distinctUntilChanged()
+
+    init {
+        viewModelScope.launch {
+            profileManager.state
+                .map { it.activeProfile.profileId }
+                .distinctUntilChanged()
+                .collect {
+                    clearSelection()
+                }
+        }
+    }
 
     // Tracks are only used by tracker filters, tracking grouping, and the tracker score sort
     private val tracks = combine(
@@ -228,6 +245,7 @@ class LibraryViewModel(
             showSystemCategory = showSystemCategory,
             categories = visibleCategories,
             favorites = filteredFavorites,
+            totalVisibleFavoritesCount = visibleFavorites.size,
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
             normalizedTagCatalog = normalizedTagCatalog,
@@ -250,12 +268,13 @@ class LibraryViewModel(
         library,
         combine(searchQuery, selection, dialog, ::Triple),
         combine(activeCategoryIndex, displayPreferences, activeFilterChips, ::Triple),
-    ) { library, (searchQuery, selection, dialog), (activeCategoryIndex, display, activeChips) ->
+    ) { library, (searchQuery, selection, dialog), (activeCategoryIndex, display, activeChipsAndGlobalDownload) ->
+        val (activeChips, globalFilterDownloaded) = activeChipsAndGlobalDownload
         State(
             isLoading = library == null,
             searchQuery = searchQuery,
             selection = selection,
-            hasActiveFilters = activeChips.isNotEmpty(),
+            hasActiveFilters = activeChips.isNotEmpty() || globalFilterDownloaded,
             activeFilterChips = activeChips,
             showCategoryTabs = display.showCategoryTabs,
             showMangaCount = display.showMangaCount,
@@ -900,8 +919,8 @@ class LibraryViewModel(
             // Create a copy of selected manga
             val mangaList = selectedManga
 
-            // Hide the default category because it has a different behavior than the ones from db.
-            val categories = state.value.displayedCategories.filter { it.id != 0L }
+            // Always use real DB categories, never synthetic dynamic-group buckets (id <= -1000L).
+            val categories = state.value.libraryData.categories.filter { it.id > 0L }
 
             val mangaCategoryIds = mangaList.map { getCategoryIds(it) }
             val common = mangaCategoryIds.reduceOrNull { set1, set2 -> set1 intersect set2 }.orEmpty()
@@ -924,7 +943,7 @@ class LibraryViewModel(
     }
 
     fun openMoveToProfileDialog() {
-        val ids = selection.value.toList()
+        val ids = selectedManga.map { it.id }
         if (ids.isEmpty()) return
         dialog.update { Dialog.MoveToProfile(ids) }
     }
@@ -981,6 +1000,7 @@ class LibraryViewModel(
         val showSystemCategory: Boolean = false,
         val categories: List<Category> = emptyList(),
         val favorites: List<LibraryItem> = emptyList(),
+        val totalVisibleFavoritesCount: Int = 0,
         val tracksMap: Map</* Manga */ Long, List<Track>> = emptyMap(),
         val loggedInTrackerIds: Set<Long> = emptySet(),
         val normalizedTagCatalog: Map<String, CanonicalTag> = emptyMap(),
@@ -1041,7 +1061,7 @@ class LibraryViewModel(
 
         val activeCategory: Category? = displayedCategories.getOrNull(coercedActiveCategoryIndex)
 
-        val isLibraryEmpty = libraryData.favorites.isEmpty()
+        val isLibraryEmpty = libraryData.totalVisibleFavoritesCount == 0
 
         val selectionMode = selection.isNotEmpty()
 

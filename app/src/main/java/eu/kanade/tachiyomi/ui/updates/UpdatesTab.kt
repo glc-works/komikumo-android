@@ -124,6 +124,12 @@ fun UpdatesTab() {
         )
     }
 
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            resultBus.sendResult(result = ShowBottomNavEvent(true))
+        }
+    }
+
     LaunchedEffect(state.isLoading) {
         if (!state.isLoading) {
             (context as? MainActivity)?.ready = true

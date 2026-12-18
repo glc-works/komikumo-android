@@ -15,12 +15,15 @@ class SetSortModeForCategory(
 ) {
 
     suspend fun await(categoryId: Long?, type: LibrarySort.Type, direction: LibrarySort.Direction) {
-        val category = categoryId?.let { categoryRepository.get(it) }
+        val isSyntheticCategory = categoryId != null && categoryId <= -1000L
+        val category = if (isSyntheticCategory) null else categoryId?.let { categoryRepository.get(it) }
         val flags = (category?.flags ?: 0) + type + direction
         if (type == LibrarySort.Type.Random) {
             preferences.randomSortSeed.set(Random.nextInt())
         }
-        if (category != null && preferences.categorizedDisplaySettings.get()) {
+        if (isSyntheticCategory && preferences.categorizedDisplaySettings.get()) {
+            preferences.sortingMode.set(LibrarySort(type, direction))
+        } else if (category != null && preferences.categorizedDisplaySettings.get()) {
             categoryRepository.updateFlags(categoryId = category.id, flags = flags)
         } else {
             preferences.sortingMode.set(LibrarySort(type, direction))

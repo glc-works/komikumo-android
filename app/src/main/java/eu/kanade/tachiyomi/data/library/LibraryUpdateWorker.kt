@@ -136,7 +136,12 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
         val retryBatchId = inputData.getString(KEY_RETRY_BATCH_ID)
         val targetedMangaIds = if (!retryBatchId.isNullOrBlank()) {
-            diagnosticsStore.consumeRetryBatch(retryBatchId)
+            val batch = diagnosticsStore.consumeRetryBatch(retryBatchId)
+            if (batch.isEmpty()) {
+                notifier.cancelProgressNotification()
+                return Result.success()
+            }
+            batch
         } else {
             inputData.getLongArray(KEY_MANGA_IDS)?.toSet().orEmpty()
         }

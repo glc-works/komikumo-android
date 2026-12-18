@@ -58,6 +58,7 @@ import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.predictiveBackPop
 import mihon.core.navigation.rememberNavigator
 import mihon.core.navigation.rememberPredictiveBackNavEntryDecorator
+import mihon.feature.portable.PortableExtensionAdapter.hasRemoteUpdate
 import mihon.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
@@ -234,6 +235,7 @@ fun HomeScreen() {
             }
             is TabEvent.More -> TopLevelRoute.More
         }
+        navigationSuiteState.show()
         tabNavigator.replaceAll(route)
 
         if (it is TabEvent.Library && it.mangaIdToOpen != null) {
@@ -303,7 +305,22 @@ private fun tabBadge(tab: TopLevelRoute): (@Composable () -> Unit)? {
             }
 
             is TopLevelRoute.Browse -> {
-                graph.sourcePreferences.extensionUpdatesCount.changes()
+                combine(
+                    graph.sourcePreferences.extensionUpdatesCount.changes(),
+                    graph.portablePluginManager.state,
+                ) { apkUpdates, portable ->
+                    val entriesById = buildMap {
+                        for (repo in portable.repos) {
+                            for (entry in repo.plugins) {
+                                putIfAbsent(entry.manifest.pluginId, entry)
+                            }
+                        }
+                    }
+                    val portableUpdates = portable.installedPlugins.count { installed ->
+                        installed.hasRemoteUpdate(entriesById[installed.manifest.pluginId])
+                    }
+                    apkUpdates + portableUpdates
+                }
                     .collectLatest { value = it }
             }
 

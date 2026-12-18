@@ -381,6 +381,9 @@ class UpdatesViewModel(
         updatesPreferences.filterDownloaded.set(TriState.DISABLED)
         updatesPreferences.filterBookmarked.set(TriState.DISABLED)
         updatesPreferences.filterStarted.set(TriState.DISABLED)
+        updatesPreferences.filterExcludedScanlators.set(false)
+        updatesPreferences.filterIncludedCategories.set(emptyList())
+        updatesPreferences.filterExcludedCategories.set(emptyList())
     }
 
     fun toggleQuickUnread() {
@@ -485,7 +488,7 @@ class UpdatesViewModel(
         newSelection.addOrRemove(item.update.chapterId, selected)
 
         if (selected && fromLongPress) {
-            if (firstSelection) {
+            if (firstSelection || selectedPositions[0] !in items.indices || selectedPositions[1] !in items.indices) {
                 selectedPositions[0] = selectedIndex
                 selectedPositions[1] = selectedIndex
             } else {
@@ -502,7 +505,9 @@ class UpdatesViewModel(
                     range = IntRange.EMPTY
                 }
 
-                range.forEach { newSelection.add(items[it].update.chapterId) }
+                range.forEach { idx ->
+                    items.getOrNull(idx)?.let { newSelection.add(it.update.chapterId) }
+                }
             }
         } else if (!fromLongPress) {
             if (!selected) {
@@ -512,9 +517,10 @@ class UpdatesViewModel(
                     selectedPositions[1] = items.indexOfLast { it.update.chapterId in newSelection }
                 }
             } else {
-                if (selectedIndex < selectedPositions[0]) {
+                if (selectedPositions[0] < 0 || selectedIndex < selectedPositions[0]) {
                     selectedPositions[0] = selectedIndex
-                } else if (selectedIndex > selectedPositions[1]) {
+                }
+                if (selectedIndex > selectedPositions[1]) {
                     selectedPositions[1] = selectedIndex
                 }
             }

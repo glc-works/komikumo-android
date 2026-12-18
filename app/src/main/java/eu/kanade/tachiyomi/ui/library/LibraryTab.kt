@@ -80,11 +80,14 @@ fun LibraryTab() {
     val snackbarHostState = remember { SnackbarHostState() }
 
     val onClickRefresh: suspend (Category?) -> Boolean = { category ->
-        val started = LibraryUpdateWorker.startNow(context.workManager, category)
+        val realCategory = category.takeUnless {
+            mihon.feature.library.LibraryDynamicGrouper.isSyntheticCategory(it)
+        }
+        val started = LibraryUpdateWorker.startNow(context.workManager, realCategory)
         scope.launch {
             val msgRes = when {
                 !started -> MR.strings.update_already_running
-                category != null -> MR.strings.updating_category
+                realCategory != null -> MR.strings.updating_category
                 else -> MR.strings.updating_library
             }
             snackbarHostState.showSnackbar(context.stringResource(msgRes))
@@ -163,9 +166,11 @@ fun LibraryTab() {
                     .takeIf { state.selectedManga.fastAll { !it.isLocal() } },
                 onDeleteClicked = viewModel::openDeleteMangaDialog,
                 onMigrateClicked = {
-                    val selection = state.selection
+                    val selectedIds = state.selectedManga.map { it.id }
                     viewModel.clearSelection()
-                    navigator.push(MigrationConfigRoute(selection.toList()))
+                    if (selectedIds.isNotEmpty()) {
+                        navigator.push(MigrationConfigRoute(selectedIds))
+                    }
                 },
                 onMoveToProfileClicked = viewModel::openMoveToProfileDialog
                     .takeIf { profileState.hasMultipleProfiles },
@@ -192,6 +197,12 @@ fun LibraryTab() {
                     modifier = Modifier.padding(contentPadding),
                 )
             }
+            state.displayedCategories.isEmpty() -> {
+                tachiyomi.presentation.core.screens.EmptyScreen(
+                    stringRes = MR.strings.information_no_entries_found,
+                    modifier = Modifier.padding(contentPadding),
+                )
+            }
             else -> {
                 val openNextChapter: (LibraryManga) -> Unit = { it: LibraryManga ->
                     scope.launch {
@@ -206,8 +217,12 @@ fun LibraryTab() {
                     }
                 }
                 val syncCoordinator = remember(context) { context.appGraph.syncCoordinator }
+                val syncPreferences = remember(context) { context.appGraph.syncPreferences }
                 val sourceManager = remember(context) { context.appGraph.sourceManager }
                 val syncStatus by syncCoordinator.status.collectAsStateWithLifecycle()
+                val syncWifiOnly by syncPreferences.syncWifiOnly.changes().collectAsStateWithLifecycle(
+                    syncPreferences.syncWifiOnly.get(),
+                )
                 val installedSources by sourceManager.sources.collectAsStateWithLifecycle(emptyList())
                 val stubNamesById by androidx.compose.runtime.produceState<Map<Long, String>>(
                     initialValue = emptyMap(),
@@ -219,7 +234,7 @@ fun LibraryTab() {
                 var dismissedMissingFingerprint by remember { mutableStateOf<String?>(null) }
                 var showSourceAssistantSheet by remember { mutableStateOf(false) }
 
-                val syncBanner = remember(syncStatus) {
+                val syncBanner = remember(syncStatus, syncWifiOnly) {
                     mihon.feature.sync.computeLibrarySyncBannerState(
                         status = syncStatus,
                         isOnline = syncCoordinator.isOnline(),
@@ -395,6 +410,12 @@ fun LibraryTab() {
         resultBus.sendResult(
             result = ShowBottomNavEvent(!state.selectionMode),
         )
+    }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            resultBus.sendResult(result = ShowBottomNavEvent(true))
+        }
     }
 
     LaunchedEffect(state.isLoading) {

@@ -133,7 +133,7 @@ class HistoryViewModel(
         visible.toHistoryUiModels()
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, null)
 
     val state: StateFlow<State> = combine(
         searchQuery,
@@ -164,7 +164,17 @@ class HistoryViewModel(
     }
 
     suspend fun getNextChapter(): Chapter? {
-        return getNextChapters.await(onlyUnread = false).firstOrNull()
+        val profileState = profileManager.state.value
+        if (!profileState.hasMultipleProfiles) {
+            return getNextChapters.await(onlyUnread = false).firstOrNull()
+        }
+        val latestVisible = history.value
+            .orEmpty()
+            .filterIsInstance<HistoryUiModel.Item>()
+            .firstOrNull()
+            ?.item
+            ?: return null
+        return getNextChapters.await(latestVisible.mangaId, latestVisible.chapterId, onlyUnread = false).firstOrNull()
     }
 
     fun getNextChapterForManga(mangaId: Long, chapterId: Long) {
@@ -206,9 +216,21 @@ class HistoryViewModel(
 
     fun removeAllHistory() {
         viewModelScope.launch {
-            val result = removeHistory.awaitAll()
-            if (!result) return@launch
-            _events.send(Event.HistoryCleared)
+            val profileState = profileManager.state.value
+            if (profileState.hasMultipleProfiles) {
+                val visibleMangaIds = history.value
+                    .orEmpty()
+                    .filterIsInstance<HistoryUiModel.Item>()
+                    .map { it.item.mangaId }
+                    .distinct()
+                if (visibleMangaIds.isEmpty()) return@launch
+                visibleMangaIds.forEach { mangaId -> removeHistory.await(mangaId) }
+                _events.send(Event.HistoryCleared)
+            } else {
+                val result = removeHistory.awaitAll()
+                if (!result) return@launch
+                _events.send(Event.HistoryCleared)
+            }
         }
     }
 
@@ -221,12 +243,15 @@ class HistoryViewModel(
     }
 
     /**
-     * Get user categories.
+     * Get user categories visible to the active profile.
      *
      * @return List of categories, not including the default category
      */
     suspend fun getCategories(): List<Category> {
-        return getCategories.await().filterNot { it.isSystemCategory }
+        val profileState = profileManager.state.value
+        return getCategories.await()
+            .filterNot { it.isSystemCategory }
+            .filter { profileState.isCategoryVisible(it.id) }
     }
 
     private fun moveMangaToCategory(mangaId: Long, categories: Category?) {
@@ -322,6 +347,7 @@ class HistoryViewModel(
 
     fun openMoveAllHistoryToProfileDialog() {
         val visibleIds = history.value
+            .orEmpty()
             .filterIsInstance<HistoryUiModel.Item>()
             .map { it.item.mangaId }
             .distinct()
