@@ -83,6 +83,56 @@ data class CloudSourceAvailabilityRecord(
 data class CloudWorkDetailsResponse(
     val workId: String,
     val sourceAvailability: List<CloudSourceAvailabilityRecord> = emptyList(),
+    val similarWorks: List<CloudWorkSummary> = emptyList(),
+    val scoreDistribution: Map<Int, Int> = emptyMap(),
+)
+
+@Serializable
+data class CloudGenreCount(
+    val tag: String,
+    val count: Int = 0,
+)
+
+@Serializable
+data class CloudGenreListResponse(
+    val genres: List<CloudGenreCount> = emptyList(),
+)
+
+@Serializable
+data class CloudRankedWorkEntry(
+    val rank: Int,
+    val work: CloudWorkSummary,
+    val readerCount: Int = 0,
+    val sourceCount: Int = 0,
+)
+
+@Serializable
+data class CloudRankingsResponse(
+    val genre: String? = null,
+    val subgenre: String? = null,
+    val format: String? = null,
+    val rankings: List<CloudRankedWorkEntry> = emptyList(),
+)
+
+@Serializable
+data class CloudUserLibraryEntry(
+    val work: CloudWorkSummary,
+    val status: String,
+    val progressChapter: Double? = null,
+    val isFavorite: Boolean = false,
+    val updatedAtMs: Long = 0L,
+)
+
+@Serializable
+data class CloudUserLibraryResponse(
+    val entries: List<CloudUserLibraryEntry> = emptyList(),
+)
+
+@Serializable
+data class CloudUpsertUserLibraryRequest(
+    val status: String? = null,
+    val progressChapter: Double? = null,
+    val isFavorite: Boolean? = null,
 )
 
 @Serializable
@@ -658,6 +708,117 @@ class MsyncCloudClient(
             runCatching {
                 json.decodeFromString(CloudWorkDetailsResponse.serializer(), respBody)
             }.getOrNull()
+        }
+    }
+
+    suspend fun fetchGenres(
+        parent: String? = null,
+        limit: Int = 36,
+    ): List<CloudGenreCount> {
+        if (!isEnabled()) return emptyList()
+        val base = baseUrl() ?: return emptyList()
+        val params = buildList {
+            parent?.trim()?.takeIf { it.isNotEmpty() }?.let { add("parent=${encodedSegment(it)}") }
+            add("limit=${limit.coerceIn(1, 100)}")
+        }
+        val query = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        return withContext(Dispatchers.IO) {
+            val (code, respBody) = executeWithAuthRetry(requireAuth = false) { token ->
+                Request.Builder()
+                    .url("$base/v1/genres$query")
+                    .get()
+                    .header("Accept", "application/json")
+                    .apply { if (token != null) header("Authorization", "Bearer $token") }
+                    .build()
+            } ?: return@withContext emptyList()
+            if (code !in 200..299) return@withContext emptyList()
+            runCatching {
+                json.decodeFromString(CloudGenreListResponse.serializer(), respBody).genres
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    suspend fun fetchRankings(
+        genre: String? = null,
+        subgenre: String? = null,
+        format: String? = null,
+        limit: Int = 10,
+    ): List<CloudRankedWorkEntry> {
+        if (!isEnabled()) return emptyList()
+        val base = baseUrl() ?: return emptyList()
+        val params = buildList {
+            genre?.trim()?.takeIf { it.isNotEmpty() }?.let { add("genre=${encodedSegment(it)}") }
+            subgenre?.trim()?.takeIf { it.isNotEmpty() }?.let { add("subgenre=${encodedSegment(it)}") }
+            format?.trim()?.takeIf { it.isNotEmpty() }?.let { add("format=${encodedSegment(it)}") }
+            add("limit=${limit.coerceIn(1, 25)}")
+        }
+        val query = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        return withContext(Dispatchers.IO) {
+            val (code, respBody) = executeWithAuthRetry(requireAuth = false) { token ->
+                Request.Builder()
+                    .url("$base/v1/rankings$query")
+                    .get()
+                    .header("Accept", "application/json")
+                    .apply { if (token != null) header("Authorization", "Bearer $token") }
+                    .build()
+            } ?: return@withContext emptyList()
+            if (code !in 200..299) return@withContext emptyList()
+            runCatching {
+                json.decodeFromString(CloudRankingsResponse.serializer(), respBody).rankings
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    suspend fun fetchMyLibrary(status: String? = null): List<CloudUserLibraryEntry> {
+        if (!isEnabled() || !hasAuthToken()) return emptyList()
+        val base = baseUrl() ?: return emptyList()
+        val query = status?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { "?status=${encodedSegment(it)}" }
+            .orEmpty()
+        return withContext(Dispatchers.IO) {
+            val (code, respBody) = executeWithAuthRetry(requireAuth = true) { token ->
+                Request.Builder()
+                    .url("$base/v1/me/library$query")
+                    .get()
+                    .header("Authorization", "Bearer $token")
+                    .header("Accept", "application/json")
+                    .build()
+            } ?: return@withContext emptyList()
+            if (code !in 200..299) return@withContext emptyList()
+            runCatching {
+                json.decodeFromString(CloudUserLibraryResponse.serializer(), respBody).entries
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    suspend fun upsertMyLibrary(
+        workId: String,
+        status: String? = null,
+        progressChapter: Double? = null,
+        isFavorite: Boolean? = null,
+    ): Boolean {
+        if (!isEnabled() || !hasAuthToken()) return false
+        val base = baseUrl() ?: return false
+        val safeWork = encodedSegment(workId.trim())
+        if (safeWork.isEmpty()) return false
+        return withContext(Dispatchers.IO) {
+            val payload = json.encodeToString(
+                CloudUpsertUserLibraryRequest.serializer(),
+                CloudUpsertUserLibraryRequest(
+                    status = status,
+                    progressChapter = progressChapter,
+                    isFavorite = isFavorite,
+                ),
+            )
+            val (code, _) = executeWithAuthRetry(requireAuth = true) { token ->
+                Request.Builder()
+                    .url("$base/v1/me/library/$safeWork")
+                    .put(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .header("Authorization", "Bearer $token")
+                    .header("Accept", "application/json")
+                    .build()
+            } ?: return@withContext false
+            code in 200..299
         }
     }
 

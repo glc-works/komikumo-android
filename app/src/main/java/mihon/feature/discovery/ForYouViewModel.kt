@@ -24,6 +24,8 @@ import mihon.feature.manga.MangaRecommendation
 import mihon.feature.manga.MangaRecommendationsService
 import mihon.feature.profile.ProfileManager
 import mihon.feature.profile.ProfileState
+import mihon.feature.social.CloudRankedWorkEntry
+import mihon.feature.social.MsyncCloudClient
 import tachiyomi.core.common.preference.PreferenceStore
 
 @Immutable
@@ -56,6 +58,7 @@ data class ForYouUiState(
 class ForYouViewModel(
     private val readingInsightsProvider: ReadingInsightsProvider,
     private val recommendationsService: MangaRecommendationsService,
+    private val msyncCloudClient: MsyncCloudClient,
     private val profileManager: ProfileManager,
     private val preferenceStore: PreferenceStore,
 ) : ViewModel() {
@@ -230,10 +233,32 @@ class ForYouViewModel(
                         )
                     }
 
+                    val cloudRankingsDeferred = async {
+                        if (msyncCloudClient.isEnabled()) {
+                            runCatching {
+                                msyncCloudClient.fetchRankings(
+                                    genre = effectiveGenreFilter,
+                                    limit = 10,
+                                )
+                            }.getOrDefault(emptyList())
+                        } else {
+                            emptyList()
+                        }
+                    }
+
+                    val anilistTrending = trendingDeferred.await()
+                    val cloudTrending = cloudRankingsDeferred.await()
+                        .mapNotNull { it.toMangaRecommendation() }
+                        .let { MangaRecommendationsService.filterExcludedTitles(it, libraryTitles) }
+                    val mergedTrending = mergeRecommendations(
+                        primary = cloudTrending,
+                        secondary = anilistTrending,
+                    )
+
                     Triple(
                         genreDeferred.await(),
                         seedDeferreds.awaitAll().filter { it.items.isNotEmpty() },
-                        trendingDeferred.await(),
+                        mergedTrending,
                     )
                 }
 
@@ -308,4 +333,44 @@ class ForYouViewModel(
     companion object {
         private const val PREF_DISMISSED_PREFIX = "mihon_sync_for_you_dismissed_"
     }
+}
+
+private fun CloudRankedWorkEntry.toMangaRecommendation(): MangaRecommendation? {
+    val title = work.canonicalTitle.trim()
+    if (title.isEmpty()) return null
+    val stableId = work.externalIds?.anilist
+        ?: (-1_000_000L - (work.workId.hashCode().toLong() and 0x7FFF_FFFFL))
+    val scorePercent = (work.averageRating * 20.0).toInt().takeIf { work.averageRating > 0.0 }
+    return MangaRecommendation(
+        id = stableId,
+        title = title,
+        coverUrl = work.coverUrl,
+        meanScore = scorePercent,
+        ratingVotes = work.ratingCount,
+        genres = work.tags,
+        format = "MANGA",
+    )
+}
+
+internal fun mergeRecommendations(
+    primary: List<MangaRecommendation>,
+    secondary: List<MangaRecommendation>,
+): List<MangaRecommendation> {
+    if (primary.isEmpty()) return secondary
+    if (secondary.isEmpty()) return primary
+    val seenTitles = HashSet<String>(primary.size + secondary.size)
+    val result = ArrayList<MangaRecommendation>(primary.size + secondary.size)
+    for (rec in primary) {
+        val key = rec.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+        if (key.isNotEmpty() && seenTitles.add(key)) {
+            result.add(rec)
+        }
+    }
+    for (rec in secondary) {
+        val key = rec.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+        if (key.isEmpty() || seenTitles.add(key)) {
+            result.add(rec)
+        }
+    }
+    return result
 }
