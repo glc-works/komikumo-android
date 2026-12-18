@@ -94,7 +94,7 @@ class SyncEngine(
 
                 val scope = profileScopeHolder.currentScope()
                 if (!scope.isDefault) {
-                    eventRecorder.flushPending()
+                    eventRecorder.flushPending(notify = false)
                     val pullResult = pullPeers(storage, scope, onProgress)
                     val refreshedScope = profileScopeHolder.currentScope()
                     val pushScope = if (refreshedScope.profileId == scope.profileId) refreshedScope else scope
@@ -111,7 +111,7 @@ class SyncEngine(
                     )
                 }
 
-                eventRecorder.flushPending()
+                eventRecorder.flushPending(notify = false)
 
                 // First-time connect: pull peers first, then seed existing local library/history/repos once.
                 val needsBootstrap = syncDb.getMeta(SyncStateDatabase.META_BOOTSTRAPPED) != "1"

@@ -499,7 +499,7 @@ class SyncEventRecorder(
         }
     }
 
-    suspend fun flushPending() {
+    suspend fun flushPending(notify: Boolean = true) {
         val drained = debounceMutex.withLock {
             val copy = pendingChapterOps.entries.map { it.key to it.value }
             pendingChapterOps.clear()
@@ -510,7 +510,7 @@ class SyncEventRecorder(
             syncDb.recordEntityClock(key, pair.first.timestamp)
             syncDb.enqueueOutbox(entityKey = key, operation = pair.first)
         }
-        if (drained.isNotEmpty()) {
+        if (notify && drained.isNotEmpty()) {
             _outboxChanged.tryEmit(Unit)
         }
     }

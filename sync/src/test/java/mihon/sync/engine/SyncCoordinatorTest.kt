@@ -10,6 +10,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import mihon.sync.auth.GlcOidcAuthClient
@@ -140,6 +143,85 @@ class SyncCoordinatorTest {
         val result = coordinator.forceReseedAndSync()
         result.isSuccess shouldBe true
         coVerify(exactly = 1) { engine.reseedLocalState(any()) }
+        coVerify(exactly = 1) { engine.syncNow(any(), any()) }
+
+        syncDb.close()
+    }
+
+    @Test
+    fun `cancelling an in-flight sync always clears isSyncing and progressMessage`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.GLC_DRIVE)
+        }
+        val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
+        val started = CompletableDeferred<Unit>()
+        val engine = mockk<SyncEngine>(relaxed = true)
+        coEvery { engine.syncNow(any(), any()) } coAnswers {
+            started.complete(Unit)
+            awaitCancellation()
+        }
+
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            syncDb = syncDb,
+            engine = engine,
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
+            scope = backgroundScope,
+        )
+
+        val job = launch { coordinator.syncNow() }
+        started.await()
+        coordinator.status.value.isSyncing shouldBe true
+
+        job.cancel()
+        job.join()
+
+        coordinator.status.value.isSyncing shouldBe false
+        coordinator.status.value.progressMessage shouldBe null
+
+        syncDb.close()
+    }
+
+    @Test
+    fun `scheduleDebouncedSync while syncing does not cancel the active sync cycle`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.GLC_DRIVE)
+            autoSyncEnabled.set(false)
+        }
+        val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val engine = mockk<SyncEngine>(relaxed = true)
+        coEvery { engine.syncNow(any(), any()) } coAnswers {
+            started.complete(Unit)
+            release.await()
+            SyncCycleResult(pushedOps = 1, pulledOps = 0, compacted = false)
+        }
+
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            syncDb = syncDb,
+            engine = engine,
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
+            scope = backgroundScope,
+        )
+
+        val job = launch { coordinator.syncNow() }
+        started.await()
+        coordinator.scheduleDebouncedSync()
+        release.complete(Unit)
+        job.join()
+
+        coordinator.status.value.isSyncing shouldBe false
+        coordinator.status.value.lastResultSummary shouldBe "Synced: uploaded 1, downloaded 0"
         coVerify(exactly = 1) { engine.syncNow(any(), any()) }
 
         syncDb.close()

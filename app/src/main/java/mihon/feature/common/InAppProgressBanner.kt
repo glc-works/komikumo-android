@@ -15,9 +15,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,9 +29,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import mihon.app.di.appGraph
 import mihon.i18n.fork.R as ForkR
+
+private const val SYNC_PILL_REVEAL_DELAY_MS = 1_200L
 
 /**
  * Subtle floating Material 3 status pill shown when Cloud Sync or Library Update is running.
@@ -39,6 +45,15 @@ fun InAppProgressBanner(
 ) {
     val context = LocalContext.current
     val syncStatus by context.appGraph.syncCoordinator.status.collectAsState()
+    var showSyncPill by remember { mutableStateOf(false) }
+    LaunchedEffect(syncStatus.isSyncing) {
+        if (syncStatus.isSyncing) {
+            delay(SYNC_PILL_REVEAL_DELAY_MS)
+            showSyncPill = true
+        } else {
+            showSyncPill = false
+        }
+    }
     val libraryUpdatingFlow = remember(context) {
         WorkManager.getInstance(context)
             .getWorkInfosByTagFlow("LibraryUpdate")
@@ -46,19 +61,20 @@ fun InAppProgressBanner(
     }
     val isLibraryUpdating by libraryUpdatingFlow.collectAsState(initial = false)
 
-    val messageRes = when {
-        syncStatus.isSyncing -> ForkR.string.banner_cloud_syncing
-        isLibraryUpdating -> ForkR.string.banner_library_updating
+    val message = when {
+        showSyncPill && syncStatus.isSyncing -> syncStatus.progressMessage?.takeIf { it.isNotBlank() }
+            ?: stringResource(ForkR.string.banner_cloud_syncing)
+        isLibraryUpdating -> stringResource(ForkR.string.banner_library_updating)
         else -> null
     }
 
     AnimatedVisibility(
-        visible = messageRes != null,
+        visible = message != null,
         enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
         exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
         modifier = modifier,
     ) {
-        if (messageRes != null) {
+        if (message != null) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.secondaryContainer,
@@ -77,7 +93,7 @@ fun InAppProgressBanner(
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                     Text(
-                        text = stringResource(messageRes),
+                        text = message,
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

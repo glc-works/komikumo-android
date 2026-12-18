@@ -80,6 +80,7 @@ class SyncCoordinator(
     private var scheduledPushJob: Job? = null
     private var lastForegroundPullMs = 0L
     private val syncInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val pendingResyncAfterCycle = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun canRunAutoNetworkWork(): Boolean {
         if (!preferences.syncWifiOnly.get()) return true
@@ -139,7 +140,7 @@ class SyncCoordinator(
         if (preferences.backendType.get() == SyncBackendType.NONE) return
         scope.launch {
             runCatching {
-                eventRecorder.flushPending()
+                eventRecorder.flushPending(notify = false)
                 if (preferences.autoSyncEnabled.get() &&
                     canRunAutoNetworkWork() &&
                     syncDb.getPendingOutboxCount() > 0
@@ -163,11 +164,16 @@ class SyncCoordinator(
     }
 
     fun scheduleDebouncedSync() {
+        if (syncInProgress.get()) {
+            pendingResyncAfterCycle.set(true)
+            return
+        }
         scheduledPushJob?.cancel()
         scheduledPushJob = scope.launch {
             delay(PUSH_DEBOUNCE_MS)
             if (canRunAutoNetworkWork()) {
-                syncNow()
+                // Launch on parent scope so future debounces never cancel an in-flight sync cycle.
+                scope.launch { syncNow() }
             }
         }
     }
@@ -195,15 +201,15 @@ class SyncCoordinator(
 
     suspend fun forceReseedAndSync(): Result<SyncCycleResult> = runSyncCycle(reseedFirst = true)
 
-    private suspend fun trySilentGlcReauth(): Boolean {
-        if (preferences.backendType.get() != SyncBackendType.GLC_DRIVE) return false
-        val freshAccessToken = glcAuthClient.obtainFreshAccessToken(forceRefresh = true) ?: return false
+    private suspend fun trySilentGlcReauth(): Boolean = runCatching {
+        if (preferences.backendType.get() != SyncBackendType.GLC_DRIVE) return@runCatching false
+        val freshAccessToken = glcAuthClient.obtainFreshAccessToken(forceRefresh = true) ?: return@runCatching false
         val mailbox = preferences.accountLabel.get().takeIf { it.contains('@') }
             ?: preferences.webdavUsername.get().takeIf { it.contains('@') }
         val appVersion = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty().ifBlank { "sync-refresh" }
-        return when (
+        when (
             glcAuthClient.pairDriveDevice(
                 accessToken = freshAccessToken,
                 refreshToken = null,
@@ -214,7 +220,10 @@ class SyncCoordinator(
             is GlcPairingResult.Connected -> true
             else -> false
         }
-    }
+    }.onFailure { e ->
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        logcat(LogPriority.WARN, e) { "Silent GLC re-auth retry failed" }
+    }.getOrDefault(false)
 
     private suspend fun runSyncCycle(reseedFirst: Boolean): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
         if (preferences.backendType.get() == SyncBackendType.NONE) {
@@ -237,15 +246,29 @@ class SyncCoordinator(
                 )
             }
             var result = runCatching {
-                if (reseedFirst) {
-                    engine.reseedLocalState(onProgress = reportProgress)
+                kotlinx.coroutines.withTimeout(SYNC_CYCLE_TIMEOUT_MS) {
+                    if (reseedFirst) {
+                        engine.reseedLocalState(onProgress = reportProgress)
+                    }
+                    engine.syncNow(onProgress = reportProgress)
                 }
-                engine.syncNow(onProgress = reportProgress)
+            }
+            if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException &&
+                result.exceptionOrNull() !is kotlinx.coroutines.TimeoutCancellationException
+            ) {
+                throw result.exceptionOrNull()!!
             }
             if (isAuthFailure(result.exceptionOrNull()) && trySilentGlcReauth()) {
                 reportProgress("Refreshed GLC session, retrying sync…")
                 result = runCatching {
-                    engine.syncNow(onProgress = reportProgress)
+                    kotlinx.coroutines.withTimeout(SYNC_CYCLE_TIMEOUT_MS) {
+                        engine.syncNow(onProgress = reportProgress)
+                    }
+                }
+                if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException &&
+                    result.exceptionOrNull() !is kotlinx.coroutines.TimeoutCancellationException
+                ) {
+                    throw result.exceptionOrNull()!!
                 }
             }
             result.onFailure { e ->
@@ -288,6 +311,20 @@ class SyncCoordinator(
             result
         } finally {
             syncInProgress.set(false)
+            _status.update { current ->
+                if (current.isSyncing) {
+                    current.copy(isSyncing = false, progressMessage = null)
+                } else {
+                    current
+                }
+            }
+            if (pendingResyncAfterCycle.getAndSet(false) &&
+                preferences.backendType.get() != SyncBackendType.NONE &&
+                preferences.autoSyncEnabled.get() &&
+                canRunAutoNetworkWork()
+            ) {
+                scheduleDebouncedSync()
+            }
         }
     }
 
@@ -563,5 +600,6 @@ class SyncCoordinator(
     companion object {
         private const val PUSH_DEBOUNCE_MS = 10_000L
         private const val FOREGROUND_PULL_THROTTLE_MS = 120_000L
+        private const val SYNC_CYCLE_TIMEOUT_MS = 180_000L
     }
 }
