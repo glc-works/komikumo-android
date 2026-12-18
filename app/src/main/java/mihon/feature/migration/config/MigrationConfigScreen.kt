@@ -51,6 +51,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.toast
@@ -74,6 +75,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.source.model.Source
+import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -450,12 +452,12 @@ class MigrationConfigViewModel(
             .mapNotNull { it.toLongOrNull() }
         val sources = sourceManager.getAll()
             .asSequence()
-            .filterIsInstance<HttpSource>()
-            .filter { it.lang in languages }
+            .filterNot { it.isLocalOrStub() }
+            .filter { it.legacyLang in languages }
             .map {
                 val source = Source(
                     id = it.id,
-                    lang = it.lang,
+                    lang = it.legacyLang,
                     name = it.name,
                     supportsLatest = false,
                     isStub = false,

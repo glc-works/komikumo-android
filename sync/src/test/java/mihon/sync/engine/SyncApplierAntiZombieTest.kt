@@ -106,7 +106,7 @@ class SyncApplierAntiZombieTest {
             mangaId = 200L,
             url = "/new/ch-5",
             name = "Chapter 5",
-            chapterNumber = 5.0,
+            number = "5",
         )
 
         coEvery { mangaRepo.getMangaByUrlAndSourceId("/old/solo", 1L) } returns oldManga
@@ -193,7 +193,7 @@ class SyncApplierAntiZombieTest {
             mangaId = 50L,
             url = "/ch/12",
             name = "Chapter 12",
-            chapterNumber = 12.0,
+            number = "12",
         )
 
         coEvery { mangaRepo.getMangaByUrlAndSourceId("/manga/dandadan", 5L) } returns manga

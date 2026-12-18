@@ -127,7 +127,7 @@ class ReadingInsightsProvider(
                     title = item.manga.title,
                     sourceId = item.manga.source,
                     sourceName = sourceNames[item.manga.source].orEmpty(),
-                    status = item.manga.status,
+                    status = item.manga.status.code.toLong(),
                     rawGenres = item.manga.genre.orEmpty(),
                     readCount = item.readCount,
                     totalChapters = item.totalChapters,

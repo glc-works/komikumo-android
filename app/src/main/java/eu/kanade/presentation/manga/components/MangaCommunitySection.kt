@@ -376,7 +376,7 @@ fun MangaCommunitySection(
             author = manga.author,
             fingerprint = fingerprint,
             synopsis = manga.description?.trim()?.take(2000)?.ifEmpty { null },
-            status = CatalogContributionMapper.mapMangaStatus(manga.status),
+            status = CatalogContributionMapper.mapMangaStatus(manga.status.code.toLong()),
             coverUrl = CatalogContributionMapper.safeHttpsCoverUrl(manga.thumbnailUrl),
         )
         summary = resolved

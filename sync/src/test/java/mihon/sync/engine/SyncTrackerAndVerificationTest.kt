@@ -138,7 +138,7 @@ class SyncTrackerAndVerificationTest {
             id = 501L,
             mangaId = 99L,
             url = "/c/10",
-            chapterNumber = 10.0,
+            number = "10",
             read = false,
         )
         coEvery { mangaRepo.getMangaByUrlAndSourceId("/m/1", 7L) } returns manga

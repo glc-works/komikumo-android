@@ -200,7 +200,7 @@ object CanonicalMetadataMapper {
             thumbnailUrl = manga.thumbnailUrl,
             author = manga.author,
             artist = manga.artist,
-            status = manga.status,
+            status = manga.status.code.toLong(),
             workId = deriveWorkId(externalIds),
             externalIds = externalIds,
             canonicalTags = canonicalTags,

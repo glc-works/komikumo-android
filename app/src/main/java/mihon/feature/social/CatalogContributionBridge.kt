@@ -170,7 +170,7 @@ object CatalogContributionMapper {
             author = manga.author?.trim()?.ifEmpty { null },
             fingerprint = fingerprint,
             synopsis = manga.description?.trim()?.take(2000)?.ifEmpty { null },
-            status = mapMangaStatus(manga.status),
+            status = mapMangaStatus(manga.status.code.toLong()),
             coverUrl = safeHttpsCoverUrl(manga.thumbnailUrl),
             chapters = chapterInputs,
             trackerListings = toTrackerListings(tracks),

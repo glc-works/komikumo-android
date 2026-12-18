@@ -58,11 +58,21 @@ class ChapterNumberNormalizerTest {
 
     @Test
     fun `deduplicates duplicate chapters using preferred scanlator with graceful fallback`() {
-        val ch1A = Chapter.create().copy(id = 1L, name = "Ch. 1", chapterNumber = 1.0, scanlator = "Group A")
-        val ch1B = Chapter.create().copy(id = 2L, name = "Chapter 1", chapterNumber = 1.0, scanlator = "Asura Scans")
-        val ch2OnlyA = Chapter.create().copy(id = 3L, name = "Ch. 2", chapterNumber = 2.0, scanlator = "Group A")
-        val extra1 = Chapter.create().copy(id = 4L, name = "Omake 1", chapterNumber = -1.0, scanlator = "Group A")
-        val extra2 = Chapter.create().copy(id = 5L, name = "Afterword", chapterNumber = -1.0, scanlator = "Group B")
+        val ch1A = Chapter.create().copy(id = 1L, name = "Ch. 1", number = "1", scanlators = listOf("Group A"))
+        val ch1B = Chapter.create().copy(id = 2L, name = "Chapter 1", number = "1", scanlators = listOf("Asura Scans"))
+        val ch2OnlyA = Chapter.create().copy(id = 3L, name = "Ch. 2", number = "2", scanlators = listOf("Group A"))
+        val extra1 = Chapter.create().copy(
+            id = 4L,
+            name = "Omake 1",
+            number = Chapter.NAN,
+            scanlators = listOf("Group A"),
+        )
+        val extra2 = Chapter.create().copy(
+            id = 5L,
+            name = "Afterword",
+            number = Chapter.NAN,
+            scanlators = listOf("Group B"),
+        )
 
         val result = ScanlatorChapterDeduplicator.deduplicate(
             chapters = listOf(ch1A, ch1B, ch2OnlyA, extra1, extra2),

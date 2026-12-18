@@ -74,6 +74,7 @@ import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.TwoPanelBox
@@ -548,6 +549,7 @@ private fun MangaScreenSmallImpl(
                         downloadProgressProvider = downloadProgressProvider,
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
+                        thumbnailRatio = state.chapterThumbnailRatio,
                     )
 
                     item(
@@ -852,6 +854,7 @@ fun MangaScreenLargeImpl(
                                 downloadProgressProvider = downloadProgressProvider,
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
+                                thumbnailRatio = state.chapterThumbnailRatio,
                             )
                         }
                     }
@@ -914,6 +917,7 @@ private fun LazyListScope.sharedChapterItems(
     downloadProgressProvider: (chapterId: Long) -> Int,
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
+    thumbnailRatio: Float,
 ) {
     items(
         items = chapters,
@@ -951,6 +955,14 @@ private fun LazyListScope.sharedChapterItems(
                             )
                         },
                     scanlator = item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
+                    thumbnail = if (manga.showChapterThumbnail) {
+                        item.chapter.thumbnail
+                            ?.let { eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage(manga.source, it.url) }
+                            ?: manga.asMangaCover()
+                    } else {
+                        null
+                    },
+                    thumbnailRatio = thumbnailRatio,
                     read = item.chapter.read,
                     bookmark = item.chapter.bookmark,
                     selected = item.selected,

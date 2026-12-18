@@ -24,7 +24,7 @@ class LibraryDynamicGrouperTest {
         val manga = Manga.create().copy(
             id = id,
             title = "Title $id",
-            status = status,
+            status = tachiyomi.domain.manga.model.MangaStatus.fromCode(status.toInt()),
             genre = genres,
         )
         return LibraryItem(

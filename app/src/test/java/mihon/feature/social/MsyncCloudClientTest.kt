@@ -140,7 +140,7 @@ class MsyncCloudClientTest {
             author = "Chugong",
             description = "Weakest hunter.",
             genre = listOf("Action", "Fantasy"),
-            status = SManga.COMPLETED.toLong(),
+            status = tachiyomi.domain.manga.model.MangaStatus.Completed,
             thumbnailUrl = "https://cdn.example/cover.webp",
         )
         val nsfwManga = publicManga.copy(id = 2L, title = "Secret Adult", genre = listOf("Hentai"))
@@ -154,19 +154,19 @@ class MsyncCloudClientTest {
         val chapters = listOf(
             Chapter.create().copy(
                 id = 10L,
-                chapterNumber = 1.0,
+                number = "1",
                 name = "Ch. 1 - Prologue",
                 url = "https://pirate.example/ch1",
             ),
             Chapter.create().copy(
                 id = 11L,
-                chapterNumber = 1.0,
+                number = "1",
                 name = "",
                 url = "https://pirate.example/ch1-dup",
             ),
             Chapter.create().copy(
                 id = 12L,
-                chapterNumber = -1.0,
+                number = Chapter.NAN,
                 name = "Unnumbered",
             ),
         )
@@ -237,9 +237,9 @@ class MsyncCloudClientTest {
             ),
         )
         val chapters = listOf(
-            Chapter.create().copy(id = 1L, chapterNumber = 1.0, name = "Ch. 1"),
-            Chapter.create().copy(id = 2L, chapterNumber = 2.0, name = "Ch. 2"),
-            Chapter.create().copy(id = 3L, chapterNumber = 3.0, name = "Ch. 3"),
+            Chapter.create().copy(id = 1L, number = "1", name = "Ch. 1"),
+            Chapter.create().copy(id = 2L, number = "2", name = "Ch. 2"),
+            Chapter.create().copy(id = 3L, number = "3", name = "Ch. 3"),
         )
 
         val full = CatalogContributionMapper.buildBatchItem(manga, tracks, chapters)!!
@@ -297,5 +297,74 @@ class MsyncCloudClientTest {
         signalOnly.synopsis.shouldBeNull()
         signalOnly.coverUrl.shouldBeNull()
         signalOnly.sourceSignals.size shouldBe 1
+    }
+
+    @Test
+    fun `genres rankings personal library and extended details deserialize cleanly`() {
+        val genres = json.decodeFromString(
+            CloudGenreListResponse.serializer(),
+            """{"genres":[{"tag":"action","count":140},{"tag":"fantasy","count":95}]}""",
+        )
+        genres.genres.size shouldBe 2
+        genres.genres[0].tag shouldBe "action"
+        genres.genres[0].count shouldBe 140
+
+        val rankings = json.decodeFromString(
+            CloudRankingsResponse.serializer(),
+            """
+            {
+              "genre": "action",
+              "rankings": [
+                {
+                  "rank": 1,
+                  "readerCount": 420,
+                  "sourceCount": 5,
+                  "work": {
+                    "workId": "wrk_1",
+                    "canonicalTitle": "Solo Leveling",
+                    "averageRating": 4.8,
+                    "ratingCount": 90,
+                    "tags": ["action", "fantasy"]
+                  }
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+        rankings.rankings.size shouldBe 1
+        rankings.rankings[0].rank shouldBe 1
+        rankings.rankings[0].readerCount shouldBe 420
+        rankings.rankings[0].work.canonicalTitle shouldBe "Solo Leveling"
+
+        val myLib = json.decodeFromString(
+            CloudUserLibraryResponse.serializer(),
+            """
+            {
+              "entries": [
+                {
+                  "work": { "workId": "wrk_1", "canonicalTitle": "Solo Leveling" },
+                  "status": "reading",
+                  "progressChapter": 110.5,
+                  "isFavorite": true,
+                  "updatedAtMs": 1700000001000
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+        myLib.entries.size shouldBe 1
+        myLib.entries[0].progressChapter shouldBe 110.5
+        myLib.entries[0].isFavorite shouldBe true
+
+        val merged = mihon.feature.discovery.mergeRecommendations(
+            primary = listOf(
+                mihon.feature.manga.MangaRecommendation(1L, "Solo Leveling", null, 96),
+            ),
+            secondary = listOf(
+                mihon.feature.manga.MangaRecommendation(2L, "solo leveling", null, 88),
+                mihon.feature.manga.MangaRecommendation(3L, "Frieren", null, 92),
+            ),
+        )
+        merged.map { it.title } shouldBe listOf("Solo Leveling", "Frieren")
     }
 }

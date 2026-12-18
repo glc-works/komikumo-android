@@ -153,6 +153,7 @@ class ComposeUiSmokeTest {
                 ),
                 isLegacy = false,
                 extensionListUrl = null,
+                iconUrl = null,
             ),
             ExtensionStore(
                 indexUrl = "https://plugins.example.org/index.min.json",
@@ -165,6 +166,7 @@ class ComposeUiSmokeTest {
                 ),
                 isLegacy = false,
                 extensionListUrl = null,
+                iconUrl = null,
             ),
         )
 

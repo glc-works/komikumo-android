@@ -22,9 +22,15 @@ class WaveAReaderAndMangaTest {
         mangaId = 1L,
         url = "/ch/$id",
         name = name,
-        chapterNumber = number,
+        number = if (number < 0.0) {
+            Chapter.NAN
+        } else if (number % 1.0 == 0.0) {
+            number.toLong().toString()
+        } else {
+            number.toString()
+        },
         read = read,
-        scanlator = scanlator,
+        scanlators = listOfNotNull(scanlator?.takeIf { it.isNotBlank() }),
     )
 
     @Test

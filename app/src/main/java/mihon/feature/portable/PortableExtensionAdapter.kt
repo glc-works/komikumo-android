@@ -30,6 +30,7 @@ object PortableExtensionAdapter {
             ),
             isLegacy = false,
             extensionListUrl = indexUrl,
+            iconUrl = null,
         )
     }
 

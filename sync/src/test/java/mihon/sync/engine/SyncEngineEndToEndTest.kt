@@ -150,7 +150,7 @@ class SyncEngineEndToEndTest {
             mangaId = 1L,
             url = "/c/7",
             name = "Chapter 7",
-            chapterNumber = 7.0,
+            number = "7",
             read = true,
             lastPageRead = 21,
         )
@@ -209,7 +209,7 @@ class SyncEngineEndToEndTest {
             mangaId = 1L,
             url = "/c/1100",
             name = "Chapter 1100",
-            chapterNumber = 1100.0,
+            number = "1100",
             read = true,
         )
 

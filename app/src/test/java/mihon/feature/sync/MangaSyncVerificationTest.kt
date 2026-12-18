@@ -103,11 +103,11 @@ class MangaSyncVerificationTest {
         val outbox = TrackerSyncOutbox(InMemoryPreferenceStore(), json)
 
         val chapters = listOf(
-            Chapter.create().copy(id = 1L, mangaId = 10L, chapterNumber = 1.0, read = true),
-            Chapter.create().copy(id = 2L, mangaId = 10L, chapterNumber = 2.0, read = false),
-            Chapter.create().copy(id = 3L, mangaId = 10L, chapterNumber = 3.0, read = false),
-            Chapter.create().copy(id = 4L, mangaId = 10L, chapterNumber = 4.0, read = false),
-            Chapter.create().copy(id = 5L, mangaId = 10L, chapterNumber = -1.0, read = false),
+            Chapter.create().copy(id = 1L, mangaId = 10L, number = "1", read = true),
+            Chapter.create().copy(id = 2L, mangaId = 10L, number = "2", read = false),
+            Chapter.create().copy(id = 3L, mangaId = 10L, number = "3", read = false),
+            Chapter.create().copy(id = 4L, mangaId = 10L, number = "4", read = false),
+            Chapter.create().copy(id = 5L, mangaId = 10L, number = Chapter.NAN, read = false),
         )
         coEvery { chRepo.getChapterByMangaId(10L) } returns chapters
         val updateSlot = slot<List<ChapterUpdate>>()
@@ -167,7 +167,7 @@ class MangaSyncVerificationTest {
         // Manga 1: visible in default profile, local Ch 15 > tracker Ch 12 -> SHOULD enqueue
         coEvery { catRepo.getCategoriesByMangaId(1L) } returns emptyList()
         coEvery { chRepo.getChapterByMangaId(1L) } returns listOf(
-            Chapter.create().copy(id = 101L, mangaId = 1L, chapterNumber = 15.0, read = true),
+            Chapter.create().copy(id = 101L, mangaId = 1L, number = "15", read = true),
         )
         coEvery { trackRepo.getTracksByMangaId(1L) } returns listOf(
             Track(
@@ -193,7 +193,7 @@ class MangaSyncVerificationTest {
             Category(id = 99L, name = "Private", order = 1L, flags = 0L),
         )
         coEvery { chRepo.getChapterByMangaId(2L) } returns listOf(
-            Chapter.create().copy(id = 201L, mangaId = 2L, chapterNumber = 30.0, read = true),
+            Chapter.create().copy(id = 201L, mangaId = 2L, number = "30", read = true),
         )
         coEvery { trackRepo.getTracksByMangaId(2L) } returns listOf(
             Track(
@@ -260,7 +260,7 @@ class MangaSyncVerificationTest {
         )
 
         val manga = Manga.create().copy(id = 7L, source = 1L, url = "/m/7", title = "Dandadan")
-        val chapters = listOf(Chapter.create().copy(id = 1L, mangaId = 7L, chapterNumber = 50.0, read = true))
+        val chapters = listOf(Chapter.create().copy(id = 1L, mangaId = 7L, number = "50", read = true))
         val matchedTrack = Track(
             id = 1L,
             mangaId = 7L,

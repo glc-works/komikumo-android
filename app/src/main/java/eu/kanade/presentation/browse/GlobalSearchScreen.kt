@@ -42,6 +42,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.TravelExplore
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import java.util.concurrent.TimeoutException
@@ -303,7 +304,7 @@ internal fun GlobalSearchContent(
     ) {
         items.forEach { (source, result) ->
             item(key = source.id) {
-                val baseSubtitle = LocaleHelper.getLocalizedDisplayName(source.lang)
+                val baseSubtitle = LocaleHelper.getLocalizedDisplayName(source.legacyLang)
                 val subtitle = if (result is SearchItemResult.Success && result.isPartialTagMatch) {
                     "$baseSubtitle · " + androidStringResource(
                         ForkR.string.search_tag_partial_match,

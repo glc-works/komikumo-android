@@ -84,8 +84,8 @@ private fun ExtensionStoresListItem(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val avatarUrl = remember(store.indexUrl, store.contact.website) {
-        ExtensionStoreIconResolver.resolveOwnerAvatarUrl(
+    val avatarUrl = remember(store.iconUrl, store.indexUrl, store.contact.website) {
+        store.iconUrl?.takeIf { it.isNotBlank() } ?: ExtensionStoreIconResolver.resolveOwnerAvatarUrl(
             indexUrl = store.indexUrl,
             websiteUrl = store.contact.website,
         )

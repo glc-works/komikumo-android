@@ -616,7 +616,7 @@ class SyncApplier(
             thumbnailUrl = meta?.thumbnailUrl,
             author = meta?.author,
             artist = meta?.artist,
-            status = meta?.status ?: 0L,
+            status = tachiyomi.domain.manga.model.MangaStatus.fromCode((meta?.status ?: 0L).toInt()),
             initialized = false,
         )
         val created = mangaRepository.insertNetworkManga(listOf(stub)).firstOrNull()
@@ -640,12 +640,21 @@ class SyncApplier(
             cache.chapterByMangaAndUrl[key] = it
             return it
         }
+        val chapterNumberStr = meta.chapterNumber
+            .takeIf { it >= 0.0 }
+            ?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
+            ?: Chapter.NAN
+        val scanlatorList = meta.scanlator
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
         val stub = Chapter.create().copy(
             mangaId = mangaId,
             url = meta.url,
             name = meta.name.ifBlank { meta.url },
-            chapterNumber = meta.chapterNumber,
-            scanlator = meta.scanlator,
+            number = chapterNumberStr,
+            scanlators = scanlatorList,
             sourceOrder = meta.sourceOrder,
         )
         chapterRepository.updateFromRemote(

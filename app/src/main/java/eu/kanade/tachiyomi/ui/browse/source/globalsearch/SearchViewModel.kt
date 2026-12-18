@@ -43,6 +43,7 @@ import tachiyomi.core.common.preference.toggle
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.isLocal
 import java.util.concurrent.ConcurrentHashMap
@@ -94,7 +95,7 @@ abstract class SearchViewModel(
         get() = id in pinnedSourceIds
 
     private val Source.sortName: String
-        get() = sourceSortNames.computeIfAbsent(this) { "${it.name.lowercase()} (${it.lang})" }
+        get() = sourceSortNames.computeIfAbsent(this) { "${it.name.lowercase()} (${it.legacyLang})" }
 
     private var lastQuery: String? = null
     private var lastSourceFilter: SourceFilter? = null
@@ -181,7 +182,7 @@ abstract class SearchViewModel(
     open suspend fun getEnabledSources(): List<Source> {
         return sourceManager.getAll()
             .filter {
-                (it.lang in enabledLanguages || it.lang == "all" || it.isLocal()) &&
+                (it.legacyLang in enabledLanguages || it.legacyLang == "all" || it.isLocal()) &&
                     it.id !in disabledSourceIds
             }
             .sortedWith(
@@ -196,7 +197,7 @@ abstract class SearchViewModel(
     protected suspend fun getBaseEnabledSources(): List<Source> {
         return sourceManager.getAll()
             .filter {
-                (it.lang in enabledLanguages || it.lang == "all" || it.isLocal()) &&
+                (it.legacyLang in enabledLanguages || it.legacyLang == "all" || it.isLocal()) &&
                     it.id !in disabledSourceIds
             }
             .sortedWith(

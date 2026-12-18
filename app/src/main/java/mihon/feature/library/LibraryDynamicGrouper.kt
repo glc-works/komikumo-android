@@ -109,7 +109,7 @@ object LibraryDynamicGrouper {
                     SManga.LICENSED to labels.statusLicensed,
                     SManga.UNKNOWN to labels.statusUnknown,
                 )
-                val byStatus = items.groupBy { it.libraryManga.manga.status.toInt() }
+                val byStatus = items.groupBy { it.libraryManga.manga.status.code }
                 for ((statusCode, label) in order) {
                     val matched = byStatus[statusCode].orEmpty()
                     if (matched.isNotEmpty()) {
