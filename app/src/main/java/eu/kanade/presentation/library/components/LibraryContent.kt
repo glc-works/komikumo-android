@@ -56,6 +56,7 @@ fun LibraryContent(
     showContinueReadingStrip: Boolean = false,
     onClickContinueStripItem: ((LibraryManga) -> Unit)? = null,
     showCoverReadingProgress: Boolean = false,
+    headerBanner: @Composable () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     Column(
@@ -94,6 +95,10 @@ fun LibraryContent(
                     }
                 },
             )
+        }
+
+        if (selection.isEmpty()) {
+            headerBanner()
         }
 
         if (selection.isEmpty() && activeFilterChips.isNotEmpty()) {

@@ -86,6 +86,16 @@ class SyncCoordinator(
         return isOnUnmeteredNetwork()
     }
 
+    fun isOnline(): Boolean = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return@runCatching true
+        val active = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(active) ?: return@runCatching false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
+
+    fun isWifiPaused(): Boolean = preferences.syncWifiOnly.get() && isOnline() && !isOnUnmeteredNetwork()
+
     private fun isOnUnmeteredNetwork(): Boolean = runCatching {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return@runCatching true
@@ -185,6 +195,27 @@ class SyncCoordinator(
 
     suspend fun forceReseedAndSync(): Result<SyncCycleResult> = runSyncCycle(reseedFirst = true)
 
+    private suspend fun trySilentGlcReauth(): Boolean {
+        if (preferences.backendType.get() != SyncBackendType.GLC_DRIVE) return false
+        val freshAccessToken = glcAuthClient.obtainFreshAccessToken(forceRefresh = true) ?: return false
+        val mailbox = preferences.accountLabel.get().takeIf { it.contains('@') }
+            ?: preferences.webdavUsername.get().takeIf { it.contains('@') }
+        val appVersion = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "sync-refresh" }
+        return when (
+            glcAuthClient.pairDriveDevice(
+                accessToken = freshAccessToken,
+                refreshToken = null,
+                mailbox = mailbox,
+                appVersion = appVersion,
+            )
+        ) {
+            is GlcPairingResult.Connected -> true
+            else -> false
+        }
+    }
+
     private suspend fun runSyncCycle(reseedFirst: Boolean): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
         if (preferences.backendType.get() == SyncBackendType.NONE) {
             return@withContext Result.failure(IllegalStateException("Sync is not configured"))
@@ -205,11 +236,17 @@ class SyncCoordinator(
                     lastError = null,
                 )
             }
-            val result = runCatching {
+            var result = runCatching {
                 if (reseedFirst) {
                     engine.reseedLocalState(onProgress = reportProgress)
                 }
                 engine.syncNow(onProgress = reportProgress)
+            }
+            if (isAuthFailure(result.exceptionOrNull()) && trySilentGlcReauth()) {
+                reportProgress("Refreshed GLC session, retrying sync…")
+                result = runCatching {
+                    engine.syncNow(onProgress = reportProgress)
+                }
             }
             result.onFailure { e ->
                 logcat(LogPriority.WARN, e) { "Sync cycle failed" }

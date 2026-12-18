@@ -705,6 +705,23 @@ class MainActivity : BaseActivity() {
                         navigator.replaceAll(ExtensionStoresRoute)
                         resultEventBus.sendResult(ExtensionStoreDeepLinkEvent(repoUrl))
                     }
+                } else {
+                    when (val action = mihon.feature.common.MsyncDeepLinkParser.parse(intent.data?.toString())) {
+                        is mihon.feature.common.MsyncDeepLinkAction.AddRepo -> {
+                            navigator.replaceAll(ExtensionStoresRoute)
+                            resultEventBus.sendResult(ExtensionStoreDeepLinkEvent(action.repoUrl))
+                        }
+                        mihon.feature.common.MsyncDeepLinkAction.OpenExtensionStores -> {
+                            navigator.replaceAll(ExtensionStoresRoute)
+                        }
+                        mihon.feature.common.MsyncDeepLinkAction.OpenSyncSettings -> {
+                            navigator.replaceAll(mihon.feature.sync.SettingsSyncScreen)
+                        }
+                        is mihon.feature.common.MsyncDeepLinkAction.SearchTitle -> {
+                            navigator.replaceAll(GlobalSearchRoute(action.query))
+                        }
+                        null -> {}
+                    }
                 }
                 null
             }

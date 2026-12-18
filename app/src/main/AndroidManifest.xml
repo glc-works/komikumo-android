@@ -88,6 +88,30 @@
                 <data android:host="extension-store" />
             </intent-filter>
 
+            <!-- FORK: MSync ecosystem & Web Hub deep links -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="msync" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/title" />
+                <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/titles" />
+                <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/series" />
+                <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/manga" />
+                <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/add-repo" />
+            </intent-filter>
+            <!-- FORK: end -->
+
             <!-- Open backup files -->
             <intent-filter android:label="@string/pref_restore_backup">
                 <action android:name="android.intent.action.VIEW" />

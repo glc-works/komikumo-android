@@ -7,6 +7,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.source.model.SourceNotInstalledException
 import java.io.InterruptedIOException
@@ -50,6 +54,7 @@ data class LibraryUpdateRunSummary(
     val totalFailed: Int,
     val sources: List<SourceUpdateDiagnostics>,
     val failedMangaIds: List<Long>,
+    val succeededMangaIds: List<Long> = emptyList(),
 ) {
     fun formatConciseSummary(): String {
         val parts = mutableListOf<String>()
@@ -208,11 +213,18 @@ class LibraryUpdateRunRecorder(
 
     private val lock = Any()
     private val bySource = linkedMapOf<Long, MutableSourceStats>()
+    private val succeededMangaIds = linkedSetOf<Long>()
 
-    fun recordSuccess(sourceId: Long, sourceName: String, hasNewChapters: Boolean) {
+    fun recordSuccess(
+        sourceId: Long,
+        sourceName: String,
+        hasNewChapters: Boolean,
+        mangaId: Long? = null,
+    ) {
         synchronized(lock) {
             val stats = bySource.getOrPut(sourceId) { MutableSourceStats(sourceId, sourceName) }
             if (hasNewChapters) stats.updatedCount++ else stats.unchangedCount++
+            if (mangaId != null) succeededMangaIds += mangaId
         }
     }
 
@@ -259,22 +271,77 @@ class LibraryUpdateRunRecorder(
                 totalFailed = failed,
                 sources = sourceSummaries,
                 failedMangaIds = allFailedIds,
+                succeededMangaIds = succeededMangaIds.toList(),
             )
         }
     }
 }
 
+fun computeNextWorkFailureStreaks(
+    previousStreaks: Map<Long, Int>,
+    succeededMangaIds: Collection<Long>,
+    failedMangaIds: Collection<Long>,
+): Map<Long, Int> {
+    val next = previousStreaks.toMutableMap()
+    succeededMangaIds.forEach { next.remove(it) }
+    failedMangaIds.forEach { mangaId ->
+        next[mangaId] = (next[mangaId] ?: 0) + 1
+    }
+    return next
+}
+
 @Inject
 @SingleIn(AppScope::class)
-class LibraryUpdateDiagnosticsStore {
+class LibraryUpdateDiagnosticsStore(
+    private val preferenceStore: PreferenceStore,
+) {
+    // Parameterless constructor kept for pure JVM unit tests without a PreferenceStore.
+    constructor() : this(tachiyomi.core.common.preference.InMemoryPreferenceStore())
+
+    private val streakLock = Any()
+    private val json = Json { ignoreUnknownKeys = true }
+    private val streakSerializer = MapSerializer(Long.serializer(), Int.serializer())
+    private val streaksPref = preferenceStore.getString(PREF_WORK_FAILURE_STREAKS, "")
 
     private val _lastSummary = MutableStateFlow<LibraryUpdateRunSummary?>(null)
     val lastSummary: StateFlow<LibraryUpdateRunSummary?> = _lastSummary.asStateFlow()
+
+    private val workFailureStreaks = LinkedHashMap<Long, Int>().apply {
+        putAll(loadPersistedStreaks())
+    }
+
+    private val _deadMangaIds = MutableStateFlow(computeDeadMangaIds(workFailureStreaks))
+    val deadMangaIds: StateFlow<List<Long>> = _deadMangaIds.asStateFlow()
 
     private val pendingRetryBatches = ConcurrentHashMap<String, List<Long>>()
 
     fun publish(summary: LibraryUpdateRunSummary) {
         _lastSummary.value = summary
+        if (summary.succeededMangaIds.isNotEmpty() || summary.failedMangaIds.isNotEmpty()) {
+            synchronized(streakLock) {
+                val updated = computeNextWorkFailureStreaks(
+                    previousStreaks = workFailureStreaks,
+                    succeededMangaIds = summary.succeededMangaIds,
+                    failedMangaIds = summary.failedMangaIds,
+                )
+                workFailureStreaks.clear()
+                workFailureStreaks.putAll(updated)
+                persistStreaksLocked()
+                _deadMangaIds.value = computeDeadMangaIds(workFailureStreaks)
+            }
+        }
+    }
+
+    fun failureStreakFor(mangaId: Long): Int = synchronized(streakLock) {
+        workFailureStreaks[mangaId] ?: 0
+    }
+
+    fun dismissDeadSourceAlerts() {
+        synchronized(streakLock) {
+            workFailureStreaks.entries.removeAll { it.value >= DEAD_SOURCE_STREAK_THRESHOLD }
+            persistStreaksLocked()
+            _deadMangaIds.value = emptyList()
+        }
     }
 
     fun retryableMangaIds(): List<Long> = _lastSummary.value?.failedMangaIds.orEmpty()
@@ -296,5 +363,36 @@ class LibraryUpdateDiagnosticsStore {
     fun clear() {
         _lastSummary.value = null
         pendingRetryBatches.clear()
+    }
+
+    private fun loadPersistedStreaks(): Map<Long, Int> {
+        val raw = streaksPref?.get().orEmpty()
+        if (raw.isBlank()) return emptyMap()
+        return runCatching {
+            json.decodeFromString(streakSerializer, raw)
+                .filterValues { it > 0 }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun persistStreaksLocked() {
+        val pref = streaksPref ?: return
+        val encoded = if (workFailureStreaks.isEmpty()) {
+            ""
+        } else {
+            runCatching { json.encodeToString(streakSerializer, workFailureStreaks) }.getOrDefault("")
+        }
+        pref.set(encoded)
+    }
+
+    private fun computeDeadMangaIds(streaks: Map<Long, Int>): List<Long> {
+        return streaks.entries
+            .filter { it.value >= DEAD_SOURCE_STREAK_THRESHOLD }
+            .sortedByDescending { it.value }
+            .map { it.key }
+    }
+
+    companion object {
+        const val DEAD_SOURCE_STREAK_THRESHOLD = 3
+        private const val PREF_WORK_FAILURE_STREAKS = "work_update_failure_streaks_json"
     }
 }

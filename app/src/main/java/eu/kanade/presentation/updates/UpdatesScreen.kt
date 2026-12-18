@@ -433,8 +433,11 @@ private fun UpdatesErrorsMigrateBanner(
     val context = androidx.compose.ui.platform.LocalContext.current
     val store = remember { context.appGraph.libraryUpdateDiagnosticsStore }
     val summary by store.lastSummary.collectAsState()
+    val deadMangaIds by store.deadMangaIds.collectAsState()
     val failedIds = summary?.failedMangaIds.orEmpty()
-    if (failedIds.isEmpty()) return
+    val showDeadAlert = deadMangaIds.isNotEmpty()
+    val targetIds = if (showDeadAlert) deadMangaIds else failedIds
+    if (targetIds.isEmpty()) return
 
     androidx.compose.material3.Surface(
         modifier = Modifier
@@ -451,25 +454,55 @@ private fun UpdatesErrorsMigrateBanner(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         ) {
-            androidx.compose.material3.Text(
-                text = androidx.compose.ui.res.stringResource(
-                    mihon.i18n.fork.R.string.updates_errors_banner,
-                    failedIds.size,
-                ),
-                style = MaterialTheme.typography.labelLarge,
+            androidx.compose.foundation.layout.Column(
                 modifier = Modifier.weight(1f),
-            )
+            ) {
+                androidx.compose.material3.Text(
+                    text = if (showDeadAlert) {
+                        androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.dead_source_alert_title,
+                            deadMangaIds.size,
+                        )
+                    } else {
+                        androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.updates_errors_banner,
+                            failedIds.size,
+                        )
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                if (showDeadAlert) {
+                    androidx.compose.material3.Text(
+                        text = androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.dead_source_alert_subtitle,
+                            mihon.feature.library.LibraryUpdateDiagnosticsStore.DEAD_SOURCE_STREAK_THRESHOLD,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                    )
+                }
+            }
             androidx.compose.material3.TextButton(
-                onClick = { onMigrateFailed(failedIds) },
+                onClick = { onMigrateFailed(targetIds) },
             ) {
                 androidx.compose.material3.Text(
                     text = androidx.compose.ui.res.stringResource(
-                        mihon.i18n.fork.R.string.updates_errors_migrate_action,
+                        if (showDeadAlert) {
+                            mihon.i18n.fork.R.string.dead_source_alert_migrate_action
+                        } else {
+                            mihon.i18n.fork.R.string.updates_errors_migrate_action
+                        },
                     ),
                 )
             }
             androidx.compose.material3.IconButton(
-                onClick = { store.clear() },
+                onClick = {
+                    if (showDeadAlert) {
+                        store.dismissDeadSourceAlerts()
+                    } else {
+                        store.clear()
+                    }
+                },
             ) {
                 androidx.compose.material3.Icon(
                     imageVector = MaterialSymbols.Rounded.Close,

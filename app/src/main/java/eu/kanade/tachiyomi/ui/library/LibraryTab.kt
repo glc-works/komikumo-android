@@ -47,6 +47,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
@@ -204,6 +205,45 @@ fun LibraryTab() {
                         }
                     }
                 }
+                val syncCoordinator = remember(context) { context.appGraph.syncCoordinator }
+                val sourceManager = remember(context) { context.appGraph.sourceManager }
+                val syncStatus by syncCoordinator.status.collectAsStateWithLifecycle()
+                val installedSources by sourceManager.sources.collectAsStateWithLifecycle(emptyList())
+                val stubNamesById by androidx.compose.runtime.produceState<Map<Long, String>>(
+                    initialValue = emptyMap(),
+                    key1 = installedSources,
+                ) {
+                    value = sourceManager.getStubSources().associate { it.id to it.name }
+                }
+                var dismissedBannerKind by remember { mutableStateOf<mihon.feature.sync.LibrarySyncBannerKind?>(null) }
+                var dismissedMissingFingerprint by remember { mutableStateOf<String?>(null) }
+                var showSourceAssistantSheet by remember { mutableStateOf(false) }
+
+                val syncBanner = remember(syncStatus) {
+                    mihon.feature.sync.computeLibrarySyncBannerState(
+                        status = syncStatus,
+                        isOnline = syncCoordinator.isOnline(),
+                        wifiPaused = syncCoordinator.isWifiPaused(),
+                    )
+                }
+                LaunchedEffect(syncBanner?.kind) {
+                    if (syncBanner == null) dismissedBannerKind = null
+                }
+
+                val missingSourcesReport = remember(state.libraryData, installedSources, stubNamesById) {
+                    if (installedSources.isEmpty()) {
+                        mihon.feature.library.MissingSourcesReport(emptyList(), 0)
+                    } else {
+                        val installedIds = installedSources.mapTo(HashSet(installedSources.size)) { it.id }
+                        val allLibraryManga = state.libraryData.favorites.map { it.libraryManga.manga }
+                        mihon.feature.library.analyzeMissingLibrarySources(
+                            libraryManga = allLibraryManga,
+                            isSourceInstalled = { sourceId -> sourceId in installedIds },
+                            resolveSourceName = { sourceId -> stubNamesById[sourceId].orEmpty() },
+                        )
+                    }
+                }
+
                 LibraryContent(
                     categories = state.displayedCategories,
                     searchQuery = state.searchQuery,
@@ -235,7 +275,46 @@ fun LibraryTab() {
                     showContinueReadingStrip = state.showContinueReadingStrip,
                     onClickContinueStripItem = openNextChapter,
                     showCoverReadingProgress = state.showCoverReadingProgress,
+                    headerBanner = {
+                        val activeBanner = syncBanner?.takeIf { it.kind != dismissedBannerKind }
+                        if (activeBanner != null) {
+                            mihon.feature.sync.LibrarySyncStatusBanner(
+                                banner = activeBanner,
+                                onAction = {
+                                    when (activeBanner.kind) {
+                                        mihon.feature.sync.LibrarySyncBannerKind.REAUTH,
+                                        mihon.feature.sync.LibrarySyncBannerKind.OFFLINE_PENDING,
+                                        -> navigator.push(mihon.feature.sync.SettingsSyncScreen)
+                                        mihon.feature.sync.LibrarySyncBannerKind.WIFI_PAUSED,
+                                        mihon.feature.sync.LibrarySyncBannerKind.ERROR,
+                                        -> scope.launch { syncCoordinator.syncNow() }
+                                    }
+                                },
+                                onDismiss = { dismissedBannerKind = activeBanner.kind },
+                            )
+                        } else if (
+                            missingSourcesReport.totalMissingManga > 0 &&
+                            dismissedMissingFingerprint != missingSourcesReport.fingerprint
+                        ) {
+                            mihon.feature.library.SourceAssistantBanner(
+                                report = missingSourcesReport,
+                                onOpenAssistant = { showSourceAssistantSheet = true },
+                                onDismiss = { dismissedMissingFingerprint = missingSourcesReport.fingerprint },
+                            )
+                        }
+                    },
                 )
+
+                if (showSourceAssistantSheet && missingSourcesReport.totalMissingManga > 0) {
+                    mihon.feature.library.SourceAssistantSheet(
+                        report = missingSourcesReport,
+                        onDismiss = { showSourceAssistantSheet = false },
+                        onOpenRepos = { navigator.push(mihon.core.navigation.ExtensionStoresRoute) },
+                        onMigrateMangaIds = { mangaIds ->
+                            navigator.push(MigrationConfigRoute(mangaIds))
+                        },
+                    )
+                }
             }
         }
     }
