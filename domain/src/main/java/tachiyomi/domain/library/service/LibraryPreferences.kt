@@ -133,7 +133,7 @@ class LibraryPreferences(
 
     val showContinueReadingStrip: Preference<Boolean> = preferenceStore.getBoolean(
         "display_continue_reading_strip",
-        true,
+        false,
     )
 
     val showCoverReadingProgress: Preference<Boolean> = preferenceStore.getBoolean(
