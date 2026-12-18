@@ -24,6 +24,35 @@
 Run `./gradlew check` before committing and fix what fails; never skip or disable a check. If you can't run it,
 stop and tell the user.
 
+## Fork guardrails (Mihon Sync)
+
+Before committing any new feature, port, or UI change in `mihon-sync`, verify every applicable invariant below
+with a focused unit test — compiling and passing lint alone is not sufficient:
+
+- **Cross-repo wire contracts (`msync-cloud`)**: Every new or edited DTO in `MsyncCloudClient` must be checked
+  field-by-field against `msync-cloud/services/api/src/models.rs` and deserialized in `MsyncCloudClientTest` from
+  a verbatim JSON fixture matching the Rust serializer (including arrays vs objects and relative media paths).
+- **Compose lists, keys, and `remember`**:
+  - Never merge lists feeding a `LazyColumn`/`LazyRow` without deduplicating on the exact `key` property.
+  - Never render a hero/pinned item and also keep the same item in the list directly below it without deduplicating
+    and pruning orphaned group headers.
+  - Always pass changing inputs (orientation, preference flows, filtered lists) as `remember(...)` keys and never
+    index a cached `SnapshotStateList` with a different list's index without bounds checks.
+- **Loading / syncing states & cancellation**:
+  - Every `isSyncing` / `isLoading` / `handling` flag must be reset in a `finally` block.
+  - Never swallow `CancellationException` inside `catch (Throwable)` or `runCatching` without rethrowing it; never
+    advance sync cursors or clear pending UI state after a cancelled or failed operation.
+  - Never cancel an in-flight sync job from a debounce scheduler; separate the debounce timer from the active run.
+- **Profile & privacy isolation**:
+  - Every query, filter dialog, quick-add, reselect shortcut, clear-all action, tracker sync/import, and cloud
+    comment/metadata call must respect `ProfileState` (`isCategoryVisible`, `isMangaVisible`, and blocking both
+    `isNsfwVault` and `isHidden`).
+  - Never call `credentialStore.clearAll()` when disconnecting sync; remove only backend auth keys so custom
+    profile E2E passphrases are never lost.
+- **Synthetic UI IDs**:
+  - Whenever a view introduces synthetic negative IDs (e.g. `LibraryDynamicGrouper`), guard every write path
+    (DB category updates, `LibraryUpdateWorker`, `SetSortModeForCategory`) against synthetic IDs.
+
 ## Commits
 
 - One concern per commit; each compiles on its own.
