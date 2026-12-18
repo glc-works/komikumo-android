@@ -5,6 +5,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -225,49 +227,66 @@ class GlcOidcAuthClient(
         }
     }
 
+    private val tokenRefreshMutex = kotlinx.coroutines.sync.Mutex()
+
     /**
      * Returns a short-lived GLC OIDC access token suitable for `msync-cloud` Bearer JWT auth.
-     * Uses refresh token rotation when [forceRefresh] is true or no access token is cached.
+     * Uses single-flight refresh token rotation when [forceRefresh] is true or no access token is cached.
      */
     suspend fun obtainFreshAccessToken(forceRefresh: Boolean = false): String? = withContext(Dispatchers.IO) {
-        if (!forceRefresh) {
-            credentialStore.getSecret(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { return@withContext it }
-        }
-        val refreshToken = credentialStore.getSecret(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN)
+        val initialCached = credentialStore.getSecret(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN)
             ?.takeIf { it.isNotBlank() }
-            ?: return@withContext null
+        if (!forceRefresh && initialCached != null) {
+            return@withContext initialCached
+        }
 
-        val issuer = SyncPreferences.DEFAULT_GLC_ISSUER.trim().trimEnd('/')
-        val clientId = SyncPreferences.DEFAULT_GLC_CLIENT_ID.trim()
-        if (issuer.isEmpty() || clientId.isEmpty()) return@withContext null
-
-        val form = FormBody.Builder()
-            .add("grant_type", "refresh_token")
-            .add("client_id", clientId)
-            .add("refresh_token", refreshToken)
-            .build()
-
-        val request = Request.Builder()
-            .url("$issuer/oauth/token")
-            .header("Accept", "application/json")
-            .post(form)
-            .build()
-
-        runCatching {
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching null
-                val parsed = json.decodeFromString(OidcTokenResponse.serializer(), response.body.string())
-                if (parsed.accessToken.isNotBlank()) {
-                    credentialStore.putSecret(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN, parsed.accessToken)
-                }
-                if (!parsed.refreshToken.isNullOrBlank()) {
-                    credentialStore.putSecret(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN, parsed.refreshToken)
-                }
-                parsed.accessToken.takeIf { it.isNotBlank() }
+        tokenRefreshMutex.withLock {
+            val latestCached = credentialStore.getSecret(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN)
+                ?.takeIf { it.isNotBlank() }
+            // Another concurrent caller already rotated the token while we waited for the mutex.
+            if (latestCached != null && (!forceRefresh || latestCached != initialCached)) {
+                return@withLock latestCached
             }
-        }.getOrNull()
+
+            val refreshToken = credentialStore.getSecret(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN)
+                ?.takeIf { it.isNotBlank() }
+                ?: return@withLock null
+
+            val issuer = SyncPreferences.DEFAULT_GLC_ISSUER.trim().trimEnd('/')
+            val clientId = SyncPreferences.DEFAULT_GLC_CLIENT_ID.trim()
+            if (issuer.isEmpty() || clientId.isEmpty()) return@withLock null
+
+            val form = FormBody.Builder()
+                .add("grant_type", "refresh_token")
+                .add("client_id", clientId)
+                .add("refresh_token", refreshToken)
+                .build()
+
+            val request = Request.Builder()
+                .url("$issuer/oauth/token")
+                .header("Accept", "application/json")
+                .post(form)
+                .build()
+
+            runCatching {
+                httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        if (response.code == 400 || response.code == 401) {
+                            credentialStore.remove(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN)
+                        }
+                        return@runCatching null
+                    }
+                    val parsed = json.decodeFromString(OidcTokenResponse.serializer(), response.body.string())
+                    if (parsed.accessToken.isNotBlank()) {
+                        credentialStore.putSecret(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN, parsed.accessToken)
+                    }
+                    if (!parsed.refreshToken.isNullOrBlank()) {
+                        credentialStore.putSecret(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN, parsed.refreshToken)
+                    }
+                    parsed.accessToken.takeIf { it.isNotBlank() }
+                }
+            }.getOrNull()
+        }
     }
 
     suspend fun revokeCurrentDevice() = withContext(Dispatchers.IO) {

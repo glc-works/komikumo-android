@@ -107,7 +107,9 @@ class CloudTrackerBridge(
     suspend fun enqueueDeltaForProgressedManga(mangaIds: Set<Long>): Int = withContext(Dispatchers.IO) {
         if (mangaIds.isEmpty()) return@withContext 0
         val profileState = profileManager.state.value
-        val activeProfileId = profileState.activeProfile.profileId
+        val activeProfile = profileState.activeProfile
+        if (activeProfile.isNsfwVault || activeProfile.isHidden) return@withContext 0
+        val activeProfileId = activeProfile.profileId
         val now = System.currentTimeMillis()
         var queued = 0
 

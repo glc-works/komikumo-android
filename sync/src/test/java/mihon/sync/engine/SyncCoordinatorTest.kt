@@ -226,4 +226,100 @@ class SyncCoordinatorTest {
 
         syncDb.close()
     }
+
+    @Test
+    fun `disconnect clears only backend secrets and preserves profile E2E passphrases`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.GLC_DRIVE)
+            accountLabel.set("reader@glmail.id")
+        }
+        val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
+        val credStore = mockk<SyncCredentialStore>(relaxed = true)
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = credStore,
+            syncDb = syncDb,
+            engine = mockk<SyncEngine>(relaxed = true),
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
+            scope = backgroundScope,
+        )
+
+        coordinator.disconnect()
+
+        coVerify(exactly = 1) { credStore.clearBackendSecrets() }
+        coVerify(exactly = 0) { credStore.clearAll() }
+        syncDb.close()
+    }
+
+    @Test
+    fun `failed WebDAV credential edit rolls back previous working backend config`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.GLC_DRIVE)
+            webdavUrl.set("https://drive.glcode.id/dav")
+            webdavUsername.set("reader@glmail.id")
+            accountLabel.set("reader@glmail.id")
+        }
+        val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
+        val credStore = mockk<SyncCredentialStore>(relaxed = true)
+        every { credStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD) } returns "old_working_token"
+        val failingStorage = mockk<mihon.sync.remote.SyncRemoteStorage>()
+        coEvery { failingStorage.testConnection() } returns Result.failure(SyncRemoteException("Unauthorized", 401))
+        val storageFactory = mockk<SyncStorageFactory>()
+        every { storageFactory.currentStorage() } returns failingStorage
+
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = credStore,
+            syncDb = syncDb,
+            engine = mockk<SyncEngine>(relaxed = true),
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = storageFactory,
+            glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
+            scope = backgroundScope,
+        )
+
+        val result = coordinator.configureCustomWebDav(
+            url = "https://bad.example.com/dav",
+            username = "wrong",
+            password = "bad_password",
+            prefix = "MihonSync",
+        )
+        result.isFailure shouldBe true
+        prefs.backendType.get() shouldBe SyncBackendType.GLC_DRIVE
+        prefs.webdavUrl.get() shouldBe "https://drive.glcode.id/dav"
+        prefs.accountLabel.get() shouldBe "reader@glmail.id"
+        coVerify(atLeast = 1) { credStore.putSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD, "old_working_token") }
+        syncDb.close()
+    }
+
+    @Test
+    fun `S3 HTTP 403 triggers requiresReauth`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.CUSTOM_S3)
+        }
+        val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
+        val engine = mockk<SyncEngine>()
+        coEvery { engine.syncNow(any(), any()) } throws SyncRemoteException("Forbidden", 403)
+
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            syncDb = syncDb,
+            engine = engine,
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
+            scope = backgroundScope,
+        )
+
+        val result = coordinator.syncNow()
+        result.isFailure shouldBe true
+        coordinator.status.value.requiresReauth shouldBe true
+        syncDb.close()
+    }
 }

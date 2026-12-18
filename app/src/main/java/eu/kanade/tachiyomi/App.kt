@@ -335,10 +335,11 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        SecureActivityDelegate.onApplicationStopped(this)
+        // Flush pending edits using the active profile scope before auto-lock switches back to Default.
         // FORK -->
         syncCoordinator.onAppBackground()
         // <-- FORK
+        SecureActivityDelegate.onApplicationStopped(this)
     }
 
     override fun getPackageName(): String {

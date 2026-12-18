@@ -197,6 +197,10 @@ class TrackerLibraryImportService(
             }
             else -> emptyList()
         }
+        // Uncategorized favorites are invisible in custom/vault profiles and would leak into Main.
+        if (!activeProfile.isDefault && effectiveCategoryIds.isEmpty()) {
+            return@withContext TrackerImportSummary(0, 0, total)
+        }
 
         val imported = AtomicInteger(0)
         val chaptersMarked = AtomicInteger(0)

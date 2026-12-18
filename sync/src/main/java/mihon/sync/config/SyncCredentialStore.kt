@@ -75,6 +75,15 @@ class SyncCredentialStore(
         prefs.edit().remove(key).apply()
     }
 
+    fun clearBackendSecrets() {
+        prefs.edit()
+            .remove(KEY_WEBDAV_PASSWORD)
+            .remove(KEY_S3_SECRET_KEY)
+            .remove(KEY_OIDC_REFRESH_TOKEN)
+            .remove(KEY_OIDC_ACCESS_TOKEN)
+            .apply()
+    }
+
     fun clearAll() {
         prefs.edit().clear().apply()
     }

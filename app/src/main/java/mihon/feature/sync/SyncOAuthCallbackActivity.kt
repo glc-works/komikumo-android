@@ -62,45 +62,49 @@ class SyncOAuthCallbackActivity : BaseActivity() {
         ).joinToString(": ").ifBlank { null }
 
         lifecycleScope.launch {
-            val result = runCatching {
-                syncCoordinator.completeGlcOidcCallback(
-                    code = code,
-                    state = state,
-                    error = error,
-                    appVersion = BuildConfig.VERSION_NAME,
-                )
-            }.getOrElse { e ->
-                logcat(LogPriority.ERROR, e) { "OAuth callback failed" }
-                TelemetryConfig.recordException(e)
-                GlcPairingResult.Error(e.message ?: "Unexpected login error")
-            }
-
-            withContext(Dispatchers.Main) {
-                when (result) {
-                    is GlcPairingResult.Connected -> {
-                        val msg = if (result.username.isNotBlank()) {
-                            getString(ForkR.string.sync_connected_as_toast, result.username)
-                        } else {
-                            getString(ForkR.string.sync_connected_toast)
-                        }
-                        Toast.makeText(
-                            this@SyncOAuthCallbackActivity,
-                            msg,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                    is GlcPairingResult.Error -> {
-                        Toast.makeText(
-                            this@SyncOAuthCallbackActivity,
-                            getString(ForkR.string.sync_error_prefix, result.message),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                    is GlcPairingResult.SelectMailbox -> {
-                        // GlobalGlcMailboxPickerHost observes pendingMailboxSelection and displays the picker dialog.
-                    }
+            try {
+                val result = runCatching {
+                    syncCoordinator.completeGlcOidcCallback(
+                        code = code,
+                        state = state,
+                        error = error,
+                        appVersion = BuildConfig.VERSION_NAME,
+                    )
+                }.getOrElse { e ->
+                    logcat(LogPriority.ERROR, e) { "OAuth callback failed" }
+                    TelemetryConfig.recordException(e)
+                    GlcPairingResult.Error(e.message ?: "Unexpected login error")
                 }
-                returnToApp()
+
+                withContext(Dispatchers.Main) {
+                    when (result) {
+                        is GlcPairingResult.Connected -> {
+                            val msg = if (result.username.isNotBlank()) {
+                                getString(ForkR.string.sync_connected_as_toast, result.username)
+                            } else {
+                                getString(ForkR.string.sync_connected_toast)
+                            }
+                            Toast.makeText(
+                                this@SyncOAuthCallbackActivity,
+                                msg,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        is GlcPairingResult.Error -> {
+                            Toast.makeText(
+                                this@SyncOAuthCallbackActivity,
+                                getString(ForkR.string.sync_error_prefix, result.message),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        is GlcPairingResult.SelectMailbox -> {
+                            // GlobalGlcMailboxPickerHost observes pendingMailboxSelection and displays the picker dialog.
+                        }
+                    }
+                    returnToApp()
+                }
+            } finally {
+                handling.set(false)
             }
         }
     }

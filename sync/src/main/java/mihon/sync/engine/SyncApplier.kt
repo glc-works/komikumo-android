@@ -131,6 +131,7 @@ class SyncApplier(
                         newlyAppliedIds.clear()
                     }
                 } catch (e: Throwable) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     logcat(LogPriority.ERROR, e) { "Failed to apply sync op ${op.opId} (${op.type})" }
                 }
                 val done = index + 1
@@ -176,13 +177,13 @@ class SyncApplier(
             SyncOpType.HISTORY_CLEAR_ALL -> applyHistoryClearAll(op, cache)
             SyncOpType.CHAPTER_PROGRESS -> applyChapterProgress(op, cache)
             SyncOpType.MANGA_FAVORITE -> applyMangaFavorite(op, cache)
-            SyncOpType.MANGA_CATEGORIES -> applyMangaCategories(op, cache)
+            SyncOpType.MANGA_CATEGORIES -> applyMangaCategories(op, cache, protectedCategoryIds)
             SyncOpType.CATEGORY_UPSERT -> applyCategoryUpsert(op, cache, protectedCategoryIds)
             SyncOpType.CATEGORY_DELETE -> applyCategoryDelete(op, cache, protectedCategoryIds)
             SyncOpType.CATEGORY_REORDER -> applyCategoryReorder(op, cache)
             SyncOpType.EXTENSION_STORE_UPSERT -> applyExtensionStoreUpsert(op, cache)
             SyncOpType.EXTENSION_STORE_DELETE -> applyExtensionStoreDelete(op, cache)
-            SyncOpType.MANGA_MIGRATED -> applyMangaMigrated(op, cache)
+            SyncOpType.MANGA_MIGRATED -> applyMangaMigrated(op, cache, protectedCategoryIds)
             SyncOpType.WORK_MERGE -> applyWorkMergeOrSplit(op, cache, "work_merge")
             SyncOpType.WORK_SPLIT -> applyWorkMergeOrSplit(op, cache, "work_split")
             SyncOpType.TRACK_UPSERT -> applyTrackUpsert(op, cache)
@@ -365,7 +366,11 @@ class SyncApplier(
         }
     }
 
-    private suspend fun applyMangaCategories(op: SyncOperation, cache: ApplyCache) {
+    private suspend fun applyMangaCategories(
+        op: SyncOperation,
+        cache: ApplyCache,
+        protectedCategoryIds: Set<Long>,
+    ) {
         val mangaRef = op.manga ?: return
         val names = op.categoryNames ?: return
         val migratedFrom = cache.getTombstone(mangaRef.key(), TombstoneKind.MANGA_MIGRATED_FROM)
@@ -376,7 +381,7 @@ class SyncApplier(
         if (lastTs != null && op.timestamp < lastTs) return
 
         val manga = ensureManga(mangaRef, op.mangaMeta, cache)
-        val categoryIds = resolveOrCreateCategoryIds(names)
+        val categoryIds = resolveOrCreateCategoryIds(names, protectedCategoryIds)
         mangaRepository.setMangaCategories(manga.id, categoryIds)
         cache.recordEntityClock(clockKey, op.timestamp)
     }
@@ -490,7 +495,11 @@ class SyncApplier(
      * - If `replaceOld == true`, un-favorites and resets history on the old source entry and records a
      *   `MANGA_MIGRATED_FROM` tombstone so stale ops from other devices never resurrect it as a zombie!
      */
-    private suspend fun applyMangaMigrated(op: SyncOperation, cache: ApplyCache) {
+    private suspend fun applyMangaMigrated(
+        op: SyncOperation,
+        cache: ApplyCache,
+        protectedCategoryIds: Set<Long>,
+    ) {
         val oldRef = op.manga ?: return
         val targetRef = op.targetManga ?: return
         val replaceOld = op.replaceOld ?: true
@@ -504,7 +513,7 @@ class SyncApplier(
         }
 
         op.categoryNames?.takeIf { it.isNotEmpty() }?.let { names ->
-            val ids = resolveOrCreateCategoryIds(names)
+            val ids = resolveOrCreateCategoryIds(names, protectedCategoryIds)
             mangaRepository.setMangaCategories(targetManga.id, ids)
         }
 
@@ -671,15 +680,27 @@ class SyncApplier(
         return created
     }
 
-    private suspend fun resolveOrCreateCategoryIds(names: List<String>): List<Long> {
+    private suspend fun resolveOrCreateCategoryIds(
+        names: List<String>,
+        protectedCategoryIds: Set<Long> = emptySet(),
+    ): List<Long> {
         if (names.isEmpty()) return emptyList()
-        var existing = categoryRepository.getAll().associateBy { it.name }
-        val missing = names.distinct().filter { it.isNotBlank() && it !in existing }
+        val allExisting = categoryRepository.getAll()
+        val protectedNames = allExisting
+            .filter { it.id in protectedCategoryIds }
+            .mapTo(HashSet()) { it.name }
+        var existing = allExisting
+            .filterNot { it.id in protectedCategoryIds }
+            .associateBy { it.name }
+        val allowedNames = names.filter { it.isNotBlank() && it !in protectedNames }
+        val missing = allowedNames.distinct().filter { it !in existing }
         if (missing.isNotEmpty()) {
             categoryRepository.insertAll(missing.map { NewCategory(name = it, flags = 0L) })
-            existing = categoryRepository.getAll().associateBy { it.name }
+            existing = categoryRepository.getAll()
+                .filterNot { it.id in protectedCategoryIds }
+                .associateBy { it.name }
         }
-        return names.mapNotNull { existing[it]?.id }.distinct()
+        return allowedNames.mapNotNull { existing[it]?.id }.distinct()
     }
 
     companion object {

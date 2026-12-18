@@ -148,6 +148,8 @@ class SyncEngine(
             if (scope.isDefault) {
                 seedLocalSnapshotToOutbox(scope, onProgress)
                 syncDb.setMeta(SyncStateDatabase.META_BOOTSTRAPPED, "1")
+            } else {
+                syncDb.setMeta("profile:${scope.profileId}:snapshot_hash", "")
             }
         }
     }

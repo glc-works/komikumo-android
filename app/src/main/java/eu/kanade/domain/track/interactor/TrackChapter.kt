@@ -47,6 +47,12 @@ class TrackChapter(
             tracks.mapNotNull { track ->
                 val service = trackerManager.get(track.trackerId)
                 if (service == null || !service.isLoggedIn || chapterNumber <= track.lastChapterRead) {
+                    trackerSyncOutbox.removeIfCovered(
+                        profileId = targetProfileId,
+                        mangaId = mangaId,
+                        trackerId = track.trackerId,
+                        coveredChapterNumber = chapterNumber,
+                    )
                     return@mapNotNull null
                 }
 

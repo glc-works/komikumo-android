@@ -401,25 +401,51 @@ class SyncCoordinator(
         password: String,
         prefix: String,
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        val prevBackend = preferences.backendType.get()
+        val prevUrl = preferences.webdavUrl.get()
+        val prevUsername = preferences.webdavUsername.get()
+        val prevPrefix = preferences.remotePrefix.get()
+        val prevAccountLabel = preferences.accountLabel.get()
+        val prevPassword = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD)
+
+        val cleanUrl = url.trim()
+        val cleanUsername = username.trim()
+        val cleanPrefix = prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX }
+        val switchingRemote = prevBackend != SyncBackendType.CUSTOM_WEBDAV ||
+            prevUrl != cleanUrl ||
+            prevUsername != cleanUsername ||
+            prevPrefix != cleanPrefix
+
         runCatching {
-            preferences.webdavUrl.set(url.trim())
-            preferences.webdavUsername.set(username.trim())
-            preferences.remotePrefix.set(prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX })
-            preferences.accountLabel.set(username.trim())
+            preferences.webdavUrl.set(cleanUrl)
+            preferences.webdavUsername.set(cleanUsername)
+            preferences.remotePrefix.set(cleanPrefix)
+            preferences.accountLabel.set(cleanUsername)
             preferences.backendType.set(SyncBackendType.CUSTOM_WEBDAV)
             credentialStore.putSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD, password)
 
             val storage = storageFactory.currentStorage()
                 ?: throw IllegalArgumentException("WebDAV configuration is incomplete")
             storage.testConnection().getOrThrow()
+            if (switchingRemote && prevBackend != SyncBackendType.NONE) {
+                runCatching { syncDb.clearAllState() }
+            }
             _status.update { it.copy(requiresReauth = false, lastError = null) }
             refreshStatus()
             updatePeriodicSchedule()
             scope.launch { syncNow() }
             Unit
         }.onFailure { e ->
-            preferences.backendType.set(SyncBackendType.NONE)
-            credentialStore.remove(SyncCredentialStore.KEY_WEBDAV_PASSWORD)
+            preferences.backendType.set(prevBackend)
+            preferences.webdavUrl.set(prevUrl)
+            preferences.webdavUsername.set(prevUsername)
+            preferences.remotePrefix.set(prevPrefix)
+            preferences.accountLabel.set(prevAccountLabel)
+            if (prevPassword != null) {
+                credentialStore.putSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD, prevPassword)
+            } else {
+                credentialStore.remove(SyncCredentialStore.KEY_WEBDAV_PASSWORD)
+            }
             _status.update { readBaseStatus().copy(lastError = e.message) }
         }
     }
@@ -433,28 +459,62 @@ class SyncCoordinator(
         prefix: String,
         pathStyle: Boolean,
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        val prevBackend = preferences.backendType.get()
+        val prevEndpoint = preferences.s3Endpoint.get()
+        val prevBucket = preferences.s3Bucket.get()
+        val prevRegion = preferences.s3Region.get()
+        val prevAccessKey = preferences.s3AccessKeyId.get()
+        val prevPathStyle = preferences.s3PathStyle.get()
+        val prevPrefix = preferences.remotePrefix.get()
+        val prevAccountLabel = preferences.accountLabel.get()
+        val prevSecret = credentialStore.getSecret(SyncCredentialStore.KEY_S3_SECRET_KEY)
+
+        val cleanEndpoint = endpoint.trim()
+        val cleanBucket = bucket.trim()
+        val cleanRegion = region.trim().ifEmpty { "auto" }
+        val cleanAccessKey = accessKeyId.trim()
+        val cleanPrefix = prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX }
+        val switchingRemote = prevBackend != SyncBackendType.CUSTOM_S3 ||
+            prevEndpoint != cleanEndpoint ||
+            prevBucket != cleanBucket ||
+            prevPrefix != cleanPrefix
+
         runCatching {
-            preferences.s3Endpoint.set(endpoint.trim())
-            preferences.s3Bucket.set(bucket.trim())
-            preferences.s3Region.set(region.trim().ifEmpty { "auto" })
-            preferences.s3AccessKeyId.set(accessKeyId.trim())
+            preferences.s3Endpoint.set(cleanEndpoint)
+            preferences.s3Bucket.set(cleanBucket)
+            preferences.s3Region.set(cleanRegion)
+            preferences.s3AccessKeyId.set(cleanAccessKey)
             preferences.s3PathStyle.set(pathStyle)
-            preferences.remotePrefix.set(prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX })
-            preferences.accountLabel.set("$bucket (${region.trim().ifEmpty { "auto" }})")
+            preferences.remotePrefix.set(cleanPrefix)
+            preferences.accountLabel.set("$cleanBucket ($cleanRegion)")
             preferences.backendType.set(SyncBackendType.CUSTOM_S3)
             credentialStore.putSecret(SyncCredentialStore.KEY_S3_SECRET_KEY, secretAccessKey)
 
             val storage = storageFactory.currentStorage()
                 ?: throw IllegalArgumentException("S3 configuration is incomplete")
             storage.testConnection().getOrThrow()
+            if (switchingRemote && prevBackend != SyncBackendType.NONE) {
+                runCatching { syncDb.clearAllState() }
+            }
             _status.update { it.copy(requiresReauth = false, lastError = null) }
             refreshStatus()
             updatePeriodicSchedule()
             scope.launch { syncNow() }
             Unit
         }.onFailure { e ->
-            preferences.backendType.set(SyncBackendType.NONE)
-            credentialStore.remove(SyncCredentialStore.KEY_S3_SECRET_KEY)
+            preferences.backendType.set(prevBackend)
+            preferences.s3Endpoint.set(prevEndpoint)
+            preferences.s3Bucket.set(prevBucket)
+            preferences.s3Region.set(prevRegion)
+            preferences.s3AccessKeyId.set(prevAccessKey)
+            preferences.s3PathStyle.set(prevPathStyle)
+            preferences.remotePrefix.set(prevPrefix)
+            preferences.accountLabel.set(prevAccountLabel)
+            if (prevSecret != null) {
+                credentialStore.putSecret(SyncCredentialStore.KEY_S3_SECRET_KEY, prevSecret)
+            } else {
+                credentialStore.remove(SyncCredentialStore.KEY_S3_SECRET_KEY)
+            }
             _status.update { readBaseStatus().copy(lastError = e.message) }
         }
     }
@@ -468,7 +528,8 @@ class SyncCoordinator(
         preferences.accountLabel.set("")
         preferences.lastSyncAtMs.set(0L)
         preferences.glcSub.set("")
-        credentialStore.clearAll()
+        // Preserve custom profile E2E passphrases so reconnecting never uploads private profiles in plaintext.
+        credentialStore.clearBackendSecrets()
         runCatching { syncDb.clearAllState() }
             .onFailure { e -> logcat(LogPriority.WARN, e) { "Failed to clear sync state DB on disconnect" } }
         updatePeriodicSchedule()
@@ -581,9 +642,12 @@ class SyncCoordinator(
     }
 
     private fun isAuthFailure(error: Throwable?): Boolean {
+        val isS3 = preferences.backendType.get() == SyncBackendType.CUSTOM_S3
         var current = error
         while (current != null) {
-            if (current is SyncRemoteException && current.httpStatus == 401) {
+            if (current is SyncRemoteException &&
+                (current.httpStatus == 401 || (isS3 && current.httpStatus == 403))
+            ) {
                 return true
             }
             current = current.cause

@@ -299,7 +299,7 @@ class TrackerAutoSyncService(
 
         val profileState = profileManager.state.value
         val activeProfile = profileState.activeProfile
-        if (activeProfile.isNsfwVault) {
+        if (activeProfile.isNsfwVault || activeProfile.isHidden) {
             return@withContext TrackerSyncSummary()
         }
 
@@ -444,9 +444,10 @@ class TrackerAutoSyncService(
             }
             refreshHealthSnapshots()
             summary
-        } catch (e: CancellationException) {
-            updateTrackerHealth(trackerId, tracker.name) { it.copy(isSyncing = false) }
-            throw e
+        } finally {
+            updateTrackerHealth(trackerId, tracker.name) {
+                if (it.isSyncing) it.copy(isSyncing = false) else it
+            }
         }
     }
 
@@ -455,7 +456,8 @@ class TrackerAutoSyncService(
      * using a single SQL query (no N+1 lookups).
      */
     suspend fun countUntrackedCandidates(trackerId: Long): Int = withContext(Dispatchers.IO) {
-        if (profileManager.state.value.activeProfile.isNsfwVault) return@withContext 0
+        val active = profileManager.state.value.activeProfile
+        if (active.isNsfwVault || active.isHidden) return@withContext 0
         collectUntrackedSfwManga(trackerId).size
     }
 
