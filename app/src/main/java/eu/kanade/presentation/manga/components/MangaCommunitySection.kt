@@ -663,38 +663,43 @@ fun CommunityCommentCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = comment.authorHandle,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (relativeTime != null) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         Text(
-                            text = "· $relativeTime",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = scheme.onSurfaceVariant,
+                            text = comment.authorHandle,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                    }
-                    if (comment.chapterNumber != null) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = scheme.surfaceContainerHigh,
-                            contentColor = scheme.onSurfaceVariant,
-                        ) {
+                        if (relativeTime != null) {
                             Text(
-                                text = "Ch. ${formatChapterNumber(comment.chapterNumber)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                text = "· $relativeTime",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurfaceVariant,
                                 maxLines = 1,
                             )
                         }
+                        if (comment.chapterNumber != null) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = scheme.surfaceContainerHigh,
+                                contentColor = scheme.onSurfaceVariant,
+                            ) {
+                                Text(
+                                    text = "Ch. ${formatChapterNumber(comment.chapterNumber)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
-                    Spacer(modifier = Modifier.weight(1f))
                     if (canInteract) {
                         Box {
                             IconButton(
