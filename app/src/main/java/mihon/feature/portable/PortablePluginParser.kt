@@ -217,7 +217,7 @@ object PortablePluginParser {
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
             is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "Aidoku .aix sources execute directly via AidokuHttpSource",
+                "WASM (.aix) sources execute directly via the WASM runtime",
             )
         }
     }
@@ -277,7 +277,7 @@ object PortablePluginParser {
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
             is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "Aidoku .aix sources execute directly via AidokuHttpSource",
+                "WASM (.aix) sources execute directly via the WASM runtime",
             )
         }
     }
@@ -337,7 +337,7 @@ object PortablePluginParser {
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
             is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "Aidoku .aix sources execute directly via AidokuHttpSource",
+                "WASM (.aix) sources execute directly via the WASM runtime",
             )
         }
     }
@@ -384,7 +384,7 @@ object PortablePluginParser {
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
             is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "Aidoku .aix sources execute directly via AidokuHttpSource",
+                "WASM (.aix) sources execute directly via the WASM runtime",
             )
         }
     }
@@ -425,7 +425,7 @@ object PortablePluginParser {
                 RustCoreBridge.parseSearchResponse(bundle, action, requestUrl, status, body)
             }
             is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "Aidoku .aix sources execute directly via AidokuHttpSource",
+                "WASM (.aix) sources execute directly via the WASM runtime",
             )
         }
     }
@@ -454,7 +454,7 @@ object PortablePluginParser {
                 RustCoreBridge.parseChaptersResponse(bundle, action, requestUrl, status, body)
             }
             is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "Aidoku .aix sources execute directly via AidokuHttpSource",
+                "WASM (.aix) sources execute directly via the WASM runtime",
             )
         }
     }
@@ -487,7 +487,7 @@ object PortablePluginParser {
                 RustCoreBridge.parsePagesResponse(bundle, action, requestUrl, status, body)
             }
             is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "Aidoku .aix sources execute directly via AidokuHttpSource",
+                "WASM (.aix) sources execute directly via the WASM runtime",
             )
         }
     }

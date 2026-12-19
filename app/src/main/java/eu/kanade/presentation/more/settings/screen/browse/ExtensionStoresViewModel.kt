@@ -61,8 +61,8 @@ class ExtensionStoresViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), ExtensionStoreScreenState.Loading)
 
     /**
-     * Creates and adds a new repo, automatically detecting whether the URL is a Mihon/Keiyoushi
-     * APK extension store or a signed portable non-APK plugin repository.
+     * Creates and adds a new repo, automatically detecting whether the URL is an APK extension
+     * store or a portable non-APK / WASM plugin repository.
      *
      * @param baseUrl The index URL of the repo to add.
      */

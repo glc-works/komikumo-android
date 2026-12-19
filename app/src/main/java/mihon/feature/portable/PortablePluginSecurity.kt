@@ -271,7 +271,7 @@ object PortablePluginSecurity {
             }
             is PluginBundle.AidokuAix -> {
                 if (bundle.aixFilePath.isBlank()) {
-                    throw PortablePluginException.InvalidManifest("Aidoku .aix file path must be non-empty")
+                    throw PortablePluginException.InvalidManifest("WASM (.aix) file path must be non-empty")
                 }
                 if (bundle.baseUrl.isNotBlank()) {
                     extractHttpsHost(bundle.baseUrl)

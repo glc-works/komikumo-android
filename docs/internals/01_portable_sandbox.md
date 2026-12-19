@@ -6,7 +6,7 @@ Mihon Sync supports non-APK BYOR source repositories in two formats:
    - **Tier 1 (`declarative_json`)**: JSON API templates including native `responseFormat: "heancms"` (HeanCMS/Iken).
    - **Tier 2 (`declarative_html`)**: CSS selector templates including MangaThemesia (`ts_reader.run`), Madara (`POST /ajax/chapters/`), and MangaBox (`Referer`).
    - **Tier 3 (`wasm_sandbox`)**: Zero-import WebAssembly executed inside `msync-core` (`wasmi`) with bounded fuel & memory pages.
-2. **Aidoku (`.aix`)** — community WASM ABI v0.7+ sources executed via `AidokuHttpSource` + `RustCoreBridge`.
+2. **Sandboxed WASM (`.aix`)** — community WASM ABI v0.7+ sources executed via `AidokuHttpSource` + `RustCoreBridge`.
 
 ## Mandatory Security & Parity Rules
 

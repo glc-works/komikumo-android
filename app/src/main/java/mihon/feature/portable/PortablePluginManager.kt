@@ -785,7 +785,7 @@ class PortablePluginManager(
             val declaredLen = resp.body.contentLength()
             if (declaredLen > maxBytes) {
                 throw PortablePluginException.InvalidManifest(
-                    "Aidoku .aix package exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MiB)",
+                    "WASM (.aix) package exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MiB)",
                 )
             }
             val buffer = ByteArrayOutputStream()
@@ -798,7 +798,7 @@ class PortablePluginManager(
                     total += read
                     if (total > maxBytes) {
                         throw PortablePluginException.InvalidManifest(
-                            "Aidoku .aix package exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MiB)",
+                            "WASM (.aix) package exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MiB)",
                         )
                     }
                     buffer.write(chunk, 0, read)

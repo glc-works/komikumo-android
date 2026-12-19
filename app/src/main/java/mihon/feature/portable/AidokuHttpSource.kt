@@ -54,7 +54,7 @@ class AidokuHttpSource(
         val file = File(bundle.aixFilePath)
         if (!file.isFile) {
             throw PortablePluginException.InvalidManifest(
-                "Installed Aidoku package missing on disk (${bundle.manifest.pluginId})",
+                "Installed WASM (.aix) package missing on disk (${bundle.manifest.pluginId})",
             )
         }
         val encoded = Base64.getEncoder().encodeToString(file.readBytes())
@@ -193,7 +193,7 @@ class AidokuHttpSource(
 
     @Deprecated("Overrides HttpSource template method")
     override fun imageRequest(page: Page): Request {
-        val imgUrl = requireNotNull(page.imageUrl) { "Missing imageUrl on Aidoku page" }
+        val imgUrl = requireNotNull(page.imageUrl) { "Missing imageUrl on WASM plugin page" }
         PortablePluginSecurity.extractHttpsHost(imgUrl)
         val extra = pageImageHeaders[imgUrl]
         val mergedHeaders = if (extra.isNullOrEmpty()) {
