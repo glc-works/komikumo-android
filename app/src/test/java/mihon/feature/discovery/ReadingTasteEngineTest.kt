@@ -210,4 +210,126 @@ class ReadingTasteEngineTest {
         insights.scoreDistribution.first { it.score == 9 }.count shouldBe 2
         insights.scoreDistribution.first { it.score == 8 }.count shouldBe 1
     }
+
+    @Test
+    fun `classifies content types separately from genres and computes depth, authors, weekday rhythm, and most read`() {
+        val entries = listOf(
+            TasteMangaInput(
+                mangaId = 1L,
+                title = "Solo Leveling",
+                sourceId = 10L,
+                sourceName = "Asura Scans",
+                status = SManga.COMPLETED.toLong(),
+                rawGenres = listOf("Manhwa", "Long Strip", "Action", "Fantasy"),
+                readCount = 180,
+                totalChapters = 180,
+                unreadCount = 0,
+                hasStarted = true,
+                author = "Chugong",
+            ),
+            TasteMangaInput(
+                mangaId = 2L,
+                title = "One Piece",
+                sourceId = 20L,
+                sourceName = "MangaDex",
+                status = SManga.ONGOING.toLong(),
+                rawGenres = listOf("Manga", "Shounen", "Action", "Adventure"),
+                readCount = 1000,
+                totalChapters = 1100,
+                unreadCount = 100,
+                hasStarted = true,
+                author = "Eiichiro Oda",
+            ),
+            TasteMangaInput(
+                mangaId = 3L,
+                title = "Martial Peak",
+                sourceId = 30L,
+                sourceName = "ManhuaPlus",
+                status = SManga.ONGOING.toLong(),
+                rawGenres = listOf("Manhua", "Wuxia", "Action"),
+                readCount = 50,
+                totalChapters = 200,
+                unreadCount = 150,
+                hasStarted = true,
+                author = "Momo",
+            ),
+            TasteMangaInput(
+                mangaId = 4L,
+                title = "Lore Olympus",
+                sourceId = 40L,
+                sourceName = "Webtoon",
+                status = SManga.ONGOING.toLong(),
+                rawGenres = listOf("Webtoon", "Romance"),
+                readCount = 20,
+                totalChapters = 100,
+                unreadCount = 80,
+                hasStarted = true,
+                author = "Rachel Smythe",
+            ),
+            TasteMangaInput(
+                mangaId = 5L,
+                title = "Eiichiro Oneshot",
+                sourceId = 20L,
+                sourceName = "MangaDex",
+                status = SManga.COMPLETED.toLong(),
+                rawGenres = listOf("One-shot", "Adventure"),
+                readCount = 1,
+                totalChapters = 1,
+                unreadCount = 0,
+                hasStarted = true,
+                author = "Eiichiro Oda",
+            ),
+        )
+
+        // Dec 10, 2026 is Thursday (ISO dayOfWeek = 4)
+        val thuMs = LocalDate.of(2026, 12, 10).atTime(20, 0).atZone(utc).toInstant().toEpochMilli()
+        val wedMs = LocalDate.of(2026, 12, 9).atTime(20, 0).atZone(utc).toInstant().toEpochMilli()
+        val history = listOf(
+            TasteHistoryEvent(2L, thuMs, 180_000L),
+            TasteHistoryEvent(2L, thuMs + 60_000L, 120_000L),
+            TasteHistoryEvent(1L, wedMs, 240_000L),
+        )
+
+        val insights = ReadingTasteEngine.analyze(entries, history, nowEpochMs = fixedNowMs, zoneId = utc)
+
+        // Format breakdown detects Manhwa, Manga, Manhua, Webtoon, Oneshot cleanly
+        insights.formatBreakdown.associate { it.kind to it.titleCount } shouldBe mapOf(
+            ContentFormatKind.MANHWA to 1,
+            ContentFormatKind.MANGA to 1,
+            ContentFormatKind.MANHUA to 1,
+            ContentFormatKind.WEBTOON to 1,
+            ContentFormatKind.ONESHOT to 1,
+        )
+
+        // Pure genres exclude format-only tags (manhwa, manga, manhua, webtoon, oneshot, long-strip)
+        val genreIds = insights.topGenres.map { it.canonicalId }
+        genreIds shouldContain "action"
+        genreIds shouldContain "fantasy"
+        genreIds shouldContain "romance"
+        genreIds shouldNotContain "manhwa"
+        genreIds shouldNotContain "manga"
+        genreIds shouldNotContain "manhua"
+        genreIds shouldNotContain "webtoon"
+        genreIds shouldNotContain "oneshot"
+
+        // Reading depth & pace
+        insights.readingDepth.totalChapters shouldBe 1581
+        insights.readingDepth.readChapters shouldBe 1251
+        insights.readingDepth.unreadChapters shouldBe 330
+        insights.readingDepth.avgMinutesPerChapter shouldBe 3.0
+
+        // Weekday rhythm: 2 reads on Thursday (4) vs 1 on Wednesday (3)
+        insights.activity.weekdayBuckets shouldHaveSize 7
+        insights.activity.peakDayOfWeek shouldBe 4
+        insights.activity.weekdayBuckets.first { it.dayOfWeek == 4 }.chaptersRead shouldBe 2
+
+        // Top authors ranks Eiichiro Oda #1 with 2 titles
+        insights.topAuthors.first().name shouldBe "Eiichiro Oda"
+        insights.topAuthors.first().titleCount shouldBe 2
+
+        // Most read series ranks One Piece #1 (1000 ch) and Solo Leveling #2 (180 ch)
+        insights.mostReadTitles.first().title shouldBe "One Piece"
+        insights.mostReadTitles.first().readChapters shouldBe 1000
+        insights.mostReadTitles[1].title shouldBe "Solo Leveling"
+    }
 }

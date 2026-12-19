@@ -42,9 +42,25 @@ object ReadingWrappedFormatter {
             lines += String.format(Locale.US, "• Mean score: %.1f / 10", meanScore)
         }
 
+        val topFormats = state.insights.formatBreakdown
+            .filter { it.titleCount > 0 }
+            .take(3)
+            .map { slice ->
+                val label = slice.kind.name.lowercase(Locale.US).replaceFirstChar { it.uppercaseChar() }
+                "$label (${(slice.shareFraction * 100f).toInt()}%)"
+            }
+        if (topFormats.isNotEmpty()) {
+            lines += "• Types: ${topFormats.joinToString(", ")}"
+        }
+
         val topGenres = state.insights.topGenres.take(5).map { it.displayName }.filter { it.isNotBlank() }
         if (topGenres.isNotEmpty()) {
             lines += "• Top genres: ${topGenres.joinToString(", ")}"
+        }
+
+        if (state.insights.readingDepth.totalChapters > 0) {
+            val pct = (state.insights.readingDepth.completionFraction * 100f).toInt()
+            lines += "• Chapter completion: $pct%"
         }
 
         lines += "msync.glcode.id"

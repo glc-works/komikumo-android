@@ -135,6 +135,7 @@ class ReadingInsightsProvider(
                     hasStarted = item.hasStarted,
                     score10 = avg10,
                     isNsfw = isNsfw,
+                    author = item.manga.author,
                 )
             }
 

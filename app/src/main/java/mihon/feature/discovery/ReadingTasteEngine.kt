@@ -25,6 +25,7 @@ data class TasteMangaInput(
     val hasStarted: Boolean,
     val score10: Double? = null,
     val isNsfw: Boolean = false,
+    val author: String? = null,
 )
 
 data class TasteHistoryEvent(
@@ -44,6 +45,25 @@ data class GenreAffinity(
     val aniListGenre: String?,
 )
 
+enum class ContentFormatKind {
+    MANGA,
+    MANHWA,
+    MANHUA,
+    WEBTOON,
+    COMICS,
+    ONESHOT,
+    NOVEL,
+    OTHER,
+}
+
+@Immutable
+data class FormatSlice(
+    val kind: ContentFormatKind,
+    val titleCount: Int,
+    val readChapters: Int,
+    val shareFraction: Float,
+)
+
 @Immutable
 data class DailyActivityBucket(
     val dateIso: String,
@@ -53,14 +73,35 @@ data class DailyActivityBucket(
 )
 
 @Immutable
+data class WeekdayBucket(
+    /** ISO day of week: 1 = Monday .. 7 = Sunday. */
+    val dayOfWeek: Int,
+    val chaptersRead: Int,
+    val shareFraction: Float,
+)
+
+@Immutable
 data class ReadingActivityStats(
     val dailyBuckets: List<DailyActivityBucket> = emptyList(),
+    val weekdayBuckets: List<WeekdayBucket> = emptyList(),
     val currentStreakDays: Int = 0,
     val longestStreakDays: Int = 0,
     val activeDaysLast30: Int = 0,
     val chaptersLast14Days: Int = 0,
+    val chaptersLast30Days: Int = 0,
     val avgChaptersPerActiveDay: Double = 0.0,
     val peakHourOfDay: Int? = null,
+    val peakDayOfWeek: Int? = null,
+)
+
+@Immutable
+data class ReadingDepthStats(
+    val totalChapters: Int = 0,
+    val readChapters: Int = 0,
+    val unreadChapters: Int = 0,
+    val completionFraction: Float = 0f,
+    val avgChaptersPerStartedTitle: Double = 0.0,
+    val avgMinutesPerChapter: Double? = null,
 )
 
 enum class LibraryStatusKind {
@@ -87,6 +128,23 @@ data class SourceSlice(
 )
 
 @Immutable
+data class AuthorSlice(
+    val name: String,
+    val titleCount: Int,
+    val readChapters: Int,
+    val shareFraction: Float,
+)
+
+@Immutable
+data class TopReadTitle(
+    val mangaId: Long,
+    val title: String,
+    val readChapters: Int,
+    val totalChapters: Int,
+    val progressFraction: Float,
+)
+
+@Immutable
 data class ScoreBucket(
     val score: Int,
     val count: Int,
@@ -107,9 +165,13 @@ data class ReadingInsights(
     val topGenres: List<GenreAffinity> = emptyList(),
     val topAniListGenres: List<String> = emptyList(),
     val personaTags: List<String> = emptyList(),
+    val formatBreakdown: List<FormatSlice> = emptyList(),
+    val readingDepth: ReadingDepthStats = ReadingDepthStats(),
     val activity: ReadingActivityStats = ReadingActivityStats(),
     val statusBreakdown: List<StatusSlice> = emptyList(),
     val topSources: List<SourceSlice> = emptyList(),
+    val topAuthors: List<AuthorSlice> = emptyList(),
+    val mostReadTitles: List<TopReadTitle> = emptyList(),
     val scoreDistribution: List<ScoreBucket> = emptyList(),
     val seedTitles: List<SeedTitle> = emptyList(),
     val totalUniqueGenres: Int = 0,
@@ -120,8 +182,9 @@ data class ReadingInsights(
 
 /**
  * Pure on-device analytics & reading taste engine.
- * Computes genre affinity, reading streaks, 14-day activity, library composition, top sources,
- * score histogram, and SFW recommendation seed titles without touching database schemas or network.
+ * Computes genre affinity, content type/format breakdown, reading depth, streaks, 14-day &
+ * weekday rhythm, library composition, top sources/authors/titles, score histogram, and SFW
+ * recommendation seed titles without touching database schemas or network.
  */
 object ReadingTasteEngine {
 
@@ -129,8 +192,50 @@ object ReadingTasteEngine {
     private const val DAYS_WINDOW_RECENT = 30
     private const val MILLIS_PER_DAY = 86_400_000L
     private const val MILLIS_PER_HOUR = 3_600_000.0
+    private const val MILLIS_PER_MINUTE = 60_000.0
     private val NON_ALNUM_REGEX = Regex("""[^\p{L}\p{N}]+""")
     private val DAY_LABEL_FORMATTER = DateTimeFormatter.ofPattern("d/M", Locale.ENGLISH)
+
+    /**
+     * Format / packaging tags reported separately in [ReadingInsights.formatBreakdown]
+     * so [ReadingInsights.topGenres] highlights actual genres (Action, Fantasy, Romance, etc.).
+     */
+    private val FORMAT_ONLY_TAG_IDS: Set<String> = setOf(
+        "manga",
+        "manhwa",
+        "manhua",
+        "webtoon",
+        "long-strip",
+        "webcomic",
+        "web-comic",
+        "comic",
+        "comics",
+        "western",
+        "graphic-novel",
+        "bande-dessinee",
+        "oneshot",
+        "one-shot",
+        "novel",
+        "light-novel",
+        "web-novel",
+        "full-color",
+        "colored",
+        "official-colored",
+        "fan-colored",
+        "adaptation",
+        "web-novel-adaptation",
+        "4-koma",
+    )
+
+    private val IGNORED_AUTHOR_LABELS: Set<String> = setOf(
+        "unknown",
+        "n/a",
+        "na",
+        "none",
+        "-",
+        "various",
+        "anonymous",
+    )
 
     /**
      * Strict SFW AniList GraphQL official genres mapped from [TagNormalizer] canonical IDs.
@@ -164,6 +269,43 @@ object ReadingTasteEngine {
         return NON_ALNUM_REGEX.replace(normalized, " ").trim()
     }
 
+    fun classifyFormat(rawGenres: List<String>, sourceName: String = ""): ContentFormatKind {
+        val normalizedKeys = buildSet {
+            for (raw in rawGenres) {
+                val key = TagNormalizer.normalizeKey(raw)
+                if (key.isNotEmpty()) add(key)
+                TagNormalizer.canonicalize(raw)?.id?.let(::add)
+            }
+        }
+        val sourceLower = sourceName.lowercase(Locale.ROOT)
+
+        return when {
+            normalizedKeys.any { it in setOf("manhwa", "korean", "kr", "murim") } -> ContentFormatKind.MANHWA
+            normalizedKeys.any {
+                it in setOf("manhua", "chinese", "cn", "wuxia", "xianxia")
+            } -> ContentFormatKind.MANHUA
+            normalizedKeys.any {
+                it in setOf("webtoon", "long-strip", "webcomic", "web-comic")
+            } -> ContentFormatKind.WEBTOON
+            normalizedKeys.any { it in setOf("oneshot", "one-shot") } -> ContentFormatKind.ONESHOT
+            normalizedKeys.any {
+                it in setOf("comic", "comics", "western", "graphic-novel", "bande-dessinee")
+            } -> ContentFormatKind.COMICS
+            normalizedKeys.any { it in setOf("novel", "light-novel", "web-novel") } -> ContentFormatKind.NOVEL
+            normalizedKeys.any {
+                it in setOf("manga", "doujinshi", "4-koma", "shounen", "seinen", "shoujo", "josei")
+            } -> ContentFormatKind.MANGA
+            "manhua" in sourceLower -> ContentFormatKind.MANHUA
+            "manhwa" in sourceLower || "asura" in sourceLower || "reaper" in sourceLower || "flame" in sourceLower -> {
+                ContentFormatKind.MANHWA
+            }
+            "webtoon" in sourceLower || "toonily" in sourceLower -> ContentFormatKind.WEBTOON
+            "comic" in sourceLower && "manga" !in sourceLower -> ContentFormatKind.COMICS
+            "manga" in sourceLower -> ContentFormatKind.MANGA
+            else -> ContentFormatKind.OTHER
+        }
+    }
+
     fun analyze(
         entries: List<TasteMangaInput>,
         historyEvents: List<TasteHistoryEvent>,
@@ -188,7 +330,7 @@ object ReadingTasteEngine {
 
         val recentCutoffMs = nowEpochMs - DAYS_WINDOW_RECENT * MILLIS_PER_DAY
 
-        // 1. Weighted Genre Affinity
+        // 1. Weighted Genre Affinity (excluding pure format/packaging tags)
         data class GenreAccumulator(
             val canonicalId: String,
             var displayName: String,
@@ -209,6 +351,7 @@ object ReadingTasteEngine {
             )
             val canonicalTags = entry.rawGenres
                 .mapNotNull { TagNormalizer.canonicalize(it) }
+                .filterNot { it.id in FORMAT_ONLY_TAG_IDS }
                 .distinctBy { it.id }
 
             for (tag in canonicalTags) {
@@ -249,23 +392,35 @@ object ReadingTasteEngine {
 
         val personaTags = topGenres.take(3).map { it.displayName }
 
-        // 2. Reading Activity & Streaks
+        // 2. Content Format / Type Breakdown (Manga, Manhwa, Manhua, Webtoon, etc.)
+        val formatBreakdown = computeFormatBreakdown(distinctEntries)
+
+        // 3. Reading Depth & Pace
+        val readingDepth = computeReadingDepth(distinctEntries, historyEvents)
+
+        // 4. Reading Activity, Streaks & Weekday Rhythm
         val activity = computeReadingActivity(
             historyEvents = historyEvents,
             nowEpochMs = nowEpochMs,
             zoneId = zoneId,
         )
 
-        // 3. Library Status Breakdown
+        // 5. Library Status Breakdown
         val statusBreakdown = computeStatusBreakdown(distinctEntries)
 
-        // 4. Top Sources
+        // 6. Top Sources
         val topSources = computeTopSources(distinctEntries)
 
-        // 5. Tracker Score Distribution (1..10)
+        // 7. Top Authors
+        val topAuthors = computeTopAuthors(distinctEntries)
+
+        // 8. Most Read Series
+        val mostReadTitles = computeMostReadTitles(distinctEntries)
+
+        // 9. Tracker Score Distribution (1..10)
         val scoreDistribution = computeScoreDistribution(distinctEntries)
 
-        // 6. Seed Titles for "Because you read [X]" (strictly SFW unless explicitly allowed)
+        // 10. Seed Titles for "Because you read [X]" (strictly SFW unless explicitly allowed)
         val seedTitles = distinctEntries
             .asSequence()
             .filter { allowNsfwSeeds || !it.isNsfw }
@@ -295,13 +450,137 @@ object ReadingTasteEngine {
             topGenres = topGenres,
             topAniListGenres = topAniListGenres,
             personaTags = personaTags,
+            formatBreakdown = formatBreakdown,
+            readingDepth = readingDepth,
             activity = activity,
             statusBreakdown = statusBreakdown,
             topSources = topSources,
+            topAuthors = topAuthors,
+            mostReadTitles = mostReadTitles,
             scoreDistribution = scoreDistribution,
             seedTitles = seedTitles,
             totalUniqueGenres = genreAcc.size,
         )
+    }
+
+    private fun computeFormatBreakdown(entries: List<TasteMangaInput>): List<FormatSlice> {
+        if (entries.isEmpty()) return emptyList()
+        val counts = LinkedHashMap<ContentFormatKind, Pair<Int, Int>>()
+        for (entry in entries) {
+            val kind = classifyFormat(entry.rawGenres, entry.sourceName)
+            val prev = counts[kind] ?: (0 to 0)
+            counts[kind] = (prev.first + 1) to (prev.second + entry.readCount.toInt().coerceAtLeast(0))
+        }
+        val total = entries.size.toFloat()
+        return counts.entries
+            .map { (kind, pair) ->
+                FormatSlice(
+                    kind = kind,
+                    titleCount = pair.first,
+                    readChapters = pair.second,
+                    shareFraction = (pair.first / total).coerceIn(0f, 1f),
+                )
+            }
+            .sortedWith(
+                compareByDescending<FormatSlice> { it.kind != ContentFormatKind.OTHER }
+                    .thenByDescending { it.titleCount }
+                    .thenByDescending { it.readChapters },
+            )
+    }
+
+    private fun computeReadingDepth(
+        entries: List<TasteMangaInput>,
+        historyEvents: List<TasteHistoryEvent>,
+    ): ReadingDepthStats {
+        if (entries.isEmpty()) return ReadingDepthStats()
+        val totalChapters = entries.sumOf { it.totalChapters.coerceAtLeast(0L) }.toInt()
+        val readChapters = entries.sumOf { it.readCount.coerceAtLeast(0L) }.toInt()
+        val unreadChapters = entries.sumOf { it.unreadCount.coerceAtLeast(0L) }.toInt()
+        val completionFraction = if (totalChapters > 0) {
+            (readChapters.toFloat() / totalChapters.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val startedEntries = entries.filter { it.hasStarted || it.readCount > 0L }
+        val avgPerStarted = if (startedEntries.isNotEmpty()) {
+            startedEntries.sumOf { it.readCount.coerceAtLeast(0L) }.toDouble() / startedEntries.size.toDouble()
+        } else {
+            0.0
+        }
+        val timedEvents = historyEvents.filter { it.readDurationMs > 0L }
+        val avgMinutesPerChapter = if (timedEvents.isNotEmpty()) {
+            val totalDurationMs = timedEvents.sumOf { it.readDurationMs }
+            (totalDurationMs / MILLIS_PER_MINUTE) / timedEvents.size.toDouble()
+        } else {
+            null
+        }
+        return ReadingDepthStats(
+            totalChapters = totalChapters,
+            readChapters = readChapters,
+            unreadChapters = unreadChapters,
+            completionFraction = completionFraction,
+            avgChaptersPerStartedTitle = avgPerStarted,
+            avgMinutesPerChapter = avgMinutesPerChapter,
+        )
+    }
+
+    private fun computeTopAuthors(entries: List<TasteMangaInput>): List<AuthorSlice> {
+        if (entries.isEmpty()) return emptyList()
+        data class AuthorAcc(
+            var displayName: String,
+            var titleCount: Int = 0,
+            var readChapters: Int = 0,
+        )
+
+        val accMap = LinkedHashMap<String, AuthorAcc>()
+        var attributedTitles = 0
+        for (entry in entries) {
+            val raw = entry.author?.trim().orEmpty()
+            if (raw.length < 2 || raw.lowercase(Locale.ROOT) in IGNORED_AUTHOR_LABELS) continue
+            val key = raw.lowercase(Locale.ROOT)
+            val acc = accMap.getOrPut(key) { AuthorAcc(displayName = raw) }
+            acc.titleCount += 1
+            acc.readChapters += entry.readCount.toInt().coerceAtLeast(0)
+            attributedTitles += 1
+        }
+        if (accMap.isEmpty() || attributedTitles == 0) return emptyList()
+        val total = attributedTitles.toFloat()
+        return accMap.values
+            .sortedWith(
+                compareByDescending<AuthorAcc> { it.titleCount }
+                    .thenByDescending { it.readChapters }
+                    .thenBy { it.displayName },
+            )
+            .take(6)
+            .map { acc ->
+                AuthorSlice(
+                    name = acc.displayName,
+                    titleCount = acc.titleCount,
+                    readChapters = acc.readChapters,
+                    shareFraction = (acc.titleCount / total).coerceIn(0f, 1f),
+                )
+            }
+    }
+
+    private fun computeMostReadTitles(entries: List<TasteMangaInput>): List<TopReadTitle> {
+        return entries
+            .asSequence()
+            .filter { it.readCount > 0L && it.title.isNotBlank() }
+            .sortedWith(compareByDescending<TasteMangaInput> { it.readCount }.thenBy { it.title })
+            .take(5)
+            .map { entry ->
+                val read = entry.readCount.toInt().coerceAtLeast(0)
+                val total = entry.totalChapters.toInt().coerceAtLeast(read)
+                val progress = if (total > 0) (read.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                TopReadTitle(
+                    mangaId = entry.mangaId,
+                    title = entry.title.trim(),
+                    readChapters = read,
+                    totalChapters = total,
+                    progressFraction = progress,
+                )
+            }
+            .toList()
     }
 
     private fun computeMangaWeight(
@@ -334,6 +613,7 @@ object ReadingTasteEngine {
         val countsByDate = HashMap<LocalDate, Int>()
         val durationByDate = HashMap<LocalDate, Long>()
         val hourCounts = IntArray(24)
+        val weekdayCounts = IntArray(8)
 
         for (event in validEvents) {
             val zdt = Instant.ofEpochMilli(event.readAtEpochMs).atZone(zoneId)
@@ -341,6 +621,7 @@ object ReadingTasteEngine {
             countsByDate[date] = (countsByDate[date] ?: 0) + 1
             durationByDate[date] = (durationByDate[date] ?: 0L) + event.readDurationMs.coerceAtLeast(0L)
             hourCounts[zdt.hour] += 1
+            weekdayCounts[zdt.dayOfWeek.value] += 1
         }
 
         val dailyBuckets = (DAYS_WINDOW_CHART - 1 downTo 0).map { offset ->
@@ -351,6 +632,25 @@ object ReadingTasteEngine {
                 chaptersRead = countsByDate[date] ?: 0,
                 readDurationMs = durationByDate[date] ?: 0L,
             )
+        }
+
+        val maxWeekday = (1..7).maxOfOrNull { weekdayCounts[it] } ?: 0
+        val weekdayBuckets = if (validEvents.isEmpty()) {
+            emptyList()
+        } else {
+            val denom = maxWeekday.coerceAtLeast(1).toFloat()
+            (1..7).map { dow ->
+                WeekdayBucket(
+                    dayOfWeek = dow,
+                    chaptersRead = weekdayCounts[dow],
+                    shareFraction = (weekdayCounts[dow] / denom).coerceIn(0f, 1f),
+                )
+            }
+        }
+        val peakDayOfWeek = if (validEvents.isEmpty()) {
+            null
+        } else {
+            (1..7).maxByOrNull { weekdayCounts[it] }
         }
 
         val sortedActiveDates = countsByDate.keys.sorted()
@@ -375,12 +675,15 @@ object ReadingTasteEngine {
 
         return ReadingActivityStats(
             dailyBuckets = dailyBuckets,
+            weekdayBuckets = weekdayBuckets,
             currentStreakDays = currentStreak,
             longestStreakDays = longestStreak,
             activeDaysLast30 = activeDaysLast30,
             chaptersLast14Days = dailyBuckets.sumOf { it.chaptersRead },
+            chaptersLast30Days = chaptersLast30,
             avgChaptersPerActiveDay = avgPerActiveDay,
             peakHourOfDay = peakHour,
+            peakDayOfWeek = peakDayOfWeek,
         )
     }
 

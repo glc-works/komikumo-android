@@ -41,13 +41,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import mihon.feature.discovery.AuthorSlice
+import mihon.feature.discovery.ContentFormatKind
+import mihon.feature.discovery.FormatSlice
 import mihon.feature.discovery.GenreAffinity
 import mihon.feature.discovery.LibraryStatusKind
 import mihon.feature.discovery.ReadingActivityStats
+import mihon.feature.discovery.ReadingDepthStats
 import mihon.feature.discovery.ReadingInsights
 import mihon.feature.discovery.ScoreBucket
 import mihon.feature.discovery.SourceSlice
 import mihon.feature.discovery.StatusSlice
+import mihon.feature.discovery.TopReadTitle
+import mihon.feature.discovery.WeekdayBucket
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
 import mihon.icons.materialsymbols.rounded.Explore
@@ -57,6 +63,7 @@ import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.QueryStats
 import mihon.icons.materialsymbols.rounded.Security
 import tachiyomi.presentation.core.components.material.padding
+import java.util.Locale
 import kotlin.math.roundToInt
 import mihon.i18n.fork.R as ForkR
 
@@ -198,22 +205,128 @@ private fun MetricPill(
 }
 
 @Composable
+fun FormatBreakdownCard(
+    formats: List<FormatSlice>,
+    modifier: Modifier = Modifier,
+) {
+    if (formats.isEmpty()) return
+
+    val formatColors = mapOf(
+        ContentFormatKind.MANGA to MaterialTheme.colorScheme.primary,
+        ContentFormatKind.MANHWA to MaterialTheme.colorScheme.secondary,
+        ContentFormatKind.MANHUA to MaterialTheme.colorScheme.tertiary,
+        ContentFormatKind.WEBTOON to MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+        ContentFormatKind.COMICS to MaterialTheme.colorScheme.secondary.copy(alpha = 0.72f),
+        ContentFormatKind.ONESHOT to MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f),
+        ContentFormatKind.NOVEL to MaterialTheme.colorScheme.inversePrimary,
+        ContentFormatKind.OTHER to MaterialTheme.colorScheme.outline,
+    )
+
+    InfographicSectionCard(
+        title = stringResource(ForkR.string.stats_format_breakdown_title),
+        subtitle = stringResource(ForkR.string.stats_format_breakdown_subtitle),
+        modifier = modifier,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(50)),
+            ) {
+                val gapPx = if (formats.size > 1) 2.dp.toPx() else 0f
+                val totalGap = gapPx * (formats.size - 1).coerceAtLeast(0)
+                val usableWidth = (size.width - totalGap).coerceAtLeast(0f)
+                var x = 0f
+                formats.forEach { slice ->
+                    val w = (usableWidth * slice.shareFraction).coerceAtLeast(4.dp.toPx())
+                    drawRect(
+                        color = formatColors[slice.kind] ?: Color.Gray,
+                        topLeft = Offset(x, 0f),
+                        size = Size(w.coerceAtMost(size.width - x), size.height),
+                    )
+                    x += w + gapPx
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                formats.forEach { slice ->
+                    val label = formatLabel(slice.kind)
+                    val color = formatColors[slice.kind] ?: Color.Gray
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(color),
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${(slice.shareFraction * 100f).roundToInt()}% · " +
+                                stringResource(ForkR.string.stats_genre_meta, slice.titleCount, slice.readChapters),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun formatLabel(kind: ContentFormatKind): String = when (kind) {
+    ContentFormatKind.MANGA -> stringResource(ForkR.string.stats_format_manga)
+    ContentFormatKind.MANHWA -> stringResource(ForkR.string.stats_format_manhwa)
+    ContentFormatKind.MANHUA -> stringResource(ForkR.string.stats_format_manhua)
+    ContentFormatKind.WEBTOON -> stringResource(ForkR.string.stats_format_webtoon)
+    ContentFormatKind.COMICS -> stringResource(ForkR.string.stats_format_comics)
+    ContentFormatKind.ONESHOT -> stringResource(ForkR.string.stats_format_oneshot)
+    ContentFormatKind.NOVEL -> stringResource(ForkR.string.stats_format_novel)
+    ContentFormatKind.OTHER -> stringResource(ForkR.string.stats_format_other)
+}
+
+@Composable
 fun GenreBreakdownCard(
     genres: List<GenreAffinity>,
     onGenreClick: (GenreAffinity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (genres.isEmpty()) return
-
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val visibleGenres = if (expanded) genres else genres.take(6)
-    val maxWeight = genres.first().weight.coerceAtLeast(1e-9)
-
     InfographicSectionCard(
         title = stringResource(ForkR.string.stats_top_genres_title),
         subtitle = stringResource(ForkR.string.stats_top_genres_subtitle),
         modifier = modifier,
     ) {
+        if (genres.isEmpty()) {
+            Text(
+                text = stringResource(ForkR.string.stats_top_genres_empty_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@InfographicSectionCard
+        }
+
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        val visibleGenres = if (expanded) genres else genres.take(6)
+        val maxWeight = genres.first().weight.coerceAtLeast(1e-9)
+
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             visibleGenres.forEachIndexed { index, genre ->
                 val barFraction = (genre.weight / maxWeight).toFloat().coerceIn(0.06f, 1f)
@@ -307,6 +420,118 @@ fun GenreBreakdownCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ReadingDepthCard(
+    depth: ReadingDepthStats,
+    chaptersLast30Days: Int,
+    modifier: Modifier = Modifier,
+) {
+    if (depth.totalChapters <= 0 && depth.readChapters <= 0) return
+
+    val completionPct = (depth.completionFraction * 100f).roundToInt()
+
+    InfographicSectionCard(
+        title = stringResource(ForkR.string.stats_depth_title),
+        modifier = modifier,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(ForkR.string.stats_depth_completion_rate),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = "$completionPct% (${depth.readChapters} / ${depth.totalChapters})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                HorizontalProgressTrack(
+                    fraction = depth.completionFraction.coerceIn(0f, 1f),
+                    barColor = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DepthStatTile(
+                    value = depth.unreadChapters.toString(),
+                    label = stringResource(ForkR.string.stats_depth_unread_backlog),
+                    modifier = Modifier.weight(1f),
+                )
+                DepthStatTile(
+                    value = String.format(Locale.ENGLISH, "%.1f", depth.avgChaptersPerStartedTitle),
+                    label = stringResource(ForkR.string.stats_depth_avg_per_title),
+                    modifier = Modifier.weight(1f),
+                )
+                depth.avgMinutesPerChapter?.let { avgMin ->
+                    DepthStatTile(
+                        value = String.format(Locale.ENGLISH, "%.1fm", avgMin),
+                        label = stringResource(ForkR.string.stats_depth_avg_pace),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            if (chaptersLast30Days > 0) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MetricPill(
+                        label = stringResource(ForkR.string.stats_depth_chapters_30d, chaptersLast30Days),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DepthStatTile(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -421,9 +646,98 @@ fun ReadingActivityChartCard(
                         ),
                     )
                 }
+                activity.peakDayOfWeek?.let { dow ->
+                    MetricPill(
+                        label = stringResource(ForkR.string.stats_weekday_peak, weekdayShortLabel(dow)),
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+fun WeekdayRhythmCard(
+    buckets: List<WeekdayBucket>,
+    peakDayOfWeek: Int?,
+    modifier: Modifier = Modifier,
+) {
+    if (buckets.isEmpty()) return
+
+    val peakColor = MaterialTheme.colorScheme.primary
+    val activeColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f)
+    val idleColor = MaterialTheme.colorScheme.surfaceContainerHighest
+
+    InfographicSectionCard(
+        title = stringResource(ForkR.string.stats_weekday_rhythm_title),
+        subtitle = peakDayOfWeek?.let {
+            stringResource(ForkR.string.stats_weekday_peak, weekdayShortLabel(it))
+        },
+        modifier = modifier,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(78.dp),
+            ) {
+                val count = buckets.size
+                val gap = 10.dp.toPx()
+                val totalGap = gap * (count - 1).coerceAtLeast(0)
+                val barWidth = ((size.width - totalGap) / count.coerceAtLeast(1)).coerceAtLeast(8f)
+
+                buckets.forEachIndexed { index, bucket ->
+                    val left = index * (barWidth + gap)
+                    val barHeight = if (bucket.chaptersRead > 0) {
+                        (bucket.shareFraction * (size.height - 6.dp.toPx())).coerceAtLeast(8.dp.toPx())
+                    } else {
+                        4.dp.toPx()
+                    }
+                    val color = when {
+                        bucket.chaptersRead == 0 -> idleColor
+                        bucket.dayOfWeek == peakDayOfWeek -> peakColor
+                        else -> activeColor
+                    }
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(left, size.height - barHeight),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                buckets.forEach { bucket ->
+                    val isPeak = bucket.dayOfWeek == peakDayOfWeek && bucket.chaptersRead > 0
+                    Text(
+                        text = weekdayShortLabel(bucket.dayOfWeek),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isPeak) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun weekdayShortLabel(dayOfWeek: Int): String = when (dayOfWeek) {
+    1 -> stringResource(ForkR.string.stats_weekday_mon)
+    2 -> stringResource(ForkR.string.stats_weekday_tue)
+    3 -> stringResource(ForkR.string.stats_weekday_wed)
+    4 -> stringResource(ForkR.string.stats_weekday_thu)
+    5 -> stringResource(ForkR.string.stats_weekday_fri)
+    6 -> stringResource(ForkR.string.stats_weekday_sat)
+    else -> stringResource(ForkR.string.stats_weekday_sun)
 }
 
 @Composable
@@ -521,6 +835,118 @@ fun LibraryStatusDonutCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MostReadTitlesCard(
+    titles: List<TopReadTitle>,
+    modifier: Modifier = Modifier,
+) {
+    if (titles.isEmpty()) return
+
+    val maxRead = titles.first().readChapters.coerceAtLeast(1)
+
+    InfographicSectionCard(
+        title = stringResource(ForkR.string.stats_most_read_title),
+        modifier = modifier,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            titles.forEachIndexed { index, item ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "#${index + 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(
+                                ForkR.string.stats_most_read_progress,
+                                item.readChapters,
+                                item.totalChapters,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    HorizontalProgressTrack(
+                        fraction = (item.readChapters.toFloat() / maxRead.toFloat()).coerceIn(0.06f, 1f),
+                        barColor = MaterialTheme.colorScheme.tertiary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TopAuthorsCard(
+    authors: List<AuthorSlice>,
+    modifier: Modifier = Modifier,
+) {
+    if (authors.isEmpty()) return
+
+    val maxCount = authors.first().titleCount.coerceAtLeast(1)
+
+    InfographicSectionCard(
+        title = stringResource(ForkR.string.stats_top_authors_title),
+        modifier = modifier,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            authors.forEach { author ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = author.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(
+                                ForkR.string.stats_genre_meta,
+                                author.titleCount,
+                                author.readChapters,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    HorizontalProgressTrack(
+                        fraction = (author.titleCount.toFloat() / maxCount.toFloat()).coerceIn(0.06f, 1f),
+                        barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
                 }
             }
         }

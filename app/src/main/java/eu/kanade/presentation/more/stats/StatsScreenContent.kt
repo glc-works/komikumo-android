@@ -15,14 +15,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.stats.components.DiscoverForYouShortcutCard
+import eu.kanade.presentation.more.stats.components.FormatBreakdownCard
 import eu.kanade.presentation.more.stats.components.GenreBreakdownCard
 import eu.kanade.presentation.more.stats.components.LibraryStatusDonutCard
+import eu.kanade.presentation.more.stats.components.MostReadTitlesCard
 import eu.kanade.presentation.more.stats.components.ReadingActivityChartCard
+import eu.kanade.presentation.more.stats.components.ReadingDepthCard
 import eu.kanade.presentation.more.stats.components.ScoreDistributionCard
 import eu.kanade.presentation.more.stats.components.StatsItem
 import eu.kanade.presentation.more.stats.components.StatsOverviewItem
 import eu.kanade.presentation.more.stats.components.TastePersonaHeroCard
+import eu.kanade.presentation.more.stats.components.TopAuthorsCard
 import eu.kanade.presentation.more.stats.components.TopSourcesCard
+import eu.kanade.presentation.more.stats.components.WeekdayRhythmCard
 import eu.kanade.presentation.more.stats.data.StatsData
 import eu.kanade.presentation.util.toDurationString
 import mihon.feature.discovery.GenreAffinity
@@ -58,7 +63,12 @@ fun StatsScreenContent(
         item(key = "overview") {
             OverviewSection(state.overview)
         }
-        if (state.insights.topGenres.isNotEmpty()) {
+        if (state.insights.formatBreakdown.isNotEmpty()) {
+            item(key = "format_breakdown") {
+                FormatBreakdownCard(formats = state.insights.formatBreakdown)
+            }
+        }
+        if (state.insights.topGenres.isNotEmpty() || state.overview.libraryMangaCount > 0) {
             item(key = "top_genres") {
                 GenreBreakdownCard(
                     genres = state.insights.topGenres,
@@ -66,8 +76,24 @@ fun StatsScreenContent(
                 )
             }
         }
+        if (state.insights.readingDepth.totalChapters > 0 || state.insights.readingDepth.readChapters > 0) {
+            item(key = "reading_depth") {
+                ReadingDepthCard(
+                    depth = state.insights.readingDepth,
+                    chaptersLast30Days = state.insights.activity.chaptersLast30Days,
+                )
+            }
+        }
         item(key = "reading_activity") {
             ReadingActivityChartCard(activity = state.insights.activity)
+        }
+        if (state.insights.activity.weekdayBuckets.isNotEmpty()) {
+            item(key = "weekday_rhythm") {
+                WeekdayRhythmCard(
+                    buckets = state.insights.activity.weekdayBuckets,
+                    peakDayOfWeek = state.insights.activity.peakDayOfWeek,
+                )
+            }
         }
         if (state.insights.statusBreakdown.isNotEmpty()) {
             item(key = "library_breakdown") {
@@ -77,11 +103,21 @@ fun StatsScreenContent(
                 )
             }
         }
+        if (state.insights.mostReadTitles.isNotEmpty()) {
+            item(key = "most_read_titles") {
+                MostReadTitlesCard(titles = state.insights.mostReadTitles)
+            }
+        }
         item(key = "titles") {
             TitlesStats(state.titles)
         }
         item(key = "chapters") {
             ChapterStats(state.chapters)
+        }
+        if (state.insights.topAuthors.isNotEmpty()) {
+            item(key = "top_authors") {
+                TopAuthorsCard(authors = state.insights.topAuthors)
+            }
         }
         if (state.insights.topSources.isNotEmpty()) {
             item(key = "top_sources") {
