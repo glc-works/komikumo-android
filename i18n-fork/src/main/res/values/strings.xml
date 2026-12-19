@@ -704,4 +704,15 @@
     <string name="deeplink_repo_added">Added source repo: %1$s</string>
     <string name="deeplink_repo_open_stores">Opening source repos…</string>
     <string name="deeplink_searching_title">Searching “%1$s”…</string>
+    <string name="manga_detail_tab_chapters">Chapters</string>
+    <string name="manga_detail_tab_community">Community</string>
+    <string name="manga_detail_tab_similar">Similar</string>
+    <string name="manga_chapter_filter_all">All</string>
+    <string name="manga_chapter_filter_unread">Unread</string>
+    <string name="manga_chapter_filter_unread_count">Unread (%1$d)</string>
+    <string name="manga_chapter_filter_latest">Latest</string>
+    <string name="manga_chapters_show_all">Show all %1$d chapters</string>
+    <string name="manga_chapters_collapse">Collapse chapters</string>
+    <string name="manga_chapters_unread_empty">All chapters are read!</string>
+    <string name="manga_recommendations_empty">No similar titles found for this series yet.</string>
 </resources>

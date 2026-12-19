@@ -370,4 +370,77 @@ class ComposeUiSmokeTest {
         composeRule.onNodeWithText("Ch. 43 comments").assertDoesNotExist()
         org.junit.Assert.assertEquals(42.0, openedChapter)
     }
+
+    @Test
+    fun mangaDetailTabsQuickFiltersAndExpandToggleWorkCleanly() {
+        var pickedTab: eu.kanade.presentation.manga.components.MangaDetailSectionTab? = null
+        var pickedFilter: mihon.feature.manga.ChapterQuickFilter? = null
+        var expandToggled = false
+        var pickedSimilar: String? = null
+
+        composeRule.setContent {
+            MaterialTheme {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    eu.kanade.presentation.manga.components.MangaDetailTabBar(
+                        selectedTab = eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS,
+                        chapterCount = 240,
+                        enabled = true,
+                        onSelectTab = { pickedTab = it },
+                    )
+                    eu.kanade.presentation.manga.components.ChapterHeader(
+                        enabled = true,
+                        chapterCount = 240,
+                        missingChapterCount = 0,
+                        onClick = {},
+                        readingProgress = mihon.feature.manga.MangaReadingProgress(totalCount = 240, readCount = 228),
+                        quickFilter = mihon.feature.manga.ChapterQuickFilter.ALL,
+                        onSelectQuickFilter = { pickedFilter = it },
+                    )
+                    eu.kanade.presentation.manga.components.MangaChaptersExpandToggle(
+                        isExpanded = false,
+                        totalChapterCount = 240,
+                        onToggle = { expandToggled = true },
+                    )
+                    eu.kanade.presentation.manga.components.MangaSimilarGridContent(
+                        recommendations = listOf(
+                            mihon.feature.manga.MangaRecommendation(
+                                id = 101,
+                                title = "Omniscient Reader",
+                                coverUrl = null,
+                                meanScore = 88,
+                            ),
+                        ),
+                        isLoading = false,
+                        onRecommendationClick = { pickedSimilar = it },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Chapters").assertIsDisplayed()
+        composeRule.onNodeWithText("Community").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            eu.kanade.presentation.manga.components.MangaDetailSectionTab.COMMUNITY,
+            pickedTab,
+        )
+        composeRule.onNodeWithText("Similar").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(
+            eu.kanade.presentation.manga.components.MangaDetailSectionTab.SIMILAR,
+            pickedTab,
+        )
+        composeRule.onNodeWithText("Unread (12)").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(mihon.feature.manga.ChapterQuickFilter.UNREAD, pickedFilter)
+        composeRule.onNodeWithText("Latest").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(mihon.feature.manga.ChapterQuickFilter.LATEST, pickedFilter)
+        composeRule.onNodeWithText("Show all 240 chapters").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected expand toggle callback", expandToggled)
+        composeRule.onNodeWithText("Omniscient Reader").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals("Omniscient Reader", pickedSimilar)
+    }
 }

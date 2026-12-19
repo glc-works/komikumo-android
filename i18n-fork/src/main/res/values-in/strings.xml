@@ -703,4 +703,15 @@
     <string name="deeplink_repo_added">Repo sumber ditambahkan: %1$s</string>
     <string name="deeplink_repo_open_stores">Membuka repo sumber…</string>
     <string name="deeplink_searching_title">Mencari “%1$s”…</string>
+    <string name="manga_detail_tab_chapters">Chapter</string>
+    <string name="manga_detail_tab_community">Komunitas</string>
+    <string name="manga_detail_tab_similar">Serupa</string>
+    <string name="manga_chapter_filter_all">Semua</string>
+    <string name="manga_chapter_filter_unread">Belum dibaca</string>
+    <string name="manga_chapter_filter_unread_count">Belum dibaca (%1$d)</string>
+    <string name="manga_chapter_filter_latest">Terbaru</string>
+    <string name="manga_chapters_show_all">Lihat semua %1$d chapter</string>
+    <string name="manga_chapters_collapse">Ringkas daftar chapter</string>
+    <string name="manga_chapters_unread_empty">Semua chapter sudah dibaca!</string>
+    <string name="manga_recommendations_empty">Belum ada rekomendasi judul serupa untuk seri ini.</string>
 </resources>

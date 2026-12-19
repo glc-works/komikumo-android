@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastMap
@@ -335,13 +336,45 @@ private fun MangaScreenSmallImpl(
             third = state.isAnySelected,
         )
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val profileState by context.appGraph.profileManager.state.collectAsState()
+    val showPublicSocialTabs = remember(state.manga, profileState.activeProfile) {
+        mihon.feature.social.CatalogContributionMapper.isPublicIndexableManga(
+            state.manga,
+            profileState.activeProfile,
+        )
+    }
+    var selectedTab by rememberSaveable(state.manga.id) {
+        mutableStateOf(eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS)
+    }
+    val effectiveTab = if (showPublicSocialTabs) {
+        selectedTab
+    } else {
+        eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS
+    }
     var chapterSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var chapterSearchQuery by rememberSaveable { mutableStateOf("") }
+    var quickFilter by rememberSaveable(state.manga.id) {
+        mutableStateOf(mihon.feature.manga.ChapterQuickFilter.ALL)
+    }
+    var chaptersExpanded by rememberSaveable(state.manga.id) { mutableStateOf(false) }
     val readingProgress = remember(state.chapters) {
         mihon.feature.manga.MangaChapterInsights.computeReadingProgress(state.chapters.map { it.chapter })
     }
-    val displayedListItems = remember(listItem, chapterSearchQuery) {
-        mihon.feature.manga.MangaChapterInsights.filterChapterList(listItem, chapterSearchQuery)
+    val quickFilteredItems = remember(listItem, quickFilter) {
+        mihon.feature.manga.MangaChapterInsights.applyQuickFilter(listItem, quickFilter)
+    }
+    val displayedListItems = remember(quickFilteredItems, chapterSearchQuery) {
+        mihon.feature.manga.MangaChapterInsights.filterChapterList(quickFilteredItems, chapterSearchQuery)
+    }
+    val chapterWindow = remember(displayedListItems, chaptersExpanded, chapterSearchQuery, isAnySelected, quickFilter) {
+        mihon.feature.manga.MangaChapterInsights.sliceChapterWindow(
+            items = displayedListItems,
+            isExpanded = chaptersExpanded,
+            forceExpanded = chapterSearchQuery.isNotBlank() ||
+                isAnySelected ||
+                quickFilter == mihon.feature.manga.ChapterQuickFilter.LATEST,
+        )
     }
     val sortedScanlators = remember(state.availableScanlators) {
         state.availableScanlators.filter { it.isNotBlank() }.sorted()
@@ -359,6 +392,13 @@ private fun MangaScreenSmallImpl(
     BackHandler(enabled = !isAnySelected && chapterSearchExpanded) {
         chapterSearchQuery = ""
         chapterSearchExpanded = false
+    }
+    BackHandler(
+        enabled = !isAnySelected &&
+            !chapterSearchExpanded &&
+            effectiveTab != eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS,
+    ) {
+        selectedTab = eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS
     }
 
     Scaffold(
@@ -416,7 +456,9 @@ private fun MangaScreenSmallImpl(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            val isFABVisible = state.hasUnreadChapters && !isAnySelected
+            val isFABVisible = state.hasUnreadChapters &&
+                !isAnySelected &&
+                effectiveTab == eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS
             SmallExtendedFloatingActionButton(
                 text = {
                     Text(
@@ -478,7 +520,6 @@ private fun MangaScreenSmallImpl(
                         key = MangaScreenItem.ACTION_ROW,
                         contentType = MangaScreenItem.ACTION_ROW,
                     ) {
-                        val context = androidx.compose.ui.platform.LocalContext.current
                         val syncStatus by context.appGraph.syncCoordinator.status.collectAsState()
                         val effectiveTrackingCount = state.trackingCount +
                             if (syncStatus.isConnected && state.manga.favorite) 1 else 0
@@ -512,47 +553,6 @@ private fun MangaScreenSmallImpl(
                     }
 
                     item(
-                        key = MangaScreenItem.CHAPTER_HEADER,
-                        contentType = MangaScreenItem.CHAPTER_HEADER,
-                    ) {
-                        ChapterHeader(
-                            enabled = !isAnySelected,
-                            chapterCount = chapters.size,
-                            missingChapterCount = state.missingChapterCount,
-                            onClick = onFilterClicked,
-                            readingProgress = readingProgress,
-                            searchQuery = chapterSearchQuery,
-                            onSearchQueryChange = { chapterSearchQuery = it },
-                            isSearchExpanded = chapterSearchExpanded,
-                            onToggleSearch = {
-                                if (chapterSearchExpanded) {
-                                    chapterSearchQuery = ""
-                                }
-                                chapterSearchExpanded = !chapterSearchExpanded
-                            },
-                            matchedCount = displayedListItems.count { it is ChapterList.Item },
-                            availableScanlators = sortedScanlators,
-                            activeSingleScanlator = activeSingleScanlator,
-                            isScanlatorFilterActive = state.scanlatorFilterActive,
-                            onSelectScanlator = onSelectQuickScanlator,
-                        )
-                    }
-
-                    sharedChapterItems(
-                        manga = state.manga,
-                        chapters = displayedListItems,
-                        isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
-                        chapterSwipeStartAction = chapterSwipeStartAction,
-                        chapterSwipeEndAction = chapterSwipeEndAction,
-                        onChapterClicked = onChapterClicked,
-                        onDownloadChapter = onDownloadChapter,
-                        downloadProgressProvider = downloadProgressProvider,
-                        onChapterSelected = onChapterSelected,
-                        onChapterSwipe = onChapterSwipe,
-                        thumbnailRatio = state.chapterThumbnailRatio,
-                    )
-
-                    item(
                         key = "manga_fallback_sources",
                         contentType = "manga_fallback_sources",
                     ) {
@@ -562,23 +562,128 @@ private fun MangaScreenSmallImpl(
                         )
                     }
 
-                    item(
-                        key = "manga_recommendations",
-                        contentType = "manga_recommendations",
-                    ) {
-                        eu.kanade.presentation.manga.components.MangaRecommendationsRow(
-                            mangaTitle = state.manga.title,
-                            onRecommendationClick = { title -> onSearch(title, true) },
-                        )
+                    if (showPublicSocialTabs) {
+                        item(
+                            key = "manga_detail_tab_bar",
+                            contentType = "manga_detail_tab_bar",
+                        ) {
+                            eu.kanade.presentation.manga.components.MangaDetailTabBar(
+                                selectedTab = effectiveTab,
+                                chapterCount = chapters.size,
+                                enabled = !isAnySelected,
+                                onSelectTab = { selectedTab = it },
+                            )
+                        }
                     }
 
-                    item(
-                        key = "manga_community_section",
-                        contentType = "manga_community_section",
-                    ) {
-                        eu.kanade.presentation.manga.components.MangaCommunitySection(
-                            manga = state.manga,
-                        )
+                    when (effectiveTab) {
+                        eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS -> {
+                            item(
+                                key = MangaScreenItem.CHAPTER_HEADER,
+                                contentType = MangaScreenItem.CHAPTER_HEADER,
+                            ) {
+                                ChapterHeader(
+                                    enabled = !isAnySelected,
+                                    chapterCount = chapters.size,
+                                    missingChapterCount = state.missingChapterCount,
+                                    onClick = onFilterClicked,
+                                    readingProgress = readingProgress,
+                                    searchQuery = chapterSearchQuery,
+                                    onSearchQueryChange = { chapterSearchQuery = it },
+                                    isSearchExpanded = chapterSearchExpanded,
+                                    onToggleSearch = {
+                                        if (chapterSearchExpanded) {
+                                            chapterSearchQuery = ""
+                                        }
+                                        chapterSearchExpanded = !chapterSearchExpanded
+                                    },
+                                    matchedCount = displayedListItems.count { it is ChapterList.Item },
+                                    availableScanlators = sortedScanlators,
+                                    activeSingleScanlator = activeSingleScanlator,
+                                    isScanlatorFilterActive = state.scanlatorFilterActive,
+                                    onSelectScanlator = onSelectQuickScanlator,
+                                    quickFilter = quickFilter,
+                                    onSelectQuickFilter = { nextFilter ->
+                                        quickFilter = nextFilter
+                                        chaptersExpanded = false
+                                    },
+                                )
+                            }
+
+                            if (
+                                quickFilter == mihon.feature.manga.ChapterQuickFilter.UNREAD &&
+                                chapterWindow.visibleItems.isEmpty() &&
+                                chapterSearchQuery.isBlank()
+                            ) {
+                                item(
+                                    key = "manga_unread_empty",
+                                    contentType = "manga_unread_empty",
+                                ) {
+                                    Text(
+                                        text = androidx.compose.ui.res.stringResource(
+                                            mihon.i18n.fork.R.string.manga_chapters_unread_empty,
+                                        ),
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                                    )
+                                }
+                            } else {
+                                sharedChapterItems(
+                                    manga = state.manga,
+                                    chapters = chapterWindow.visibleItems,
+                                    isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
+                                    chapterSwipeStartAction = chapterSwipeStartAction,
+                                    chapterSwipeEndAction = chapterSwipeEndAction,
+                                    onChapterClicked = onChapterClicked,
+                                    onDownloadChapter = onDownloadChapter,
+                                    downloadProgressProvider = downloadProgressProvider,
+                                    onChapterSelected = onChapterSelected,
+                                    onChapterSwipe = onChapterSwipe,
+                                    thumbnailRatio = state.chapterThumbnailRatio,
+                                )
+                            }
+
+                            if (chapterWindow.canToggleExpand) {
+                                item(
+                                    key = "manga_chapters_expand_toggle",
+                                    contentType = "manga_chapters_expand_toggle",
+                                ) {
+                                    eu.kanade.presentation.manga.components.MangaChaptersExpandToggle(
+                                        isExpanded = chaptersExpanded,
+                                        totalChapterCount = chapterWindow.totalChapterCount,
+                                        onToggle = { chaptersExpanded = !chaptersExpanded },
+                                    )
+                                }
+                            }
+                        }
+
+                        eu.kanade.presentation.manga.components.MangaDetailSectionTab.COMMUNITY -> {
+                            item(
+                                key = "manga_community_section",
+                                contentType = "manga_community_section",
+                            ) {
+                                eu.kanade.presentation.manga.components.MangaCommunitySection(
+                                    manga = state.manga,
+                                    showTopDivider = false,
+                                )
+                            }
+                        }
+
+                        eu.kanade.presentation.manga.components.MangaDetailSectionTab.SIMILAR -> {
+                            item(
+                                key = "manga_similar_section",
+                                contentType = "manga_similar_section",
+                            ) {
+                                eu.kanade.presentation.manga.components.MangaSimilarSection(
+                                    manga = state.manga,
+                                    onRecommendationClick = { title -> onSearch(title, true) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -648,13 +753,45 @@ fun MangaScreenLargeImpl(
             third = state.isAnySelected,
         )
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val profileState by context.appGraph.profileManager.state.collectAsState()
+    val showPublicSocialTabs = remember(state.manga, profileState.activeProfile) {
+        mihon.feature.social.CatalogContributionMapper.isPublicIndexableManga(
+            state.manga,
+            profileState.activeProfile,
+        )
+    }
+    var selectedTab by rememberSaveable(state.manga.id) {
+        mutableStateOf(eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS)
+    }
+    val effectiveTab = if (showPublicSocialTabs) {
+        selectedTab
+    } else {
+        eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS
+    }
     var chapterSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var chapterSearchQuery by rememberSaveable { mutableStateOf("") }
+    var quickFilter by rememberSaveable(state.manga.id) {
+        mutableStateOf(mihon.feature.manga.ChapterQuickFilter.ALL)
+    }
+    var chaptersExpanded by rememberSaveable(state.manga.id) { mutableStateOf(false) }
     val readingProgress = remember(state.chapters) {
         mihon.feature.manga.MangaChapterInsights.computeReadingProgress(state.chapters.map { it.chapter })
     }
-    val displayedListItems = remember(listItem, chapterSearchQuery) {
-        mihon.feature.manga.MangaChapterInsights.filterChapterList(listItem, chapterSearchQuery)
+    val quickFilteredItems = remember(listItem, quickFilter) {
+        mihon.feature.manga.MangaChapterInsights.applyQuickFilter(listItem, quickFilter)
+    }
+    val displayedListItems = remember(quickFilteredItems, chapterSearchQuery) {
+        mihon.feature.manga.MangaChapterInsights.filterChapterList(quickFilteredItems, chapterSearchQuery)
+    }
+    val chapterWindow = remember(displayedListItems, chaptersExpanded, chapterSearchQuery, isAnySelected, quickFilter) {
+        mihon.feature.manga.MangaChapterInsights.sliceChapterWindow(
+            items = displayedListItems,
+            isExpanded = chaptersExpanded,
+            forceExpanded = chapterSearchQuery.isNotBlank() ||
+                isAnySelected ||
+                quickFilter == mihon.feature.manga.ChapterQuickFilter.LATEST,
+        )
     }
     val sortedScanlators = remember(state.availableScanlators) {
         state.availableScanlators.filter { it.isNotBlank() }.sorted()
@@ -677,6 +814,13 @@ fun MangaScreenLargeImpl(
     BackHandler(enabled = !isAnySelected && chapterSearchExpanded) {
         chapterSearchQuery = ""
         chapterSearchExpanded = false
+    }
+    BackHandler(
+        enabled = !isAnySelected &&
+            !chapterSearchExpanded &&
+            effectiveTab != eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS,
+    ) {
+        selectedTab = eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS
     }
 
     Scaffold(
@@ -726,7 +870,9 @@ fun MangaScreenLargeImpl(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            val isFABVisible = state.hasUnreadChapters && !isAnySelected
+            val isFABVisible = state.hasUnreadChapters &&
+                !isAnySelected &&
+                effectiveTab == eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS
             SmallExtendedFloatingActionButton(
                 text = {
                     Text(
@@ -776,8 +922,7 @@ fun MangaScreenLargeImpl(
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
                         )
-                        val syncStatus by androidx.compose.ui.platform.LocalContext.current
-                            .appGraph.syncCoordinator.status.collectAsState()
+                        val syncStatus by context.appGraph.syncCoordinator.status.collectAsState()
                         val effectiveTrackingCount = state.trackingCount +
                             if (syncStatus.isConnected && state.manga.favorite) 1 else 0
                         MangaActionRow(
@@ -801,6 +946,10 @@ fun MangaScreenLargeImpl(
                             onCopyTagToClipboard = onCopyTagToClipboard,
                             onEditNotes = onEditNotesClicked,
                         )
+                        eu.kanade.presentation.manga.components.MangaFallbackSourceBanner(
+                            mangaId = state.manga.id,
+                            onOpenFallback = { fallbackTitle -> onSearch(fallbackTitle, true) },
+                        )
                     }
                 },
                 endContent = {
@@ -816,54 +965,129 @@ fun MangaScreenLargeImpl(
                                 bottom = contentPadding.calculateBottomPadding(),
                             ),
                         ) {
-                            item(
-                                key = MangaScreenItem.CHAPTER_HEADER,
-                                contentType = MangaScreenItem.CHAPTER_HEADER,
-                            ) {
-                                ChapterHeader(
-                                    enabled = !isAnySelected,
-                                    chapterCount = chapters.size,
-                                    missingChapterCount = state.missingChapterCount,
-                                    onClick = onFilterButtonClicked,
-                                    readingProgress = readingProgress,
-                                    searchQuery = chapterSearchQuery,
-                                    onSearchQueryChange = { chapterSearchQuery = it },
-                                    isSearchExpanded = chapterSearchExpanded,
-                                    onToggleSearch = {
-                                        if (chapterSearchExpanded) {
-                                            chapterSearchQuery = ""
-                                        }
-                                        chapterSearchExpanded = !chapterSearchExpanded
-                                    },
-                                    matchedCount = displayedListItems.count { it is ChapterList.Item },
-                                    availableScanlators = sortedScanlators,
-                                    activeSingleScanlator = activeSingleScanlator,
-                                    isScanlatorFilterActive = state.scanlatorFilterActive,
-                                    onSelectScanlator = onSelectQuickScanlator,
-                                )
+                            if (showPublicSocialTabs) {
+                                item(
+                                    key = "manga_detail_tab_bar",
+                                    contentType = "manga_detail_tab_bar",
+                                ) {
+                                    eu.kanade.presentation.manga.components.MangaDetailTabBar(
+                                        selectedTab = effectiveTab,
+                                        chapterCount = chapters.size,
+                                        enabled = !isAnySelected,
+                                        onSelectTab = { selectedTab = it },
+                                    )
+                                }
                             }
 
-                            sharedChapterItems(
-                                manga = state.manga,
-                                chapters = displayedListItems,
-                                isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
-                                chapterSwipeStartAction = chapterSwipeStartAction,
-                                chapterSwipeEndAction = chapterSwipeEndAction,
-                                onChapterClicked = onChapterClicked,
-                                onDownloadChapter = onDownloadChapter,
-                                downloadProgressProvider = downloadProgressProvider,
-                                onChapterSelected = onChapterSelected,
-                                onChapterSwipe = onChapterSwipe,
-                                thumbnailRatio = state.chapterThumbnailRatio,
-                            )
+                            when (effectiveTab) {
+                                eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS -> {
+                                    item(
+                                        key = MangaScreenItem.CHAPTER_HEADER,
+                                        contentType = MangaScreenItem.CHAPTER_HEADER,
+                                    ) {
+                                        ChapterHeader(
+                                            enabled = !isAnySelected,
+                                            chapterCount = chapters.size,
+                                            missingChapterCount = state.missingChapterCount,
+                                            onClick = onFilterButtonClicked,
+                                            readingProgress = readingProgress,
+                                            searchQuery = chapterSearchQuery,
+                                            onSearchQueryChange = { chapterSearchQuery = it },
+                                            isSearchExpanded = chapterSearchExpanded,
+                                            onToggleSearch = {
+                                                if (chapterSearchExpanded) {
+                                                    chapterSearchQuery = ""
+                                                }
+                                                chapterSearchExpanded = !chapterSearchExpanded
+                                            },
+                                            matchedCount = displayedListItems.count { it is ChapterList.Item },
+                                            availableScanlators = sortedScanlators,
+                                            activeSingleScanlator = activeSingleScanlator,
+                                            isScanlatorFilterActive = state.scanlatorFilterActive,
+                                            onSelectScanlator = onSelectQuickScanlator,
+                                            quickFilter = quickFilter,
+                                            onSelectQuickFilter = { nextFilter ->
+                                                quickFilter = nextFilter
+                                                chaptersExpanded = false
+                                            },
+                                        )
+                                    }
 
-                            item(
-                                key = "manga_community_section",
-                                contentType = "manga_community_section",
-                            ) {
-                                eu.kanade.presentation.manga.components.MangaCommunitySection(
-                                    manga = state.manga,
-                                )
+                                    if (
+                                        quickFilter == mihon.feature.manga.ChapterQuickFilter.UNREAD &&
+                                        chapterWindow.visibleItems.isEmpty() &&
+                                        chapterSearchQuery.isBlank()
+                                    ) {
+                                        item(
+                                            key = "manga_unread_empty",
+                                            contentType = "manga_unread_empty",
+                                        ) {
+                                            Text(
+                                                text = androidx.compose.ui.res.stringResource(
+                                                    mihon.i18n.fork.R.string.manga_chapters_unread_empty,
+                                                ),
+                                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                                color = androidx.compose.material3.MaterialTheme.colorScheme
+                                                    .onSurfaceVariant,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                                            )
+                                        }
+                                    } else {
+                                        sharedChapterItems(
+                                            manga = state.manga,
+                                            chapters = chapterWindow.visibleItems,
+                                            isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
+                                            chapterSwipeStartAction = chapterSwipeStartAction,
+                                            chapterSwipeEndAction = chapterSwipeEndAction,
+                                            onChapterClicked = onChapterClicked,
+                                            onDownloadChapter = onDownloadChapter,
+                                            downloadProgressProvider = downloadProgressProvider,
+                                            onChapterSelected = onChapterSelected,
+                                            onChapterSwipe = onChapterSwipe,
+                                            thumbnailRatio = state.chapterThumbnailRatio,
+                                        )
+                                    }
+
+                                    if (chapterWindow.canToggleExpand) {
+                                        item(
+                                            key = "manga_chapters_expand_toggle",
+                                            contentType = "manga_chapters_expand_toggle",
+                                        ) {
+                                            eu.kanade.presentation.manga.components.MangaChaptersExpandToggle(
+                                                isExpanded = chaptersExpanded,
+                                                totalChapterCount = chapterWindow.totalChapterCount,
+                                                onToggle = { chaptersExpanded = !chaptersExpanded },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                eu.kanade.presentation.manga.components.MangaDetailSectionTab.COMMUNITY -> {
+                                    item(
+                                        key = "manga_community_section",
+                                        contentType = "manga_community_section",
+                                    ) {
+                                        eu.kanade.presentation.manga.components.MangaCommunitySection(
+                                            manga = state.manga,
+                                            showTopDivider = false,
+                                        )
+                                    }
+                                }
+
+                                eu.kanade.presentation.manga.components.MangaDetailSectionTab.SIMILAR -> {
+                                    item(
+                                        key = "manga_similar_section",
+                                        contentType = "manga_similar_section",
+                                    ) {
+                                        eu.kanade.presentation.manga.components.MangaSimilarSection(
+                                            manga = state.manga,
+                                            onRecommendationClick = { title -> onSearch(title, true) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

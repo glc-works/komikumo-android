@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import mihon.feature.manga.ChapterQuickFilter
 import mihon.feature.manga.MangaReadingProgress
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
@@ -59,6 +60,8 @@ fun ChapterHeader(
     activeSingleScanlator: String? = null,
     isScanlatorFilterActive: Boolean = false,
     onSelectScanlator: ((String?) -> Unit)? = null,
+    quickFilter: ChapterQuickFilter = ChapterQuickFilter.ALL,
+    onSelectQuickFilter: ((ChapterQuickFilter) -> Unit)? = null,
 ) {
     val haptics = mihon.feature.common.rememberMihonHaptics()
     Column(
@@ -166,6 +169,87 @@ fun ChapterHeader(
                         .height(5.dp)
                         .clip(RoundedCornerShape(999.dp)),
                 )
+            }
+        }
+
+        if (enabled && onSelectQuickFilter != null && (chapterCount ?: 0) > 1) {
+            val unreadCount = readingProgress?.unreadCount ?: 0
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "quick_filter_all") {
+                    val selected = quickFilter == ChapterQuickFilter.ALL
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
+                            onSelectQuickFilter(ChapterQuickFilter.ALL)
+                        },
+                        label = { Text(androidStringResource(ForkR.string.manga_chapter_filter_all)) },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+                item(key = "quick_filter_unread") {
+                    val selected = quickFilter == ChapterQuickFilter.UNREAD
+                    val unreadLabel = if (unreadCount > 0) {
+                        androidStringResource(ForkR.string.manga_chapter_filter_unread_count, unreadCount)
+                    } else {
+                        androidStringResource(ForkR.string.manga_chapter_filter_unread)
+                    }
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
+                            onSelectQuickFilter(ChapterQuickFilter.UNREAD)
+                        },
+                        label = { Text(unreadLabel) },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+                item(key = "quick_filter_latest") {
+                    val selected = quickFilter == ChapterQuickFilter.LATEST
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
+                            onSelectQuickFilter(ChapterQuickFilter.LATEST)
+                        },
+                        label = { Text(androidStringResource(ForkR.string.manga_chapter_filter_latest)) },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
             }
         }
 

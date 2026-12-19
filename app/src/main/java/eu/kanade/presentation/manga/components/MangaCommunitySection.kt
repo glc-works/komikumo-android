@@ -895,6 +895,7 @@ internal fun sanitizeChapterInput(raw: String): String? {
 fun MangaCommunitySection(
     manga: Manga,
     modifier: Modifier = Modifier,
+    showTopDivider: Boolean = true,
 ) {
     val context = LocalContext.current
     val enabled by context.appGraph.syncPreferences.communityCatalogEnabled.collectAsState()
@@ -962,12 +963,14 @@ fun MangaCommunitySection(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 24.dp),
+            .padding(top = if (showTopDivider) 8.dp else 0.dp, bottom = 24.dp),
     ) {
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = scheme.outlineVariant.copy(alpha = 0.6f),
-        )
+        if (showTopDivider) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = scheme.outlineVariant.copy(alpha = 0.6f),
+            )
+        }
 
         Column(
             modifier = Modifier
