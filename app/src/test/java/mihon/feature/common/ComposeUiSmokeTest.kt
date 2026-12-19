@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -269,12 +270,58 @@ class ComposeUiSmokeTest {
             }
         }
 
-        composeRule.onNodeWithText("dexa · Ch. 42").assertIsDisplayed()
+        composeRule.onNodeWithText("dexa").assertIsDisplayed()
+        composeRule.onNodeWithText("Ch. 42").assertIsDisplayed()
         composeRule.onNodeWithText("Spoiler · Tap to reveal").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("9").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("More options").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Delete").assertIsDisplayed().performClick()
         assertTrue("Expected spoiler reveal callback", revealed)
         assertTrue("Expected upvote toggle callback", voted)
         assertTrue("Expected own comment delete callback", deleted)
+    }
+
+    @Test
+    fun communityCommentComposerAndSortFilterBarInteractCleanly() {
+        var spoilerToggled = false
+        var submitted = false
+        var sortSwitched = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    eu.kanade.presentation.manga.components.CommunityCommentComposer(
+                        draft = "Great chapter!",
+                        onDraftChange = {},
+                        placeholder = "Post your comment…",
+                        avatarHandle = "dexa",
+                        markSpoiler = false,
+                        onToggleSpoiler = { spoilerToggled = true },
+                        isSubmitting = false,
+                        onSubmit = { submitted = true },
+                        chapterInput = "",
+                        onChapterInputChange = {},
+                    )
+                    eu.kanade.presentation.manga.components.CommunitySortFilterBar(
+                        sortMode = mihon.feature.social.CloudCommentSort.TOP,
+                        onSortChange = { sortSwitched = true },
+                        chapterFilter = "",
+                        onChapterFilterChange = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Tag Ch.").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Spoiler").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Post").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Top").assertIsDisplayed()
+        composeRule.onNodeWithText("Newest").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Filter Ch.").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Filter by chapter #").assertIsDisplayed()
+
+        assertTrue("Expected spoiler toggle callback", spoilerToggled)
+        assertTrue("Expected submit callback", submitted)
+        assertTrue("Expected sort switch callback", sortSwitched)
     }
 }

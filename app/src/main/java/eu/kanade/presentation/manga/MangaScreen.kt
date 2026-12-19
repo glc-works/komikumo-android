@@ -856,6 +856,15 @@ fun MangaScreenLargeImpl(
                                 onChapterSwipe = onChapterSwipe,
                                 thumbnailRatio = state.chapterThumbnailRatio,
                             )
+
+                            item(
+                                key = "manga_community_section",
+                                contentType = "manga_community_section",
+                            ) {
+                                eu.kanade.presentation.manga.components.MangaCommunitySection(
+                                    manga = state.manga,
+                                )
+                            }
                         }
                     }
                 },

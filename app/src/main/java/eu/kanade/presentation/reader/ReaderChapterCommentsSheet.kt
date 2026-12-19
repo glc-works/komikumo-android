@@ -1,20 +1,20 @@
 package eu.kanade.presentation.reader
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,11 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.manga.components.CommunityAuthPromptCard
 import eu.kanade.presentation.manga.components.CommunityCommentCard
+import eu.kanade.presentation.manga.components.CommunityCommentComposer
 import eu.kanade.presentation.manga.components.CommunityOptInCard
+import eu.kanade.presentation.manga.components.CommunitySortFilterBar
 import eu.kanade.presentation.manga.components.formatChapterNumber
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
@@ -46,7 +49,7 @@ import mihon.i18n.fork.R as ForkR
 import tachiyomi.presentation.core.util.collectAsState as collectPrefAsState
 
 /**
- * In-reader chapter comments sheet backed by `glc-works/msync-cloud`.
+ * In-reader X-style chapter comments sheet backed by `glc-works/msync-cloud`.
  * Auto-scoped to the currently open chapter number, with Top/New sorting, spoiler tap-to-reveal,
  * 1-tap upvotes, own-comment delete, reporting, and 1-tap GLC ID sign-up/sign-in.
  * Strictly blocked on Private Vault (NSFW) profiles.
@@ -65,6 +68,7 @@ fun ReaderChapterCommentsSheet(
     }
 
     val enabled by context.appGraph.syncPreferences.communityCatalogEnabled.collectPrefAsState()
+    val syncStatus by context.appGraph.syncCoordinator.status.collectAsState()
     val client = remember { context.appGraph.msyncCloudClient }
     val scope = rememberCoroutineScope()
 
@@ -103,7 +107,7 @@ fun ReaderChapterCommentsSheet(
                 workId = workId,
                 chapterNumber = validChapter,
                 sort = sortMode,
-            )
+            ).distinctBy { it.id }
         } finally {
             isLoading = false
         }
@@ -115,44 +119,55 @@ fun ReaderChapterCommentsSheet(
         androidStringResource(ForkR.string.community_reader_comments_title)
     }
 
+    val scheme = MaterialTheme.colorScheme
+    val viewerHandle = syncStatus.accountLabel.ifBlank { "U" }
+
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(top = 14.dp, bottom = 10.dp),
         ) {
-            Text(
-                text = headerTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = headerTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (comments.isNotEmpty()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = scheme.surfaceContainerHigh,
+                        contentColor = scheme.onSurfaceVariant,
+                    ) {
+                        Text(
+                            text = comments.size.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
 
             if (!enabled) {
-                CommunityOptInCard(
-                    onEnable = { context.appGraph.syncPreferences.communityCatalogEnabled.set(true) },
-                )
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    CommunityOptInCard(
+                        onEnable = { context.appGraph.syncPreferences.communityCatalogEnabled.set(true) },
+                    )
+                }
                 return@Column
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(
-                    selected = sortMode == CloudCommentSort.TOP,
-                    onClick = { sortMode = CloudCommentSort.TOP },
-                    label = { Text(androidStringResource(ForkR.string.community_sort_top)) },
-                )
-                FilterChip(
-                    selected = sortMode == CloudCommentSort.NEW,
-                    onClick = { sortMode = CloudCommentSort.NEW },
-                    label = { Text(androidStringResource(ForkR.string.community_sort_new)) },
-                )
-            }
-
-            HorizontalDivider()
+            CommunitySortFilterBar(
+                sortMode = sortMode,
+                onSortChange = { sortMode = it },
+            )
 
             val currentWorkId = summary?.workId
             val hasAuth = client.hasAuthToken()
@@ -161,7 +176,7 @@ fun ReaderChapterCommentsSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 20.dp),
+                        .padding(vertical = 28.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     CircularProgressIndicator()
@@ -170,22 +185,25 @@ fun ReaderChapterCommentsSheet(
                 Text(
                     text = androidStringResource(ForkR.string.community_empty_comments),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .heightIn(max = 340.dp),
                 ) {
-                    items(comments, key = { it.id }) { comment ->
+                    itemsIndexed(comments, key = { _, item -> item.id }) { index, comment ->
                         CommunityCommentCard(
                             comment = comment,
                             isRevealed = comment.id in revealedSpoilers,
                             isReported = comment.id in reportedIds,
                             canInteract = hasAuth && currentWorkId != null,
+                            showDivider = index < comments.lastIndex,
                             onRevealSpoiler = { revealedSpoilers = revealedSpoilers + comment.id },
                             onToggleVote = {
                                 val workId = currentWorkId ?: return@CommunityCommentCard
@@ -223,61 +241,52 @@ fun ReaderChapterCommentsSheet(
                 }
             }
 
-            HorizontalDivider()
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = scheme.outlineVariant.copy(alpha = 0.6f),
+            )
 
             if (hasAuth) {
                 if (currentWorkId != null) {
-                    OutlinedTextField(
-                        value = commentDraft,
-                        onValueChange = { commentDraft = it },
-                        placeholder = { Text(androidStringResource(ForkR.string.community_reader_comment_hint)) },
-                        maxLines = 3,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        FilterChip(
-                            selected = markSpoiler,
-                            onClick = { markSpoiler = !markSpoiler },
-                            label = { Text(androidStringResource(ForkR.string.community_mark_spoiler)) },
-                        )
-                        TextButton(
-                            enabled = !isSubmitting && commentDraft.isNotBlank(),
-                            onClick = {
-                                val draft = commentDraft
-                                val spoiler = markSpoiler
-                                scope.launch {
-                                    isSubmitting = true
-                                    try {
-                                        val posted = client.postComment(
-                                            workId = currentWorkId,
-                                            body = draft,
-                                            chapterNumber = validChapter,
-                                            isSpoiler = spoiler,
-                                        )
-                                        if (posted != null) {
-                                            comments = listOf(posted) + comments
-                                            commentDraft = ""
-                                            markSpoiler = false
-                                        }
-                                    } finally {
-                                        isSubmitting = false
+                    CommunityCommentComposer(
+                        draft = commentDraft,
+                        onDraftChange = { commentDraft = it },
+                        placeholder = androidStringResource(ForkR.string.community_reader_comment_hint),
+                        avatarHandle = viewerHandle,
+                        markSpoiler = markSpoiler,
+                        onToggleSpoiler = { markSpoiler = !markSpoiler },
+                        isSubmitting = isSubmitting,
+                        onSubmit = {
+                            val draft = commentDraft
+                            val spoiler = markSpoiler
+                            scope.launch {
+                                isSubmitting = true
+                                try {
+                                    val posted = client.postComment(
+                                        workId = currentWorkId,
+                                        body = draft,
+                                        chapterNumber = validChapter,
+                                        isSpoiler = spoiler,
+                                    )
+                                    if (posted != null) {
+                                        comments = (listOf(posted) + comments).distinctBy { it.id }
+                                        commentDraft = ""
+                                        markSpoiler = false
                                     }
+                                } finally {
+                                    isSubmitting = false
                                 }
-                            },
-                        ) {
-                            Text(androidStringResource(ForkR.string.community_post_action))
-                        }
-                    }
+                            }
+                        },
+                    )
                 }
             } else {
-                CommunityAuthPromptCard(
-                    onSignIn = { GlcSyncAuthLauncher.startSignIn(context, context.appGraph.syncCoordinator) },
-                    onSignUp = { GlcSyncAuthLauncher.startSignUp(context, context.appGraph.syncCoordinator) },
-                )
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    CommunityAuthPromptCard(
+                        onSignIn = { GlcSyncAuthLauncher.startSignIn(context, context.appGraph.syncCoordinator) },
+                        onSignUp = { GlcSyncAuthLauncher.startSignUp(context, context.appGraph.syncCoordinator) },
+                    )
+                }
             }
         }
     }
