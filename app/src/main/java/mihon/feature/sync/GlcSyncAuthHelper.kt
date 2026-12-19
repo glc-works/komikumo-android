@@ -39,8 +39,14 @@ import mihon.i18n.fork.R as ForkR
 
 object GlcSyncAuthLauncher {
 
-    fun startSignIn(context: Context, coordinator: SyncCoordinator) {
-        launchOidc(context, coordinator, prompt = null)
+    fun startSignIn(
+        context: Context,
+        coordinator: SyncCoordinator,
+        useActiveSession: Boolean = false,
+    ) {
+        // Default to prompt=login so multi-session browser tabs always let the user confirm/pick their GLC ID.
+        val prompt = if (useActiveSession) null else PkceHelper.PROMPT_LOGIN
+        launchOidc(context, coordinator, prompt = prompt)
     }
 
     fun startSignUp(context: Context, coordinator: SyncCoordinator) {

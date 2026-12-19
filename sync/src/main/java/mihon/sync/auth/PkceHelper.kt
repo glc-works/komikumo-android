@@ -60,6 +60,7 @@ object PkceHelper {
     private fun base64Url(bytes: ByteArray): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
+    const val PROMPT_LOGIN = "login"
     const val PROMPT_CREATE = "create"
 
     // Requests folder-scoped `drive.app` (preferred by GLC Account) while keeping `drive` as a
