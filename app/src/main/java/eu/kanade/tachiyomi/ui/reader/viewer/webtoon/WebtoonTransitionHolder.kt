@@ -46,6 +46,7 @@ class WebtoonTransitionHolder(
             ),
             onRetry = viewer.activity::requestPreloadChapter,
             statusPadding = PaddingValues(vertical = 16.dp),
+            onOpenComments = viewer.activity::openChapterComments.takeIf { viewer.activity.canShowChapterComments() },
         )
     }
 }

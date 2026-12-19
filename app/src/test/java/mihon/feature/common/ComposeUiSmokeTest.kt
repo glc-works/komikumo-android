@@ -324,4 +324,50 @@ class ComposeUiSmokeTest {
         assertTrue("Expected submit callback", submitted)
         assertTrue("Expected sort switch callback", sortSwitched)
     }
+
+    @Test
+    fun chapterTransitionShowsCommentsButtonOnlyOnNextTransitionForFinishedChapter() {
+        var openedChapter: Double? = -1.0
+        val finished = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(
+            tachiyomi.domain.chapter.model.Chapter.create().copy(
+                id = 1L,
+                mangaId = 1L,
+                url = "/ch/42",
+                name = "Chapter 42",
+                number = "42",
+            ),
+        )
+        val next = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(
+            tachiyomi.domain.chapter.model.Chapter.create().copy(
+                id = 2L,
+                mangaId = 1L,
+                url = "/ch/43",
+                name = "Chapter 43",
+                number = "43",
+            ),
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    eu.kanade.presentation.reader.ChapterTransition(
+                        transition = eu.kanade.tachiyomi.ui.reader.model.ChapterTransition.Next(finished, next),
+                        currChapterDownloaded = false,
+                        goingToChapterDownloaded = false,
+                        onOpenComments = { openedChapter = it },
+                    )
+                    eu.kanade.presentation.reader.ChapterTransition(
+                        transition = eu.kanade.tachiyomi.ui.reader.model.ChapterTransition.Prev(next, finished),
+                        currChapterDownloaded = false,
+                        goingToChapterDownloaded = false,
+                        onOpenComments = { openedChapter = 999.0 },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Ch. 42 comments").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Ch. 43 comments").assertDoesNotExist()
+        org.junit.Assert.assertEquals(42.0, openedChapter)
+    }
 }

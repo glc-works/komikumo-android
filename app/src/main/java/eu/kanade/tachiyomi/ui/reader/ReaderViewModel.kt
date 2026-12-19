@@ -1072,8 +1072,8 @@ class ReaderViewModel(
         mutableState.update { it.copy(dialog = Dialog.QuickDisplay) }
     }
 
-    fun openChapterCommentsDialog() {
-        mutableState.update { it.copy(dialog = Dialog.ChapterComments) }
+    fun openChapterCommentsDialog(chapterNumber: Double? = null) {
+        mutableState.update { it.copy(dialog = Dialog.ChapterComments(chapterNumber)) }
     }
 
     fun closeDialog() {
@@ -1258,7 +1258,7 @@ class ReaderViewModel(
         data object OrientationModeSelect : Dialog
         data object ChapterDrawer : Dialog
         data object QuickDisplay : Dialog
-        data object ChapterComments : Dialog
+        data class ChapterComments(val chapterNumber: Double? = null) : Dialog
         data class PageActions(val page: ReaderPage) : Dialog
     }
 

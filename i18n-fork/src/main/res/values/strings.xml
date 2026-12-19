@@ -338,6 +338,7 @@
     <string name="community_empty_comments">No comments yet — be the first to share your thoughts!</string>
     <string name="community_reader_comments_title">Chapter comments</string>
     <string name="community_reader_chapter_header">Chapter %1$s comments</string>
+    <string name="community_transition_comments_action">Ch. %1$s comments</string>
     <string name="community_reader_comment_hint">Post your reaction to this chapter…</string>
     <string name="apk_to_portable_title">Migrate APK to Non-APK</string>
     <string name="apk_to_portable_banner_subtitle">Switch per-source APK extensions to Aidoku or Portable plugins without APK installs</string>

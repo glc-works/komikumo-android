@@ -44,6 +44,7 @@ class PagerTransitionHolder(
             ),
             onRetry = viewer.activity::requestPreloadChapter,
             onButtonPressChange = { pressed -> viewer.pager.setGestureDetectorEnabled(!pressed) },
+            onOpenComments = viewer.activity::openChapterComments.takeIf { viewer.activity.canShowChapterComments() },
         )
     }
 }

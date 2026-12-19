@@ -2,16 +2,21 @@ package eu.kanade.presentation.reader
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -29,10 +34,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.manga.components.formatChapterNumber
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Group
 import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import mihon.icons.materialsymbols.roundedfilled.Warning
@@ -42,12 +49,16 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun ChapterTransition(
     transition: ChapterTransition,
     currChapterDownloaded: Boolean,
     goingToChapterDownloaded: Boolean,
+    onOpenComments: ((Double?) -> Unit)? = null,
+    onButtonPressChange: (pressed: Boolean) -> Unit = {},
 ) {
     val currChapter = transition.from.chapter
     val goingToChapter = transition.to?.chapter
@@ -67,16 +78,49 @@ fun ChapterTransition(
                 )
             }
             is ChapterTransition.Next -> {
-                TransitionText(
-                    topLabel = stringResource(MR.strings.transition_finished),
-                    topChapter = currChapter,
-                    topChapterDownloaded = currChapterDownloaded,
-                    bottomLabel = stringResource(MR.strings.transition_next),
-                    bottomChapter = goingToChapter,
-                    bottomChapterDownloaded = goingToChapterDownloaded,
-                    fallbackLabel = stringResource(MR.strings.transition_no_next),
-                    chapterGap = calculateChapterGap(goingToChapter, currChapter),
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TransitionText(
+                        topLabel = stringResource(MR.strings.transition_finished),
+                        topChapter = currChapter,
+                        topChapterDownloaded = currChapterDownloaded,
+                        bottomLabel = stringResource(MR.strings.transition_next),
+                        bottomChapter = goingToChapter,
+                        bottomChapterDownloaded = goingToChapterDownloaded,
+                        fallbackLabel = stringResource(MR.strings.transition_no_next),
+                        chapterGap = calculateChapterGap(goingToChapter, currChapter),
+                    )
+                    if (onOpenComments != null) {
+                        Spacer(Modifier.height(VerticalSpacerSize))
+                        val targetNumber = currChapter.chapterNumber.takeIf { currChapter.isRecognizedNumber }
+                        val commentsLabel = if (targetNumber != null) {
+                            androidStringResource(
+                                ForkR.string.community_transition_comments_action,
+                                formatChapterNumber(targetNumber),
+                            )
+                        } else {
+                            androidStringResource(ForkR.string.community_reader_comments_title)
+                        }
+                        FilledTonalButton(
+                            onClick = { onOpenComments(targetNumber) },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.reportPress(onButtonPressChange),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Group,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = commentsLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

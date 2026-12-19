@@ -31,6 +31,7 @@ fun ReaderTransitionPage(
     onButtonPressChange: (pressed: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     statusPadding: PaddingValues = PaddingValues(),
+    onOpenComments: ((Double?) -> Unit)? = null,
 ) {
     Column(
         modifier = modifier,
@@ -43,9 +44,11 @@ fun ReaderTransitionPage(
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground,
             ) {
                 ChapterTransition(
-                    transition,
-                    downloadState.currChapterDownloaded,
-                    downloadState.goingToChapterDownloaded,
+                    transition = transition,
+                    currChapterDownloaded = downloadState.currChapterDownloaded,
+                    goingToChapterDownloaded = downloadState.goingToChapterDownloaded,
+                    onOpenComments = onOpenComments,
+                    onButtonPressChange = onButtonPressChange,
                 )
             }
         }

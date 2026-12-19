@@ -407,7 +407,7 @@ class ReaderActivity : BaseActivity() {
                     if (manga != null) {
                         ReaderChapterCommentsSheet(
                             manga = manga,
-                            chapterNumber = state.currentChapter?.chapter?.chapterNumber,
+                            chapterNumber = dialog.chapterNumber ?: state.currentChapter?.chapter?.chapterNumber,
                             onDismissRequest = onDismissRequest,
                         )
                     } else {
@@ -795,14 +795,24 @@ class ReaderActivity : BaseActivity() {
             onClickChapters = viewModel::openChapterDrawerDialog.takeIf { state.drawerChapters.isNotEmpty() },
             onClickQuickDisplay = viewModel::openQuickDisplayDialog,
             hasActiveDisplayTweaks = customBrightness || colorFilter || autoScroll,
-            onClickComments = viewModel::openChapterCommentsDialog.takeIf {
-                val m = state.manga
-                m != null && mihon.feature.social.CatalogContributionMapper.isPublicIndexableManga(
-                    m,
-                    applicationContext.appGraph.profileManager.state.value.activeProfile,
-                )
+            onClickComments = { openChapterComments(null) }.takeIf {
+                canShowChapterComments(state.manga)
             },
         )
+    }
+
+    internal fun canShowChapterComments(manga: tachiyomi.domain.manga.model.Manga? = viewModel.manga): Boolean {
+        val target = manga ?: return false
+        return mihon.feature.social.CatalogContributionMapper.isPublicIndexableManga(
+            target,
+            applicationContext.appGraph.profileManager.state.value.activeProfile,
+        )
+    }
+
+    internal fun openChapterComments(chapterNumber: Double?) {
+        if (!canShowChapterComments()) return
+        setMenuVisibility(false)
+        viewModel.openChapterCommentsDialog(chapterNumber)
     }
 
     /**

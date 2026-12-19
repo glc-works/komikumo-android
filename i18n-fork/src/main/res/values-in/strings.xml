@@ -337,6 +337,7 @@
     <string name="community_empty_comments">Belum ada komentar — jadi yang pertama berbagi reaksimu!</string>
     <string name="community_reader_comments_title">Komentar chapter</string>
     <string name="community_reader_chapter_header">Komentar Chapter %1$s</string>
+    <string name="community_transition_comments_action">Komentar Ch. %1$s</string>
     <string name="community_reader_comment_hint">Tulis reaksimu tentang chapter ini…</string>
     <string name="apk_to_portable_title">Migrasi APK ke Non-APK</string>
     <string name="apk_to_portable_banner_subtitle">Pindah dari ekstensi APK per sumber ke plugin Aidoku atau Portable tanpa install APK</string>

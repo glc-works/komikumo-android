@@ -189,6 +189,9 @@ class TransitionPage(
                     transition = transition,
                     currChapterDownloaded = transition.from.pageLoader?.isLocal == true,
                     goingToChapterDownloaded = goingToChapterDownloaded,
+                    onOpenComments = viewer.activity::openChapterComments.takeIf {
+                        viewer.activity.canShowChapterComments()
+                    },
                 )
             }
         }
