@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
+import mihon.feature.profile.DEFAULT_PROFILE_ID
+import mihon.feature.profile.ProfileManager
+import mihon.sync.engine.SyncProfileScopeHolder
 import tachiyomi.domain.category.interactor.CreateCategoryWithName
 import tachiyomi.domain.category.interactor.DeleteCategory
 import tachiyomi.domain.category.interactor.GetCategories
@@ -41,6 +44,8 @@ class CategoryViewModel(
     private val deleteCategory: DeleteCategory,
     private val reorderCategory: ReorderCategory,
     private val renameCategory: RenameCategory,
+    private val profileManager: ProfileManager,
+    private val syncProfileScopeHolder: SyncProfileScopeHolder,
 ) : ViewModel() {
 
     private val _events: Channel<CategoryEvent> = Channel()
@@ -50,20 +55,59 @@ class CategoryViewModel(
 
     val state: StateFlow<CategoryScreenState> = combine(
         getCategories.subscribe(),
+        profileManager.state,
         dialog,
-    ) { categories, dialog ->
+    ) { categories, profileState, dialog ->
+        val visibleCategories = categories
+            .filterNot(Category::isSystemCategory)
+            .filter { profileState.isCategoryVisible(it.id) }
+        val profileOptions = profileState.selectableTargetProfiles().map { profile ->
+            CategoryProfileOption(
+                profileId = profile.profileId,
+                displayName = profile.displayName,
+                isDefault = profile.isDefault,
+                isActive = profile.profileId == profileState.activeProfileId,
+            )
+        }
         CategoryScreenState.Success(
-            categories = categories.filterNot(Category::isSystemCategory),
+            categories = visibleCategories,
             dialog = dialog,
+            profileOptions = profileOptions,
+            activeProfileId = profileState.activeProfileId,
+            activeProfileName = if (profileState.hasMultipleProfiles) {
+                profileState.activeProfile.displayName
+            } else {
+                null
+            },
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), CategoryScreenState.Loading)
 
-    fun createCategory(name: String) {
+    fun createCategory(
+        name: String,
+        targetProfileId: String = profileManager.state.value.activeProfileId,
+    ) {
         viewModelScope.launch {
+            val profileState = profileManager.state.value
+            val selectable = profileState.selectableTargetProfiles()
+            val targetProfile = selectable.firstOrNull { it.profileId == targetProfileId }
+                ?: profileState.activeProfile
+            val beforeIds = getCategories.await().mapTo(HashSet()) { it.id }
+
             when (createCategoryWithName.await(name)) {
+                CreateCategoryWithName.Result.Success -> {
+                    val after = getCategories.await()
+                    val created = after.firstOrNull { it.id !in beforeIds && !it.isSystemCategory }
+                        ?: after.lastOrNull { it.name.equals(name, ignoreCase = true) && !it.isSystemCategory }
+                    if (created != null && targetProfile.profileId != DEFAULT_PROFILE_ID) {
+                        profileManager.attachCategoriesToProfile(targetProfile.profileId, setOf(created.id))
+                    }
+                    syncProfileScopeHolder.notifyChanged()
+                    if (targetProfile.profileId != profileState.activeProfileId) {
+                        _events.send(CategoryEvent.CreatedInOtherProfile(targetProfile.displayName))
+                    }
+                }
                 is CreateCategoryWithName.Result.InternalError -> _events.send(CategoryEvent.InternalError)
-                else -> {}
             }
         }
     }
@@ -72,6 +116,10 @@ class CategoryViewModel(
         viewModelScope.launch {
             // The deletion finishes even if the screen is left while it runs
             when (appScope.async { deleteCategory.await(categoryId = categoryId) }.await()) {
+                DeleteCategory.Result.Success -> {
+                    profileManager.detachCategory(categoryId)
+                    syncProfileScopeHolder.notifyChanged()
+                }
                 is DeleteCategory.Result.InternalError -> _events.send(CategoryEvent.InternalError)
                 else -> {}
             }
@@ -80,7 +128,23 @@ class CategoryViewModel(
 
     fun changeOrder(category: Category, newIndex: Int) {
         viewModelScope.launch {
-            when (reorderCategory.await(category, newIndex)) {
+            val profileState = profileManager.state.value
+            val allUser = getCategories.await().filterNot(Category::isSystemCategory)
+            val allWithoutMoving = allUser.filterNot { it.id == category.id }
+            val visibleWithoutMoving = allWithoutMoving.filter { profileState.isCategoryVisible(it.id) }
+            val clampedVisible = newIndex.coerceIn(0, visibleWithoutMoving.size)
+            val globalTargetIndex = when {
+                visibleWithoutMoving.isEmpty() -> 0
+                clampedVisible == 0 -> allWithoutMoving.indexOfFirst { it.id == visibleWithoutMoving.first().id }
+                    .coerceAtLeast(0)
+                else -> {
+                    val prevVisibleId = visibleWithoutMoving[clampedVisible - 1].id
+                    val prevGlobalIdx = allWithoutMoving.indexOfFirst { it.id == prevVisibleId }
+                    if (prevGlobalIdx == -1) allWithoutMoving.size else prevGlobalIdx + 1
+                }
+            }.coerceIn(0, allWithoutMoving.size)
+
+            when (reorderCategory.await(category, globalTargetIndex)) {
                 is ReorderCategory.Result.InternalError -> _events.send(CategoryEvent.InternalError)
                 else -> {}
             }
@@ -105,6 +169,14 @@ class CategoryViewModel(
     }
 }
 
+@Immutable
+data class CategoryProfileOption(
+    val profileId: String,
+    val displayName: String,
+    val isDefault: Boolean,
+    val isActive: Boolean,
+)
+
 sealed interface CategoryDialog {
     data object Create : CategoryDialog
     data class Rename(val category: Category) : CategoryDialog
@@ -114,6 +186,7 @@ sealed interface CategoryDialog {
 sealed interface CategoryEvent {
     sealed class LocalizedMessage(val stringRes: StringResource) : CategoryEvent
     data object InternalError : LocalizedMessage(MR.strings.internal_error)
+    data class CreatedInOtherProfile(val profileName: String) : CategoryEvent
 }
 
 sealed interface CategoryScreenState {
@@ -125,6 +198,9 @@ sealed interface CategoryScreenState {
     data class Success(
         val categories: List<Category>,
         val dialog: CategoryDialog? = null,
+        val profileOptions: List<CategoryProfileOption> = emptyList(),
+        val activeProfileId: String = DEFAULT_PROFILE_ID,
+        val activeProfileName: String? = null,
     ) : CategoryScreenState {
 
         val isEmpty: Boolean

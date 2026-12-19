@@ -235,6 +235,51 @@ class ProfileManagerTest {
             profileId = "ab",
         ).isFailure.shouldBeTrue()
     }
+
+    @Test
+    fun `selectableTargetProfiles hides inactive stealth profiles and detachCategory cleans deleted IDs`() {
+        val store = StatefulStringPreferenceStore()
+        val manager = ProfileManager(store, json)
+
+        val second = manager.createProfile(
+            displayName = "Profile 2",
+            authPolicy = ProfileAuthPolicy.NONE,
+            categoryIds = setOf(10L),
+        ).getOrThrow()
+        val stealth = manager.createProfile(
+            displayName = "Vault",
+            authPolicy = ProfileAuthPolicy.APP_PIN,
+            pin = "7777",
+            isHidden = true,
+            categoryIds = setOf(20L),
+        ).getOrThrow()
+
+        // While on Main profile, selectable targets include Main and Profile 2, never inactive stealth Vault.
+        manager.state.value.selectableTargetProfiles().map { it.profileId } shouldContainExactly listOf(
+            DEFAULT_PROFILE_ID,
+            second.profileId,
+        )
+
+        // Attaching a new category explicitly to Default leaves Profile 2 untouched; attaching to Profile 2 isolates it from Main.
+        manager.state.value.isCategoryVisible(30L).shouldBeTrue()
+        manager.attachCategoriesToProfile(second.profileId, setOf(30L))
+        manager.state.value.isCategoryVisible(30L).shouldBeFalse()
+        manager.switchToOpenProfile(second.profileId).isSuccess.shouldBeTrue()
+        manager.state.value.isCategoryVisible(30L).shouldBeTrue()
+
+        // Deleting category 30 detaches it from Profile 2 cleanly.
+        manager.detachCategory(30L)
+        manager.state.value.isCategoryVisible(30L).shouldBeFalse()
+        manager.state.value.registry.findById(second.profileId)?.categoryIds shouldBe setOf(10L)
+
+        // When stealth Vault is explicitly unlocked, it becomes selectable as target alongside visible profiles.
+        manager.unlockByPin("7777").shouldNotBeNull()
+        manager.state.value.selectableTargetProfiles().map { it.profileId } shouldContainExactly listOf(
+            DEFAULT_PROFILE_ID,
+            second.profileId,
+            stealth.profileId,
+        )
+    }
 }
 
 private class StatefulStringPreferenceStore : PreferenceStore {

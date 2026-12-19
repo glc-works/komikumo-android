@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.LocalNavigator
 import tachiyomi.presentation.core.screens.LoadingScreen
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun CategoryScreen() {
@@ -47,6 +48,8 @@ fun CategoryScreen() {
                 onDismissRequest = viewModel::dismissDialog,
                 onCreate = viewModel::createCategory,
                 categories = successState.categories.fastMap { it.name },
+                profileOptions = successState.profileOptions,
+                defaultProfileId = successState.activeProfileId,
             )
         }
         is CategoryDialog.Rename -> {
@@ -68,8 +71,11 @@ fun CategoryScreen() {
 
     LaunchedEffect(Unit) {
         viewModel.events.collectLatest { event ->
-            if (event is CategoryEvent.LocalizedMessage) {
-                context.toast(event.stringRes)
+            when (event) {
+                is CategoryEvent.LocalizedMessage -> context.toast(event.stringRes)
+                is CategoryEvent.CreatedInOtherProfile -> {
+                    context.toast(context.getString(ForkR.string.category_attached_to_profile_toast, event.profileName))
+                }
             }
         }
     }

@@ -43,6 +43,9 @@ fun CategoryScreen(
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(MR.strings.action_edit_categories),
+                subtitle = state.activeProfileName?.let {
+                    androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.stats_profile_badge, it)
+                },
                 navigateUp = navigateUp,
                 scrollBehavior = scrollBehavior,
             )

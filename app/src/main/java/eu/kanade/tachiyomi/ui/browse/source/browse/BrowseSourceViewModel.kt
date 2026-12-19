@@ -81,6 +81,7 @@ class BrowseSourceViewModel(
     private val updateManga: UpdateManga,
     private val addTracks: AddTracks,
     private val tagCatalogService: TagCatalogService,
+    private val profileManager: mihon.feature.profile.ProfileManager,
     getIncognitoState: GetIncognitoState,
 ) : ViewModel() {
 
@@ -266,6 +267,7 @@ class BrowseSourceViewModel(
 
     fun addFavorite(manga: Manga) {
         viewModelScope.launch {
+            val profileState = profileManager.state.value
             val categories = getCategories()
             val defaultCategoryId = libraryPreferences.defaultCategory.get()
             val defaultCategory = categories.find { it.id == defaultCategoryId.toLong() }
@@ -278,8 +280,8 @@ class BrowseSourceViewModel(
                     changeMangaFavorite(manga)
                 }
 
-                // Automatic 'Default' or no categories
-                defaultCategoryId == 0 || categories.isEmpty() -> {
+                // Automatic 'Default' (only for default profile) or no categories
+                (defaultCategoryId == 0 && profileState.activeProfile.isDefault) || categories.isEmpty() -> {
                     moveMangaToCategories(manga)
 
                     changeMangaFavorite(manga)
@@ -300,14 +302,16 @@ class BrowseSourceViewModel(
     }
 
     /**
-     * Get user categories.
+     * Get user categories visible to the active profile.
      *
      * @return List of categories, not including the default category
      */
     suspend fun getCategories(): List<Category> {
+        val profileState = profileManager.state.value
         return getCategories.subscribe()
             .firstOrNull()
             ?.filterNot { it.isSystemCategory }
+            ?.filter { profileState.isCategoryVisible(it.id) }
             .orEmpty()
     }
 

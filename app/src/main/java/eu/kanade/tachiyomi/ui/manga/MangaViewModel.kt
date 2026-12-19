@@ -441,6 +441,7 @@ class MangaViewModel(
                 }
 
                 // Now check if user previously set categories, when available
+                val profileState = profileManager.state.value
                 val categories = getCategories()
                 val defaultCategoryId = libraryPreferences.defaultCategory.get().toLong()
                 val defaultCategory = categories.find { it.id == defaultCategoryId }
@@ -452,8 +453,8 @@ class MangaViewModel(
                         moveMangaToCategory(defaultCategory)
                     }
 
-                    // Automatic 'Default' or no categories
-                    defaultCategoryId == 0L || categories.isEmpty() -> {
+                    // Automatic 'Default' (only for default profile) or no categories
+                    (defaultCategoryId == 0L && profileState.activeProfile.isDefault) || categories.isEmpty() -> {
                         val result = updateManga.awaitUpdateFavorite(manga.id, true)
                         if (!result) return@launch
                         moveMangaToCategory(null)
@@ -516,12 +517,15 @@ class MangaViewModel(
     }
 
     /**
-     * Get user categories.
+     * Get user categories visible to the active profile.
      *
      * @return List of categories, not including the default category
      */
     suspend fun getCategories(): List<Category> {
-        return getCategories.await().filterNot { it.isSystemCategory }
+        val profileState = profileManager.state.value
+        return getCategories.await()
+            .filterNot { it.isSystemCategory }
+            .filter { profileState.isCategoryVisible(it.id) }
     }
 
     /**

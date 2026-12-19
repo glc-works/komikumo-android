@@ -104,6 +104,19 @@ data class ProfileState(
         get() = registry.profiles.size > 1
 
     /**
+     * Profiles that can be offered as an explicit target when creating a category:
+     * all non-hidden profiles plus the currently active profile if it is an unlocked stealth profile.
+     * Inactive hidden/stealth profiles are never included.
+     */
+    fun selectableTargetProfiles(): List<ProfileConfig> = buildList {
+        addAll(visibleProfiles)
+        val active = activeProfile
+        if (active.isHidden && none { it.profileId == active.profileId }) {
+            add(active)
+        }
+    }
+
+    /**
      * Strict fail-closed category visibility check:
      * - Default profile sees all categories NOT claimed by any custom profile.
      * - Custom profile sees ONLY its own assigned categories.

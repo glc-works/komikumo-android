@@ -268,6 +268,22 @@ class ProfileManager(
         persistRegistry(ProfileRegistry(updated))
     }
 
+    /** Removes a deleted category ID from any custom profile that previously claimed it. */
+    @Synchronized
+    fun detachCategory(categoryId: Long) {
+        if (categoryId <= 0L) return
+        val profiles = _state.value.registry.profiles
+        if (profiles.none { !it.isDefault && categoryId in it.categoryIds }) return
+        val updated = profiles.map { existing ->
+            if (!existing.isDefault && categoryId in existing.categoryIds) {
+                existing.copy(categoryIds = existing.categoryIds - categoryId)
+            } else {
+                existing
+            }
+        }
+        persistRegistry(ProfileRegistry(updated))
+    }
+
     /** Switches directly to a profile whose [ProfileConfig.authPolicy] is [ProfileAuthPolicy.NONE]. */
     @Synchronized
     fun switchToOpenProfile(profileId: String): Result<ProfileConfig> = runCatching {
