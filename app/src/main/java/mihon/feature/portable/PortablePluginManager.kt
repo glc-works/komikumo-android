@@ -322,9 +322,37 @@ class PortablePluginManager(
         val active = profileManager.activeProfile
         synchronized(storeLock) {
             val current = readProfileStore(active.profileId)
+            val removedRepo = current.repos.firstOrNull { it.indexUrl == indexUrl }
+            val isDirectOpenSource = removedRepo != null && (
+                removedRepo.format == PortableRepoFormat.OPDS_FEED ||
+                    removedRepo.format == PortableRepoFormat.RSS_FEED ||
+                    removedRepo.format == PortableRepoFormat.WEBDAV_REMOTE
+                )
+            val nextInstalled = if (isDirectOpenSource) {
+                val removedIds = removedRepo.plugins.map { it.manifest.pluginId }.toSet()
+                current.installedPlugins.filterNot {
+                    it.repoIndexUrl == indexUrl || it.manifest.pluginId in removedIds
+                }
+            } else {
+                current.installedPlugins
+            }
+            val nowMs = System.currentTimeMillis()
+            val nextTombstones = if (isDirectOpenSource) {
+                current.installedPluginTombstones.toMutableMap().apply {
+                    for (entry in removedRepo.plugins) {
+                        put(entry.manifest.pluginId, maxOf(this[entry.manifest.pluginId] ?: 0L, nowMs))
+                    }
+                }
+            } else {
+                current.installedPluginTombstones
+            }
             writeProfileStore(
                 active.profileId,
-                current.copy(repos = current.repos.filterNot { it.indexUrl == indexUrl }),
+                current.copy(
+                    repos = current.repos.filterNot { it.indexUrl == indexUrl },
+                    installedPlugins = nextInstalled,
+                    installedPluginTombstones = nextTombstones,
+                ),
             )
         }
         if (recordSyncEvent) {

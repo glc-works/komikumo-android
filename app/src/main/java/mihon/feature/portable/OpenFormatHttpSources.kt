@@ -166,26 +166,34 @@ private fun addAuthPreferences(screen: PreferenceScreen) {
     val ctx = screen.context
     EditTextPreference(ctx).apply {
         key = PREF_OPEN_USERNAME
-        title = "Username (Basic Auth)"
-        summary = "Optional username for private OPDS or WebDAV servers"
+        title = ctx.getString(mihon.i18n.fork.R.string.open_format_auth_username_title)
+        summary = ctx.getString(mihon.i18n.fork.R.string.open_format_auth_username_summary)
         dialogTitle = title
         setDefaultValue("")
     }.let(screen::addPreference)
 
     EditTextPreference(ctx).apply {
         key = PREF_OPEN_PASSWORD
-        title = "Password"
-        summary = "Stored locally on this device only"
+        title = ctx.getString(mihon.i18n.fork.R.string.open_format_auth_password_title)
+        summary = ctx.getString(mihon.i18n.fork.R.string.open_format_auth_password_summary)
         dialogTitle = title
         setDefaultValue("")
+        setOnBindEditTextListener { editText ->
+            editText.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
     }.let(screen::addPreference)
 
     EditTextPreference(ctx).apply {
         key = PREF_OPEN_AUTH_HEADER
-        title = "Authorization header (Bearer / API Key)"
-        summary = "Optional raw Authorization header, e.g. Bearer <token>"
+        title = ctx.getString(mihon.i18n.fork.R.string.open_format_auth_header_title)
+        summary = ctx.getString(mihon.i18n.fork.R.string.open_format_auth_header_summary)
         dialogTitle = title
         setDefaultValue("")
+        setOnBindEditTextListener { editText ->
+            editText.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
     }.let(screen::addPreference)
 }
 

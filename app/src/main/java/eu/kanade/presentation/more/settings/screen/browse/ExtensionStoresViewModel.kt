@@ -11,10 +11,13 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -27,7 +30,12 @@ import mihon.domain.extension.interactor.UpdateExtensionStores
 import mihon.domain.extension.model.ExtensionStore
 import mihon.feature.portable.PortableExtensionAdapter.toExtensionStore
 import mihon.feature.portable.PortablePluginManager
+import mihon.feature.portable.PortableRepoFormat
 import kotlin.time.Duration.Companion.seconds
+
+sealed interface ExtensionStoreUiEvent {
+    data class OpenSourceReady(val name: String) : ExtensionStoreUiEvent
+}
 
 @Inject
 @ViewModelKey
@@ -42,6 +50,8 @@ class ExtensionStoresViewModel(
 ) : ViewModel() {
 
     private val dialog = MutableStateFlow<ExtensionStoreDialog?>(null)
+    private val _events = MutableSharedFlow<ExtensionStoreUiEvent>(extraBufferCapacity = 4)
+    val events: SharedFlow<ExtensionStoreUiEvent> = _events.asSharedFlow()
 
     val state: StateFlow<ExtensionStoreScreenState> = combine(
         getExtensionStores.subscribe(),
@@ -62,9 +72,10 @@ class ExtensionStoresViewModel(
 
     /**
      * Creates and adds a new repo, automatically detecting whether the URL is an APK extension
-     * store or a portable non-APK / WASM plugin repository.
+     * store, portable non-APK / WASM / Sandboxed JS repository, OPDS catalog, RSS/Atom feed,
+     * or WebDAV archive directory.
      *
-     * @param baseUrl The index URL of the repo to add.
+     * @param baseUrl The index or feed URL to add.
      */
     fun createRepo(baseUrl: String) {
         viewModelScope.launch {
@@ -75,7 +86,7 @@ class ExtensionStoresViewModel(
                     else -> it
                 }
             }
-            val apkResult = if (BuildConfig.ALLOW_APK_EXTENSIONS) {
+            val apkResult = if (BuildConfig.ALLOW_APK_EXTENSIONS && !looksLikeDirectOpenFormatUrl(baseUrl)) {
                 addExtensionStore(baseUrl)
             } else {
                 null
@@ -88,17 +99,24 @@ class ExtensionStoresViewModel(
 
             val portableResult = portablePluginManager.addAndVerifyRepo(baseUrl)
             if (portableResult.isSuccess) {
+                val saved = portableResult.getOrNull()
+                if (saved != null && (
+                        saved.format == PortableRepoFormat.OPDS_FEED ||
+                            saved.format == PortableRepoFormat.RSS_FEED ||
+                            saved.format == PortableRepoFormat.WEBDAV_REMOTE
+                        )
+                ) {
+                    _events.tryEmit(ExtensionStoreUiEvent.OpenSourceReady(saved.name))
+                }
                 dismissDialog()
                 return@launch
             }
 
-            val errorMsg = if (BuildConfig.ALLOW_APK_EXTENSIONS) {
-                apkResult?.exceptionOrNull()?.message
-                    ?: portableResult.exceptionOrNull()?.message
-                    ?: "unknown error"
-            } else {
-                portableResult.exceptionOrNull()?.message ?: "unknown error"
-            }
+            val errorMsg = chooseCreateRepoError(
+                baseUrl = baseUrl,
+                apkError = apkResult?.exceptionOrNull()?.message,
+                portableError = portableResult.exceptionOrNull()?.message,
+            )
             dialog.update {
                 when (it) {
                     is ExtensionStoreDialog.Create -> it.copy(
@@ -161,6 +179,38 @@ class ExtensionStoresViewModel(
 
     fun dismissDialog() {
         dialog.update { null }
+    }
+
+    companion object {
+        internal fun looksLikeDirectOpenFormatUrl(rawUrl: String): Boolean {
+            val lower = rawUrl.trim().lowercase()
+            return lower.startsWith("webdavs://") ||
+                lower.startsWith("davs://") ||
+                lower.endsWith(".xml") ||
+                lower.endsWith(".atom") ||
+                lower.endsWith(".rss") ||
+                lower.endsWith(".opds") ||
+                lower.contains("/opds") ||
+                lower.contains("/feed") ||
+                lower.contains("/rss") ||
+                lower.contains("/dav")
+        }
+
+        internal fun chooseCreateRepoError(
+            baseUrl: String,
+            apkError: String?,
+            portableError: String?,
+        ): String {
+            val cleanPortable = portableError?.trim().orEmpty()
+            val cleanApk = apkError?.trim().orEmpty()
+            if (looksLikeDirectOpenFormatUrl(baseUrl) && cleanPortable.isNotEmpty()) {
+                return cleanPortable
+            }
+            if (cleanPortable.isNotEmpty() && !baseUrl.trim().endsWith("index.min.json", ignoreCase = true)) {
+                return cleanPortable
+            }
+            return cleanApk.ifEmpty { cleanPortable.ifEmpty { "unknown error" } }
+        }
     }
 }
 

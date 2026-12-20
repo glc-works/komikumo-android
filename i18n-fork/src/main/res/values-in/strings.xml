@@ -659,9 +659,16 @@
     <string name="extensions_empty_no_repos_title">Belum ada repo sumber</string>
     <string name="extensions_empty_no_repos_subtitle">Tambahkan URL repo ekstensi APK atau Non-APK / WASM untuk melihat dan memasang sumber manga.</string>
     <string name="extension_stores_empty_title">Tambahkan repo sumber pertama</string>
-    <string name="extension_stores_empty_subtitle">Tempel URL indeks repo (mendukung indeks ekstensi APK index.min.json dan Non-APK / WASM index.json — tanpa perlu pasang APK terpisah).</string>
+    <string name="extension_stores_empty_subtitle">Tempel URL sumber apa pun — mendukung ekstensi APK, Non-APK / WASM, Sandboxed JS, OPDS 1.2/2.0, feed RSS/Atom, dan arsip WebDAV.</string>
     <string name="extension_stores_add_cta">Tambah URL repo</string>
     <string name="extension_stores_input_hint">Mendukung ekstensi APK, Non-APK / WASM, Sandboxed JS, OPDS, RSS/Atom, dan WebDAV</string>
+    <string name="extension_stores_open_source_ready_toast">%1$s ditambahkan — siap dibuka di tab Sumber</string>
+    <string name="open_format_auth_username_title">Username (Basic Auth)</string>
+    <string name="open_format_auth_username_summary">Username opsional untuk server OPDS atau WebDAV pribadi</string>
+    <string name="open_format_auth_password_title">Kata sandi</string>
+    <string name="open_format_auth_password_summary">Disimpan lokal di perangkat ini saja</string>
+    <string name="open_format_auth_header_title">Header Authorization (Bearer / API Key)</string>
+    <string name="open_format_auth_header_summary">Header Authorization opsional, mis. Bearer &lt;token&gt;</string>
     <string name="glc_free_signup_cta">Buat GLC ID gratis (500 MB)</string>
     <string name="glc_free_signup_short">Daftar gratis</string>
     <string name="glc_ecosystem_benefit_caption">Gratis email @glmail.id + 500 MB Drive sync, vault terenkripsi &amp; Passkey — cukup username &amp; kata sandi.</string>

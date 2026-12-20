@@ -379,6 +379,38 @@ class OpenFormatsAndJsSandboxTest {
         }
     }
 
+    @Test
+    fun `ExtensionStoresViewModel prioritizes portable error for OPDS, RSS, and WebDAV URLs`() {
+        assertTrue(
+            eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel
+                .looksLikeDirectOpenFormatUrl("https://library.example.org/opds/v1.2"),
+        )
+        assertTrue(
+            eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel
+                .looksLikeDirectOpenFormatUrl("webdavs://drive.example.org/comics/"),
+        )
+        assertFalse(
+            eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel
+                .looksLikeDirectOpenFormatUrl("https://repo.example.org/index.min.json"),
+        )
+        assertEquals(
+            "HTTP 401 while fetching OPDS feed",
+            eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel.chooseCreateRepoError(
+                baseUrl = "https://library.example.org/opds",
+                apkError = "Invalid APK index.min.json",
+                portableError = "HTTP 401 while fetching OPDS feed",
+            ),
+        )
+        assertEquals(
+            "Invalid APK index.min.json",
+            eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel.chooseCreateRepoError(
+                baseUrl = "https://repo.example.org/index.min.json",
+                apkError = "Invalid APK index.min.json",
+                portableError = "Not a signed repo",
+            ),
+        )
+    }
+
     private fun buildSampleCbz(files: Map<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zos ->

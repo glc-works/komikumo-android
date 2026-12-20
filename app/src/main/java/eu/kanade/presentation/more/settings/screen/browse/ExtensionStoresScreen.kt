@@ -1,6 +1,7 @@
 package eu.kanade.presentation.more.settings.screen.browse
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -12,6 +13,7 @@ import eu.kanade.presentation.more.settings.screen.browse.components.ExtensionSt
 import eu.kanade.presentation.more.settings.screen.browse.components.ExtensionStoresScreen
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.openInBrowser
+import eu.kanade.tachiyomi.util.system.toast
 import mihon.core.navigation.LocalNavigator
 import tachiyomi.presentation.core.screens.LoadingScreen
 
@@ -22,6 +24,21 @@ fun ExtensionStoresScreen() {
 
     val viewModel = metroViewModel<ExtensionStoresViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is ExtensionStoreUiEvent.OpenSourceReady -> {
+                    context.toast(
+                        context.getString(
+                            mihon.i18n.fork.R.string.extension_stores_open_source_ready_toast,
+                            event.name,
+                        ),
+                    )
+                }
+            }
+        }
+    }
 
     ResultEffect<ExtensionStoreDeepLinkEvent> {
         viewModel.addFromDeeplink(it.url)
