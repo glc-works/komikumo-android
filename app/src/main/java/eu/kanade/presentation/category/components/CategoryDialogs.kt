@@ -461,10 +461,12 @@ fun CategoryShareListDialog(
 @Composable
 fun CategoryImportListDialog(
     initialInput: String = "",
+    canFollowLive: Boolean = true,
     onDismissRequest: () -> Unit,
-    onImport: (String) -> Unit,
+    onImport: (String, Boolean) -> Unit,
 ) {
     var input by remember(initialInput) { mutableStateOf(initialInput) }
+    var followLive by remember(canFollowLive) { mutableStateOf(canFollowLive) }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -472,7 +474,7 @@ fun CategoryImportListDialog(
             TextButton(
                 enabled = input.isNotBlank(),
                 onClick = {
-                    onImport(input.trim())
+                    onImport(input.trim(), followLive && canFollowLive)
                     onDismissRequest()
                 },
             ) {
@@ -506,6 +508,25 @@ fun CategoryImportListDialog(
                     },
                     singleLine = true,
                 )
+                if (canFollowLive) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { followLive = !followLive }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = followLive,
+                            onCheckedChange = { followLive = it },
+                        )
+                        Text(
+                            text = androidStringResource(ForkR.string.category_import_follow_live_checkbox),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                }
             }
         },
     )

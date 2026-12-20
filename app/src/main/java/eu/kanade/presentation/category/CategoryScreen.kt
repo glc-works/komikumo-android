@@ -19,9 +19,11 @@ import eu.kanade.presentation.category.components.CategoryListItem
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.ui.category.CategoryScreenState
-import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import mihon.feature.social.CategoryListBadge
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.Sync
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.category.model.Category
@@ -44,10 +46,13 @@ fun CategoryScreen(
     onChangeOrder: (Category, Int) -> Unit,
     navigateUp: () -> Unit,
     onClickShare: ((Category) -> Unit)? = null,
+    onClickUnfollow: ((Category) -> Unit)? = null,
     onClickImportList: (() -> Unit)? = null,
+    onClickSyncLists: (() -> Unit)? = null,
 ) {
     val lazyListState = rememberLazyListState()
     val importActionTitle = androidStringResource(ForkR.string.category_import_list_action)
+    val syncListsTitle = androidStringResource(ForkR.string.category_sync_followed_lists_action)
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
@@ -57,16 +62,28 @@ fun CategoryScreen(
                 },
                 navigateUp = navigateUp,
                 actions = {
-                    if (onClickImportList != null) {
-                        AppBarActions(
-                            persistentListOf(
+                    val actions = buildList {
+                        if (state.hasGlcAccount && onClickSyncLists != null) {
+                            add(
+                                AppBar.Action(
+                                    title = syncListsTitle,
+                                    icon = MaterialSymbols.Rounded.Sync,
+                                    onClick = onClickSyncLists,
+                                ),
+                            )
+                        }
+                        if (onClickImportList != null) {
+                            add(
                                 AppBar.Action(
                                     title = importActionTitle,
                                     icon = MaterialSymbols.Rounded.Download,
                                     onClick = onClickImportList,
                                 ),
-                            ),
-                        )
+                            )
+                        }
+                    }
+                    if (actions.isNotEmpty()) {
+                        AppBarActions(actions.toImmutableList())
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -89,11 +106,13 @@ fun CategoryScreen(
 
         CategoryContent(
             categories = state.categories,
+            listBadges = state.listBadges,
             lazyListState = lazyListState,
             paddingValues = paddingValues,
             onClickRename = onClickRename,
             onClickDelete = onClickDelete,
             onClickShare = onClickShare,
+            onClickUnfollow = onClickUnfollow,
             onChangeOrder = onChangeOrder,
         )
     }
@@ -102,11 +121,13 @@ fun CategoryScreen(
 @Composable
 private fun CategoryContent(
     categories: List<Category>,
+    listBadges: Map<Long, CategoryListBadge>,
     lazyListState: LazyListState,
     paddingValues: PaddingValues,
     onClickRename: (Category) -> Unit,
     onClickDelete: (Category) -> Unit,
     onClickShare: ((Category) -> Unit)?,
+    onClickUnfollow: ((Category) -> Unit)?,
     onChangeOrder: (Category, Int) -> Unit,
 ) {
     val categoriesState = remember { categories.toMutableStateList() }
@@ -139,9 +160,11 @@ private fun CategoryContent(
                 CategoryListItem(
                     modifier = Modifier.animateItem(),
                     category = category,
+                    badge = listBadges[category.id],
                     onRename = { onClickRename(category) },
                     onDelete = { onClickDelete(category) },
                     onShare = onClickShare?.let { cb -> { cb(category) } },
+                    onUnfollow = onClickUnfollow?.let { cb -> { cb(category) } },
                 )
             }
         }

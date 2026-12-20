@@ -496,5 +496,90 @@ class MsyncCloudClientTest {
             resolveSourceName = { "Unknown" },
         )
         report.groups shouldBe emptyList()
+
+        val followJson = """{"listId":"lst_1","following":true,"followerCount":19}"""
+        val followResp = json.decodeFromString(CloudFollowListResponse.serializer(), followJson)
+        followResp.listId shouldBe "lst_1"
+        followResp.following shouldBe true
+        followResp.followerCount shouldBe 19
+
+        val localBindings = listOf(
+            FollowedListBinding(
+                listId = "lst_1",
+                slug = "sports-terbaik-a1b2c3",
+                title = "Sports Terbaik",
+                categoryId = 10L,
+                categoryName = "Sports Terbaik",
+                profileId = "default",
+                ownerHandle = "dexa",
+                visibility = "public",
+                followerCount = 12,
+                itemCount = 5,
+                lastSyncedUpdatedAtMs = 1000L,
+            ),
+        )
+        val cloudFollowing = listOf(
+            CloudUserListSummary(
+                listId = "lst_1",
+                slug = "sports-terbaik-a1b2c3",
+                title = "Sports Terbaik",
+                ownerHandle = "dexa",
+                visibility = "public",
+                followerCount = 19,
+                updatedAtMs = 2000L,
+            ),
+            CloudUserListSummary(
+                listId = "lst_2",
+                slug = "seinen-top",
+                title = "Seinen Top",
+                ownerHandle = "mina",
+                visibility = "public",
+                followerCount = 4,
+                isNsfw = false,
+                updatedAtMs = 1500L,
+            ),
+            CloudUserListSummary(
+                listId = "lst_3",
+                slug = "nsfw-vault",
+                title = "Vault 18+",
+                ownerHandle = "mina",
+                visibility = "unlisted",
+                followerCount = 3,
+                isNsfw = true,
+                updatedAtMs = 1500L,
+            ),
+        )
+        val due = SharedListMapper.selectFollowedListsNeedingRefresh(
+            cloudFollowing = cloudFollowing,
+            localBindings = localBindings,
+            activeProfileId = "default",
+            activeProfileIsPrivate = false,
+        )
+        due.map { it.cloudList.slug } shouldBe listOf("sports-terbaik-a1b2c3", "seinen-top")
+
+        val categories = listOf(
+            tachiyomi.domain.category.model.Category(id = 10L, name = "Sports Terbaik", order = 0L, flags = 0L),
+            tachiyomi.domain.category.model.Category(id = 11L, name = "Favoritku", order = 1L, flags = 0L),
+        )
+        val meta = SharedListMetaState(
+            followed = localBindings,
+            owned = listOf(
+                OwnedListMetaSnapshot(
+                    listId = "lst_own",
+                    slug = "favoritku",
+                    sourceCategoryKey = "default:favoritku",
+                    title = "Favoritku",
+                    visibility = "public",
+                    followerCount = 25,
+                    itemCount = 10,
+                ),
+            ),
+        )
+        val badges = SharedListMapper.buildCategoryBadgeMap(categories, meta, "default")
+        badges[10L]?.isFollowed shouldBe true
+        badges[10L]?.followerCount shouldBe 12
+        badges[10L]?.ownerHandle shouldBe "dexa"
+        badges[11L]?.isOwner shouldBe true
+        badges[11L]?.followerCount shouldBe 25
     }
 }

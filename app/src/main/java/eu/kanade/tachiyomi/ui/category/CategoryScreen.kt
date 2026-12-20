@@ -50,7 +50,9 @@ fun CategoryScreen() {
         onClickRename = { viewModel.showDialog(CategoryDialog.Rename(it)) },
         onClickDelete = { viewModel.showDialog(CategoryDialog.Delete(it)) },
         onClickShare = { viewModel.showDialog(CategoryDialog.Share(it)) },
+        onClickUnfollow = viewModel::unfollowCategoryList,
         onClickImportList = { viewModel.showDialog(CategoryDialog.ImportList()) },
+        onClickSyncLists = viewModel::syncFollowedListsNow,
         onChangeOrder = viewModel::changeOrder,
         navigateUp = navigator::pop,
     )
@@ -99,8 +101,11 @@ fun CategoryScreen() {
         is CategoryDialog.ImportList -> {
             CategoryImportListDialog(
                 initialInput = dialog.initialInput,
+                canFollowLive = successState.hasGlcAccount,
                 onDismissRequest = viewModel::dismissDialog,
-                onImport = { input -> viewModel.importSharedList(input, confirmNsfw = false) },
+                onImport = { input, followLive ->
+                    viewModel.importSharedList(input, confirmNsfw = false, followLive = followLive)
+                },
             )
         }
         is CategoryDialog.ConfirmNsfwImport -> {
@@ -108,7 +113,13 @@ fun CategoryScreen() {
                 listTitle = dialog.list.title,
                 ownerHandle = dialog.list.ownerHandle,
                 onDismissRequest = viewModel::dismissDialog,
-                onConfirm = { viewModel.importSharedList(dialog.list.slug, confirmNsfw = true) },
+                onConfirm = {
+                    viewModel.importSharedList(
+                        rawSlugOrUrl = dialog.list.slug,
+                        confirmNsfw = true,
+                        followLive = dialog.followLive,
+                    )
+                },
             )
         }
     }
@@ -144,14 +155,34 @@ fun CategoryScreen() {
                     context.toast(context.getString(ForkR.string.category_share_failed_toast, event.reason))
                 }
                 is CategoryEvent.ImportedSharedList -> {
-                    context.toast(
+                    val msg = if (event.isFollowingLive) {
+                        context.getString(
+                            ForkR.string.category_import_following_done_toast,
+                            event.categoryName,
+                            event.ownerHandle.ifEmpty { "reader" },
+                            event.followerCount,
+                            event.addedCount,
+                        )
+                    } else {
                         context.getString(
                             ForkR.string.category_import_done_toast,
                             event.categoryName,
                             event.addedCount,
                             event.updatedCount,
-                        ),
-                    )
+                        )
+                    }
+                    context.toast(msg)
+                }
+                is CategoryEvent.FollowedListsSynced -> {
+                    val msg = if (event.addedTitles > 0) {
+                        context.getString(ForkR.string.category_followed_synced_added_toast, event.addedTitles)
+                    } else {
+                        context.getString(ForkR.string.category_followed_synced_uptodate_toast)
+                    }
+                    context.toast(msg)
+                }
+                is CategoryEvent.UnfollowedList -> {
+                    context.toast(context.getString(ForkR.string.category_unfollowed_toast, event.categoryName))
                 }
                 CategoryEvent.ImportNotFound -> {
                     context.toast(context.getString(ForkR.string.category_import_not_found_toast))

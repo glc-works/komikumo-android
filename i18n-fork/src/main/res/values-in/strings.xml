@@ -795,4 +795,16 @@
     <string name="category_import_not_found_toast">List tidak ditemukan atau bersifat privat.</string>
     <string name="category_import_invalid_toast">Link atau slug MSync List tidak valid.</string>
     <string name="category_import_failed_toast">Gagal mengimpor list: %1$s</string>
+    <string name="category_import_follow_live_checkbox">Ikuti list (otomatis update saat pembuat menambah judul baru)</string>
+    <string name="category_import_following_done_toast">Mengikuti “%1$s” (@%2$s · %3$d pengikut) · %4$d baru — otomatis terbarui</string>
+    <string name="category_list_badge_following">Mengikuti @%1$s · %2$d pengikut</string>
+    <string name="category_list_badge_owned">%1$s · %2$d pengikut</string>
+    <string name="category_list_vis_public_short">Publik</string>
+    <string name="category_list_vis_unlisted_short">Link Saja</string>
+    <string name="category_list_vis_private_short">Privat</string>
+    <string name="category_unfollow_list_action">Berhenti ikuti list</string>
+    <string name="category_unfollowed_toast">Berhenti mengikuti “%1$s” — judul yang tersimpan tetap ada di Pustaka</string>
+    <string name="category_sync_followed_lists_action">Sinkronkan list diikuti</string>
+    <string name="category_followed_synced_added_toast">List diikuti disinkronkan · +%1$d judul baru</string>
+    <string name="category_followed_synced_uptodate_toast">List diikuti &amp; jumlah pengikut sudah terbaru</string>
 </resources>

@@ -204,6 +204,13 @@ data class CloudUpdateUserListRequest(
 )
 
 @Serializable
+data class CloudFollowListResponse(
+    val listId: String = "",
+    val following: Boolean = false,
+    val followerCount: Int = 0,
+)
+
+@Serializable
 data class CloudCatalogCheckItem(
     val key: String,
     val normalizedTitle: String,
@@ -987,6 +994,27 @@ class MsyncCloudClient(
             if (code !in 200..299) return@withContext null
             runCatching {
                 json.decodeFromString(CloudUserListSummary.serializer(), respBody)
+            }.getOrNull()
+        }
+    }
+
+    suspend fun toggleFollowList(idOrSlug: String): CloudFollowListResponse? {
+        if (!isEnabled() || !hasAuthToken()) return null
+        val base = baseUrl() ?: return null
+        val safeSlug = encodedSegment(idOrSlug.trim())
+        if (safeSlug.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            val (code, respBody) = executeWithAuthRetry(requireAuth = true) { token ->
+                Request.Builder()
+                    .url("$base/v1/lists/$safeSlug/follow")
+                    .post("{}".toRequestBody(JSON_MEDIA_TYPE))
+                    .header("Authorization", "Bearer $token")
+                    .header("Accept", "application/json")
+                    .build()
+            } ?: return@withContext null
+            if (code !in 200..299) return@withContext null
+            runCatching {
+                json.decodeFromString(CloudFollowListResponse.serializer(), respBody)
             }.getOrNull()
         }
     }

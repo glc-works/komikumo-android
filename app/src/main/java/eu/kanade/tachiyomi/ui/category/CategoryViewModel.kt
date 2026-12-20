@@ -24,10 +24,12 @@ import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
 import mihon.feature.profile.DEFAULT_PROFILE_ID
 import mihon.feature.profile.ProfileManager
+import mihon.feature.social.CategoryListBadge
 import mihon.feature.social.CloudUserListSummary
 import mihon.feature.social.ImportListResult
 import mihon.feature.social.ShareCategoryResult
 import mihon.feature.social.SharedListManager
+import mihon.feature.social.SharedListMapper
 import mihon.sync.engine.SyncProfileScopeHolder
 import tachiyomi.domain.category.interactor.CreateCategoryWithName
 import tachiyomi.domain.category.interactor.DeleteCategory
@@ -60,11 +62,20 @@ class CategoryViewModel(
 
     private val dialog = MutableStateFlow<CategoryDialog?>(null)
 
+    init {
+        if (sharedListManager.hasGlcAccount()) {
+            viewModelScope.launch {
+                sharedListManager.syncFollowedListsBestEffort(force = false)
+            }
+        }
+    }
+
     val state: StateFlow<CategoryScreenState> = combine(
         getCategories.subscribe(),
         profileManager.state,
+        sharedListManager.listMetaState,
         dialog,
-    ) { categories, profileState, dialog ->
+    ) { categories, profileState, listMeta, dialog ->
         val visibleCategories = categories
             .filterNot(Category::isSystemCategory)
             .filter { profileState.isCategoryVisible(it.id) }
@@ -77,6 +88,11 @@ class CategoryViewModel(
             )
         }
         val activeProfile = profileState.activeProfile
+        val listBadges = SharedListMapper.buildCategoryBadgeMap(
+            categories = visibleCategories,
+            meta = listMeta,
+            activeProfileId = profileState.activeProfileId,
+        )
         CategoryScreenState.Success(
             categories = visibleCategories,
             dialog = dialog,
@@ -88,6 +104,8 @@ class CategoryViewModel(
                 null
             },
             activeProfileIsPrivate = activeProfile.isHidden || activeProfile.isNsfwVault,
+            listBadges = listBadges,
+            hasGlcAccount = sharedListManager.hasGlcAccount(),
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), CategoryScreenState.Loading)
@@ -194,24 +212,52 @@ class CategoryViewModel(
         }
     }
 
-    fun importSharedList(rawSlugOrUrl: String, confirmNsfw: Boolean = false) {
+    fun importSharedList(
+        rawSlugOrUrl: String,
+        confirmNsfw: Boolean = false,
+        followLive: Boolean = true,
+    ) {
         viewModelScope.launch {
-            when (val res = sharedListManager.importSharedList(rawSlugOrUrl, confirmNsfw = confirmNsfw)) {
+            when (
+                val res = sharedListManager.importSharedList(
+                    rawSlugOrUrl = rawSlugOrUrl,
+                    confirmNsfw = confirmNsfw,
+                    followLive = followLive,
+                )
+            ) {
                 is ImportListResult.Success -> {
                     _events.send(
                         CategoryEvent.ImportedSharedList(
                             categoryName = res.categoryName,
                             addedCount = res.addedCount,
                             updatedCount = res.updatedCount,
+                            isFollowingLive = res.isFollowingLive,
+                            ownerHandle = res.list.ownerHandle,
+                            followerCount = res.followerCount,
                         ),
                     )
                 }
                 is ImportListResult.NeedsNsfwConfirmation -> {
-                    dialog.update { CategoryDialog.ConfirmNsfwImport(res.list) }
+                    dialog.update { CategoryDialog.ConfirmNsfwImport(res.list, res.followLive) }
                 }
                 ImportListResult.InvalidLink -> _events.send(CategoryEvent.ImportInvalidLink)
                 ImportListResult.NotFound -> _events.send(CategoryEvent.ImportNotFound)
                 is ImportListResult.Failure -> _events.send(CategoryEvent.ImportFailed(res.reason))
+            }
+        }
+    }
+
+    fun syncFollowedListsNow() {
+        viewModelScope.launch {
+            val res = sharedListManager.syncFollowedListsBestEffort(force = true)
+            _events.send(CategoryEvent.FollowedListsSynced(res.addedTitles))
+        }
+    }
+
+    fun unfollowCategoryList(category: Category) {
+        viewModelScope.launch {
+            if (sharedListManager.unfollowCategoryList(category.id)) {
+                _events.send(CategoryEvent.UnfollowedList(category.name))
             }
         }
     }
@@ -239,7 +285,10 @@ sealed interface CategoryDialog {
     data class Delete(val category: Category) : CategoryDialog
     data class Share(val category: Category) : CategoryDialog
     data class ImportList(val initialInput: String = "") : CategoryDialog
-    data class ConfirmNsfwImport(val list: CloudUserListSummary) : CategoryDialog
+    data class ConfirmNsfwImport(
+        val list: CloudUserListSummary,
+        val followLive: Boolean = true,
+    ) : CategoryDialog
 }
 
 sealed interface CategoryEvent {
@@ -254,7 +303,12 @@ sealed interface CategoryEvent {
         val categoryName: String,
         val addedCount: Int,
         val updatedCount: Int,
+        val isFollowingLive: Boolean = false,
+        val ownerHandle: String = "",
+        val followerCount: Int = 0,
     ) : CategoryEvent
+    data class FollowedListsSynced(val addedTitles: Int) : CategoryEvent
+    data class UnfollowedList(val categoryName: String) : CategoryEvent
     data object ImportNotFound : CategoryEvent
     data object ImportInvalidLink : CategoryEvent
     data class ImportFailed(val reason: String) : CategoryEvent
@@ -273,6 +327,8 @@ sealed interface CategoryScreenState {
         val activeProfileId: String = DEFAULT_PROFILE_ID,
         val activeProfileName: String? = null,
         val activeProfileIsPrivate: Boolean = false,
+        val listBadges: Map<Long, CategoryListBadge> = emptyMap(),
+        val hasGlcAccount: Boolean = false,
     ) : CategoryScreenState {
 
         val isEmpty: Boolean

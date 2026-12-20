@@ -796,4 +796,16 @@
     <string name="category_import_not_found_toast">List not found or is private.</string>
     <string name="category_import_invalid_toast">Invalid MSync List link or slug.</string>
     <string name="category_import_failed_toast">Failed to import list: %1$s</string>
+    <string name="category_import_follow_live_checkbox">Follow list (auto-update when creator adds new titles)</string>
+    <string name="category_import_following_done_toast">Following “%1$s” (@%2$s · %3$d followers) · %4$d new — updates automatically</string>
+    <string name="category_list_badge_following">Following @%1$s · %2$d followers</string>
+    <string name="category_list_badge_owned">%1$s · %2$d followers</string>
+    <string name="category_list_vis_public_short">Public</string>
+    <string name="category_list_vis_unlisted_short">Unlisted</string>
+    <string name="category_list_vis_private_short">Private</string>
+    <string name="category_unfollow_list_action">Unfollow list</string>
+    <string name="category_unfollowed_toast">Unfollowed “%1$s” — saved titles remain in Library</string>
+    <string name="category_sync_followed_lists_action">Sync followed lists</string>
+    <string name="category_followed_synced_added_toast">Followed lists synced · +%1$d new title(s)</string>
+    <string name="category_followed_synced_uptodate_toast">Followed lists &amp; follower counts are up to date</string>
 </resources>
