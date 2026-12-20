@@ -1,4 +1,4 @@
-name: Mihon Sync Nightly
+name: MSync Nightly
 on:
   push:
     branches:
@@ -24,7 +24,7 @@ concurrency:
 jobs:
   nightly:
     if: github.repository == 'glc-works/mihon-sync' && (github.event_name == 'workflow_dispatch' || vars.PAUSE_NIGHTLY != 'true')
-    name: Build & Publish Mihon Sync Nightly APKs
+    name: Build & Publish MSync Nightly APKs
     runs-on: 'ubuntu-26.04'
     timeout-minutes: 25
 
@@ -119,11 +119,11 @@ jobs:
           cp app/build/outputs/apk/nightly/app-universal-nightly.apk "dist/mihon-sync-${TAG}-universal.apk"
           cp app/build/outputs/apk/nightly/app-armeabi-v7a-nightly.apk "dist/mihon-sync-${TAG}-armeabi-v7a.apk"
 
-          NOTES="Mihon Sync nightly (${TAG}, ${GITHUB_SHA::7}) — package \`id.glcode.mihonsync.debug\` (side-by-side with stable)."
+          NOTES="MSync nightly (${TAG}, ${GITHUB_SHA::7}) — package \`id.glcode.mihonsync.debug\` (side-by-side with stable)."
           gh release create "$TAG" dist/*.apk \
             --prerelease \
             --target "${{ github.sha }}" \
-            --title "Mihon Sync Nightly ${TAG}" \
+            --title "MSync Nightly ${TAG}" \
             --notes "$NOTES"
 
           # Publish static nightly.json feed so clients & landing pages bypass GitHub API rate limits.
@@ -154,7 +154,7 @@ jobs:
             gh release create update-feed \
               --prerelease \
               --target main \
-              --title "Mihon Sync Update Feed" \
+              --title "MSync Update Feed" \
               --notes "Static JSON release metadata feed (\`stable.json\` & \`nightly.json\`) for in-app updater and landing page."
           fi
           gh release upload update-feed dist/nightly.json --clobber

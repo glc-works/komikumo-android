@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Single source of truth for MSync Material 3 design tokens across Mihon Sync.
+ * Single source of truth for MSync Material 3 design tokens.
  *
  * Enforces a clean 4-step corner-radius scale (8 / 12 / 16 / 20 dp + Pill) and a flat tonal
  * surface language ([MaterialTheme.colorScheme.surfaceContainerLow] with 1dp tonal elevation)

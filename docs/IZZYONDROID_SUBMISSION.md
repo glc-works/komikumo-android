@@ -1,6 +1,6 @@
 # IzzyOnDroid Submission Checklist (`nogms` Variant)
 
-Mihon Sync publishes a dedicated **`nogms`** build (`mihon-sync-v*-nogms_arm64-v8a.apk` & `nogms_universal.apk`) with **zero Google Play Services and zero Firebase SDKs**, making it clean for IzzyOnDroid inclusion without proprietary tracking blobs.
+MSync publishes a dedicated **`nogms`** build (`mihon-sync-v*-nogms_arm64-v8a.apk` & `nogms_universal.apk`) with **zero Google Play Services and zero Firebase SDKs**, making it clean for IzzyOnDroid inclusion without proprietary tracking blobs.
 
 ## Pre-Submission Checklist
 - [x] License: Apache-2.0 (`LICENSE`)
@@ -12,7 +12,7 @@ Mihon Sync publishes a dedicated **`nogms`** build (`mihon-sync-v*-nogms_arm64-v
 - [ ] Verify release `v0.21.3-sync.52` end-to-end on a physical Android device + live `account.glcode.id` & `msync-api.glcode.id`
 
 ## IzzyOnDroid Issue Template (Copy-Paste to `IzzyOnDroid/repo`)
-- **App Name**: Mihon Sync
+- **App Name**: MSync
 - **Package ID**: `id.glcode.mihonsync`
 - **Repository**: `https://github.com/glc-works/mihon-sync`
 - **License**: Apache-2.0

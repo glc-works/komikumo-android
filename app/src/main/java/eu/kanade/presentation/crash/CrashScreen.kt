@@ -22,6 +22,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.InfoScreen
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun CrashScreen(
@@ -35,7 +37,10 @@ fun CrashScreen(
     InfoScreen(
         icon = MaterialSymbols.Rounded.BugReport,
         headingText = stringResource(MR.strings.crash_screen_title),
-        subtitleText = stringResource(MR.strings.crash_screen_description, stringResource(MR.strings.app_name)),
+        subtitleText = stringResource(
+            MR.strings.crash_screen_description,
+            androidStringResource(ForkR.string.fork_app_name),
+        ),
         acceptText = stringResource(MR.strings.pref_dump_crash_logs),
         onAcceptClick = {
             scope.launch {

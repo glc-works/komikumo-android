@@ -1,10 +1,10 @@
 <div align="center">
 
 <a href="https://msync.glcode.id/">
-    <img src="./.github/assets/logo.png" alt="Mihon Sync logo" title="Mihon Sync" width="80"/>
+    <img src="./.github/assets/logo.png" alt="MSync logo" title="MSync" width="80"/>
 </a>
 
-# Mihon Sync
+# MSync
 
 ### Seamless multi-device sync & smooth source migration — a fork of [Mihon](https://github.com/mihonapp/mihon)
 
@@ -18,7 +18,7 @@ Read manga, webtoons, and comics across your Android phone and tablet with zero-
 
 </div>
 
-> **Fork notice:** **Mihon Sync** is an independent public fork of [mihonapp/mihon](https://github.com/mihonapp/mihon) maintained by [GLC Works](https://github.com/glc-works). Please report bugs or sync-related issues in [this repository's issue tracker](https://github.com/glc-works/mihon-sync/issues) rather than upstream Mihon.
+> **Fork notice:** **MSync** is an independent public fork of [mihonapp/mihon](https://github.com/mihonapp/mihon) maintained by [GLC Works](https://github.com/glc-works). Please report bugs or sync-related issues in [this repository's issue tracker](https://github.com/glc-works/mihon-sync/issues) rather than upstream Mihon.
 
 ## Download
 
@@ -63,7 +63,7 @@ Read manga, webtoons, and comics across your Android phone and tablet with zero-
 
 ## Quick Setup
 
-1. Install **Mihon Sync** from <https://msync.glcode.id/> (or via Obtainium).
+1. Install **MSync** from <https://msync.glcode.id/> (or via Obtainium).
 2. In Onboarding or **More → GLC Account**, tap **Create free GLC ID (500 MB)** (or **Sign in** if you already have a GLC Account, or choose **WebDAV / S3**).
 3. Sign in with the same account on your tablet or second Android device — library, categories, reading history, and exact page progress sync automatically.
 
@@ -73,7 +73,7 @@ Want to build your own fork or self-signed APK? Custom WebDAV, S3, and Private V
 
 ## Upstream & Credits
 
-Mihon Sync builds directly on top of the incredible work of the **[Mihon Open Source Project](https://github.com/mihonapp/mihon)** and its contributors.
+MSync builds directly on top of the incredible work of the **[Mihon Open Source Project](https://github.com/mihonapp/mihon)** and its contributors.
 
 <div align="center">
 
@@ -90,7 +90,7 @@ The developers of this application have no affiliation with any content provider
 <pre>
 Copyright © 2015 Javier Tomás
 Copyright © 2024 Mihon Open Source Project
-Copyright © 2026 GLC Works (Mihon Sync modifications)
+Copyright © 2026 GLC Works (MSync modifications)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.

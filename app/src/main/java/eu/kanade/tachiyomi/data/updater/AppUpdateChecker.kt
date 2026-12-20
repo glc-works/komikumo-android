@@ -410,7 +410,7 @@ object AppUpdateStaticFeedParser {
 }
 
 /**
- * Pure JVM helper for resolving the latest Stable Mihon Sync release from GitHub's non-API
+ * Pure JVM helper for resolving the latest Stable MSync release from GitHub's non-API
  * `/releases/latest` 302 redirect when `api.github.com` is rate-limited or unreachable.
  */
 object AppUpdateFallbackResolver {

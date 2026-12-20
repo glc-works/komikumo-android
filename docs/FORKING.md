@@ -1,6 +1,6 @@
-# Forking & Self-Building Mihon Sync
+# Forking & Self-Building MSync
 
-Mihon Sync is licensed under Apache-2.0 and is designed so you can clone, build, and customize it cleanly without needing any private GLC Works secrets.
+MSync is licensed under Apache-2.0 and is designed so you can clone, build, and customize it cleanly without needing any private GLC Works secrets.
 
 This guide explains what works out of the box and what you should configure if you publish your own fork or self-signed APK.
 
@@ -23,7 +23,7 @@ This guide explains what works out of the box and what you should configure if y
    cp local.properties.example local.properties
    ```
 2. **Choose your package ID & signing keystore:**
-   - Update `applicationId` in `app/build.gradle.kts` (e.g. `com.example.myreader`) so your fork installs side-by-side with official Mihon Sync (`id.glcode.mihonsync`).
+   - Update `applicationId` in `app/build.gradle.kts` (e.g. `com.example.myreader`) so your fork installs side-by-side with official MSync (`id.glcode.mihonsync`).
    - Create `keystore.properties` (git-ignored) if building signed release APKs.
 3. **Optional — Enable "Sign in with GLC" + Folder-Scoped GLC Drive (`drive.app`):**
    - Sign in to <https://account.glcode.id/developer> with your free GLC ID.
@@ -36,7 +36,7 @@ This guide explains what works out of the box and what you should configure if y
      glc.oidc.clientId=YOUR_CLIENT_ID
      glc.oidc.redirectUri=com.example.myreader:/oauth/callback
      ```
-   - **Automatic Drive folder isolation (`drive.app`):** All third-party developer apps registered on `account.glcode.id/developer` are automatically restricted by the GLC Drive server to their own dedicated app folder (`/apps/<slug>-<id>`). Users see the exact folder path on the consent screen, and Mihon Sync automatically adopts the `scoped_path` returned by the server as its WebDAV sync prefix.
+   - **Automatic Drive folder isolation (`drive.app`):** All third-party developer apps registered on `account.glcode.id/developer` are automatically restricted by the GLC Drive server to their own dedicated app folder (`/apps/<slug>-<id>`). Users see the exact folder path on the consent screen, and MSync automatically adopts the `scoped_path` returned by the server as its WebDAV sync prefix.
 4. **Build without Firebase/GMS telemetry (recommended for FOSS forks):**
    ```bash
    ./gradlew :app:assembleStandardRelease -PincludeTelemetry=false
@@ -44,4 +44,4 @@ This guide explains what works out of the box and what you should configure if y
 
 ## Why You May See a Notice in Cloud Sync Settings
 
-When an APK is **not** signed with the official GLC Works release key and still uses the default `glc.oidc.clientId`, Mihon Sync shows a build-time Gradle notice and a non-blocking banner in **Settings → Cloud Sync** reminding you to register your own OIDC client at `https://account.glcode.id/developer` (or use Custom WebDAV / S3). Once you set your own `glc.oidc.clientId`, the notice disappears automatically.
+When an APK is **not** signed with the official GLC Works release key and still uses the default `glc.oidc.clientId`, MSync shows a build-time Gradle notice and a non-blocking banner in **Settings → Cloud Sync** reminding you to register your own OIDC client at `https://account.glcode.id/developer` (or use Custom WebDAV / S3). Once you set your own `glc.oidc.clientId`, the notice disappears automatically.

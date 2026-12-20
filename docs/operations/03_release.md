@@ -1,4 +1,4 @@
-# Release Operations Runbook — Mihon Sync
+# Release Operations Runbook — MSync
 
 ## Versioning & Tagging
 

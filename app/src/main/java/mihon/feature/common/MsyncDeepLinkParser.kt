@@ -13,7 +13,7 @@ sealed interface MsyncDeepLinkAction {
 
 /**
  * Parses `msync://` and `https://msync.glcode.id/...` deep links so Web Hub links open directly
- * in Mihon Sync (catalog search, repo install, or sync settings).
+ * in MSync (catalog search, repo install, or sync settings).
  */
 object MsyncDeepLinkParser {
 

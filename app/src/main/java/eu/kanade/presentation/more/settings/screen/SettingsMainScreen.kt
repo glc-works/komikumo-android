@@ -49,6 +49,8 @@ import mihon.presentation.core.util.isTabletUi
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Serializable
 data object SettingsMainScreen : NavKey {
@@ -240,7 +242,7 @@ data object SettingsMainScreen : NavKey {
         Item(
             titleRes = MR.strings.pref_category_about,
             formatSubtitle = {
-                "${stringResource(MR.strings.app_name)} ${getVersionName(buildTime = null)}"
+                "${androidStringResource(ForkR.string.fork_app_name)} ${getVersionName(buildTime = null)}"
             },
             icon = MaterialSymbols.Rounded.Info,
             screen = AboutRoute,

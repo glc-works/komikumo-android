@@ -594,7 +594,7 @@ class SyncCoordinator(
         val shortDeviceId = preferences.deviceId().take(8)
 
         buildString {
-            appendLine("Mihon Sync Diagnostics")
+            appendLine("MSync Diagnostics")
             appendLine("App version: $appVersion")
             appendLine("Backend: ${current.backend.name}")
             if (current.accountLabel.isNotBlank()) {

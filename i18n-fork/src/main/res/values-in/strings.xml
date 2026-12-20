@@ -47,7 +47,7 @@
     <string name="sync_error_client_id_missing">Isi Client ID OIDC GLC dulu (buat klien publik PKCE di account.glcode.id/developer)</string>
     <string name="sync_migrate_mihon_title">Migrasi dari Mihon (.tachibk)</string>
     <string name="sync_migrate_mihon_summary">Pilih file backup Mihon (.tachibk) untuk impor pustaka, riwayat, kategori &amp; repo — lalu otomatis sync ke cloud</string>
-    <string name="sync_onboarding_cloud_title">Sudah pakai Mihon Sync di perangkat lain?</string>
+    <string name="sync_onboarding_cloud_title">Sudah pakai MSync di perangkat lain?</string>
     <string name="sync_onboarding_cloud_action">Masuk dengan Sinkronisasi Cloud</string>
     <string name="sync_reauth_banner">Sesi habis atau dicabut di server. Masuk ulang untuk melanjutkan sinkronisasi (data lokal tetap aman).</string>
     <string name="sync_action_sign_in_again">Masuk ulang</string>
@@ -67,9 +67,9 @@
     <string name="sync_copy_diagnostics_title">Salin diagnostik sync</string>
     <string name="sync_copy_diagnostics_summary">Salin status sync, cursor perangkat, dan galat terakhir (tanpa token/kata sandi) ke papan klip</string>
     <string name="sync_diagnostics_copied_toast">Diagnostik sync disalin ke papan klip</string>
-    <string name="update_notif_downloading_title">Mengunduh Mihon Sync %1$s</string>
+    <string name="update_notif_downloading_title">Mengunduh MSync %1$s</string>
     <string name="update_notif_downloading_text">Kamu bisa lanjut membaca — unduhan berjalan di latar belakang</string>
-    <string name="update_notif_ready_title">Mihon Sync %1$s siap dipasang</string>
+    <string name="update_notif_ready_title">MSync %1$s siap dipasang</string>
     <string name="update_notif_ready_text">Ketuk untuk memasang pembaruan</string>
     <string name="update_notif_failed_title">Gagal mengunduh pembaruan</string>
     <string name="search_recommended_tags">Rekomendasi tag</string>
@@ -363,7 +363,7 @@
     <string name="portable_pref_mirror_url_summary">Ganti domain situs bawaan (https://…). Kosongkan untuk memakai bawaan (%1$s).</string>
     <string name="portable_pref_hide_locked_title">Sembunyikan chapter terkunci / premium</string>
     <string name="portable_pref_hide_locked_summary">Saring chapter yang bertanda terkunci, premium, atau berbayar koin</string>
-    <string name="tracker_sync_group_title">Sinkronisasi &amp; Auto-Track (Mihon Sync)</string>
+    <string name="tracker_sync_group_title">Sinkronisasi &amp; Auto-Track (MSync)</string>
     <string name="tracker_sync_all_title">Sinkronkan semua tracker sekarang</string>
     <string name="tracker_sync_in_progress">Menyinkronkan tracker…</string>
     <string name="tracker_sync_none_logged_in">Masuk ke salah satu tracker di bawah untuk mengaktifkan sync 2 arah</string>
@@ -647,7 +647,7 @@
     <string name="update_error_timeout">Waktu unduh habis. Ketuk Coba lagi untuk melanjutkan.</string>
     <string name="update_notif_retrying_text">Koneksi terputus · Melanjutkan unduhan (%1$d/%2$d)…</string>
     <string name="empty_library_quickstart_title">Siap mulai membaca?</string>
-    <string name="empty_library_quickstart_subtitle">Mihon Sync tidak menyertakan situs manga bawaan. Ikuti 3 langkah singkat untuk menambah sumber:</string>
+    <string name="empty_library_quickstart_subtitle">MSync tidak menyertakan situs manga bawaan. Ikuti 3 langkah singkat untuk menambah sumber:</string>
     <string name="empty_library_step_1">1. Tambahkan URL repo (ekstensi APK atau Non-APK / WASM)</string>
     <string name="empty_library_step_2">2. Pasang sumber favorit di Jelajah → Pasang &amp; pembaruan</string>
     <string name="empty_library_step_3">3. Buka sumber, cari judul, lalu tambahkan ke Pustaka</string>
@@ -675,14 +675,15 @@
     <string name="sync_fork_guard_title">APK build sendiri / fork terdeteksi</string>
     <string name="sync_fork_guard_body">APK ini tidak ditandatangani GLC Works dan masih memakai OIDC client bawaan. Daftarkan aplikasi OIDC gratis Anda sendiri di account.glcode.id/developer (lihat docs/FORKING.md) atau gunakan WebDAV / S3 Kustom di bawah.</string>
     <string name="sync_fork_guard_action">Buka Portal Developer GLC</string>
-    <string name="support_msync_intro">Mihon Sync &amp; MSync dikembangkan secara independen oleh GLC Works. Dukungan Anda membantu biaya server katalog komunitas, infrastruktur sync lintas perangkat, dan build otomatis.</string>
+    <string name="support_msync_intro">MSync dikembangkan secara independen oleh GLC Works. Dukungan Anda membantu biaya server katalog komunitas, infrastruktur sync lintas perangkat, dan build otomatis.</string>
     <string name="support_msync_donate_title">Dukung kami</string>
     <string name="support_msync_donate_subtitle">msync.glcode.id/support</string>
     <string name="support_msync_website_title">Situs &amp; Community Hub MSync</string>
     <string name="support_msync_website_subtitle">Jelajahi katalog, indeks chapter, kreator &amp; web reader di msync.glcode.id</string>
     <string name="support_msync_github_title">Beri Bintang &amp; Kontribusi di GitHub</string>
     <string name="support_msync_github_subtitle">glc-works/mihon-sync · Laporkan bug atau bantu pengembangan</string>
-    <string name="support_msync_upstream_note">Mihon Sync dibangun di atas proyek open-source Mihon. Anda juga dapat mengunjungi proyek upstream di bawah ini:</string>
+    <string name="support_msync_upstream_note">MSync dibangun di atas proyek open-source Mihon. Anda juga dapat mengunjungi proyek upstream di bawah ini:</string>
+    <string name="donation_campaign_body">MSync dikembangkan secara independen oleh GLC Works sebagai fork independen dari Mihon. Dukungan Anda membantu biaya server katalog komunitas, infrastruktur sync lintas perangkat, dan build otomatis.</string>
     <string name="support_msync_upstream_title">Proyek Upstream (Mihon)</string>
     <string name="library_sync_banner_reauth_title">Sesi cloud sync kedaluwarsa</string>
     <string name="library_sync_banner_reauth_subtitle">Masuk ulang untuk melanjutkan sinkronisasi otomatis lintas perangkat.</string>
