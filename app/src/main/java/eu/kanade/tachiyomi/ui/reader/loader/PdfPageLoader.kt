@@ -32,18 +32,37 @@ internal class PdfPageLoader(
     private fun ensureRenderer(): PdfRenderer {
         renderer?.let { return it }
         val directFd = runCatching { context.contentResolver.openFileDescriptor(file.uri, "r") }.getOrNull()
+        var createdTemp: File? = null
         val fd = if (directFd != null) {
             directFd
         } else {
             val cached = File.createTempFile("mihon_pdf_", ".pdf", context.cacheDir)
-            file.openInputStream().use { input ->
-                cached.outputStream().use { output -> input.copyTo(output) }
+            createdTemp = cached
+            try {
+                file.openInputStream().use { input ->
+                    cached.outputStream().use { output -> input.copyTo(output) }
+                }
+                ParcelFileDescriptor.open(cached, ParcelFileDescriptor.MODE_READ_ONLY)
+            } catch (e: Exception) {
+                runCatching { cached.delete() }
+                throw e
             }
-            tempFile = cached
-            ParcelFileDescriptor.open(cached, ParcelFileDescriptor.MODE_READ_ONLY)
         }
-        pfd = fd
-        return PdfRenderer(fd).also { renderer = it }
+        return try {
+            PdfRenderer(fd).also {
+                tempFile = createdTemp
+                pfd = fd
+                renderer = it
+            }
+        } catch (e: SecurityException) {
+            runCatching { fd.close() }
+            runCatching { createdTemp?.delete() }
+            throw IllegalStateException("Password-protected PDF files are not supported", e)
+        } catch (e: Exception) {
+            runCatching { fd.close() }
+            runCatching { createdTemp?.delete() }
+            throw e
+        }
     }
 
     override suspend fun getPages(): List<ReaderPage> {

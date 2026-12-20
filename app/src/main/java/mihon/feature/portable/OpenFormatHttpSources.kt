@@ -1,6 +1,11 @@
 package mihon.feature.portable
 
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.network.GET
@@ -12,6 +17,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.loader.PdfPageLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
@@ -23,9 +29,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.jsoup.Jsoup
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Base64
@@ -33,44 +39,160 @@ import java.util.concurrent.ConcurrentHashMap
 
 internal object OpenFormatArchiveStore {
     const val INTERNAL_PATH = "/__msync_archive_entry__"
+    const val INTERNAL_PDF_PATH = "/__msync_pdf_page__"
     private const val MAX_ARCHIVE_BYTES = 150 * 1024 * 1024
     private const val MAX_MEM_ARCHIVES = 4
 
     private val memoryCache = ConcurrentHashMap<String, ByteArray>()
+    private val pdfRenderLock = Any()
 
-    fun putArchive(cacheDir: File?, key: String, bytes: ByteArray) {
-        if (cacheDir != null) {
-            val dir = File(cacheDir, "open_format_archives").apply { mkdirs() }
-            val target = File(dir, "$key.cbz")
-            val tmp = File(dir, "$key.cbz.part")
-            tmp.writeBytes(bytes)
+    fun archiveDiskFile(cacheDir: File?, key: String, ext: String = "cbz"): File? {
+        if (cacheDir == null) return null
+        val dir = File(cacheDir, "open_format_archives").apply { mkdirs() }
+        return File(dir, "$key.$ext")
+    }
+
+    /**
+     * Ensures the archive is cached (streaming directly to disk when [cacheDir] is non-null to avoid
+     * 150 MiB RAM buffers) and returns its sorted image entry names.
+     */
+    fun ensureZipArchiveEntries(
+        cacheDir: File?,
+        key: String,
+        client: OkHttpClient,
+        request: Request,
+    ): List<String> {
+        val diskFile = archiveDiskFile(cacheDir, key, "cbz")
+        if (diskFile != null) {
+            if (!diskFile.isFile) {
+                downloadToDiskWithCap(client, request, diskFile)
+                pruneDiskCache(diskFile.parentFile!!)
+            }
+            return OpenFormatParsers.listZipFileImageEntries(diskFile)
+        }
+        val bytes = memoryCache[key] ?: downloadBytesWithCap(client, request).also { putMemory(key, it) }
+        return OpenFormatParsers.listArchiveImageEntries(bytes)
+    }
+
+    /**
+     * Ensures a remote PDF is cached on disk and returns its page count via Android [PdfRenderer].
+     */
+    fun ensurePdfPageCount(
+        cacheDir: File?,
+        key: String,
+        client: OkHttpClient,
+        request: Request,
+    ): Int {
+        val effectiveDir = cacheDir ?: File(System.getProperty("java.io.tmpdir", "/tmp"))
+        val diskFile = archiveDiskFile(effectiveDir, key, "pdf")!!
+        if (!diskFile.isFile) {
+            downloadToDiskWithCap(client, request, diskFile)
+            pruneDiskCache(diskFile.parentFile!!)
+        }
+        return synchronized(pdfRenderLock) {
+            ParcelFileDescriptor.open(diskFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer -> renderer.pageCount }
+            }
+        }
+    }
+
+    fun readZipEntryBytes(cacheDir: File?, key: String, entryName: String): ByteArray? {
+        val diskFile = archiveDiskFile(cacheDir, key, "cbz")
+        if (diskFile != null && diskFile.isFile) {
+            return OpenFormatParsers.extractZipFileEntry(diskFile, entryName)
+        }
+        val mem = memoryCache[key] ?: return null
+        return OpenFormatParsers.extractZipEntry(mem, entryName)
+    }
+
+    fun renderPdfPageJpeg(cacheDir: File?, key: String, pageIndex: Int): ByteArray? {
+        val effectiveDir = cacheDir ?: File(System.getProperty("java.io.tmpdir", "/tmp"))
+        val diskFile = archiveDiskFile(effectiveDir, key, "pdf") ?: return null
+        if (!diskFile.isFile) return null
+        return synchronized(pdfRenderLock) {
+            ParcelFileDescriptor.open(diskFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    if (pageIndex !in 0 until renderer.pageCount) return@synchronized null
+                    renderer.openPage(pageIndex).use { page ->
+                        val (w, h) = PdfPageLoader.computePdfRenderSize(page.width, page.height)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        try {
+                            Canvas(bmp).drawColor(Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            val out = ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                            out.toByteArray()
+                        } finally {
+                            bmp.recycle()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun buildSyntheticPageUrl(
+        scheme: String,
+        host: String,
+        archiveKey: String,
+        entryName: String,
+    ): String {
+        val encEntry = URLEncoder.encode(entryName, Charsets.UTF_8.name())
+        return "$scheme://$host$INTERNAL_PATH?key=$archiveKey&entry=$encEntry"
+    }
+
+    fun buildSyntheticPdfPageUrl(
+        scheme: String,
+        host: String,
+        archiveKey: String,
+        pageIndex: Int,
+    ): String = "$scheme://$host$INTERNAL_PDF_PATH?key=$archiveKey&page=$pageIndex"
+
+    private fun putMemory(key: String, bytes: ByteArray) {
+        if (memoryCache.size >= MAX_MEM_ARCHIVES) {
+            memoryCache.keys.firstOrNull()?.let { memoryCache.remove(it) }
+        }
+        memoryCache[key] = bytes
+    }
+
+    private fun downloadToDiskWithCap(client: OkHttpClient, request: Request, target: File) {
+        val tmp = File(target.parentFile, "${target.name}.part")
+        try {
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("HTTP ${resp.code} while downloading archive")
+                }
+                val declared = resp.body.contentLength()
+                if (declared > MAX_ARCHIVE_BYTES) {
+                    throw IllegalStateException("Remote archive exceeds 150 MiB limit")
+                }
+                val buf = ByteArray(16 * 1024)
+                FileOutputStream(tmp).use { fos ->
+                    resp.body.byteStream().use { input ->
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            total += read
+                            if (total > MAX_ARCHIVE_BYTES) {
+                                throw IllegalStateException("Remote archive exceeds 150 MiB limit")
+                            }
+                            fos.write(buf, 0, read)
+                        }
+                    }
+                }
+            }
             if (!tmp.renameTo(target)) {
-                target.writeBytes(bytes)
+                tmp.copyTo(target, overwrite = true)
                 tmp.delete()
             }
-            pruneDiskCache(dir)
-        } else {
-            if (memoryCache.size >= MAX_MEM_ARCHIVES) {
-                memoryCache.keys.firstOrNull()?.let { memoryCache.remove(it) }
-            }
-            memoryCache[key] = bytes
+        } catch (e: Exception) {
+            runCatching { tmp.delete() }
+            throw e
         }
     }
 
-    fun getArchive(cacheDir: File?, key: String): ByteArray? {
-        if (cacheDir != null) {
-            val file = File(File(cacheDir, "open_format_archives"), "$key.cbz")
-            if (file.isFile) return file.readBytes()
-        }
-        return memoryCache[key]
-    }
-
-    fun buildSyntheticPageUrl(host: String, archiveKey: String, entryName: String): String {
-        val encEntry = URLEncoder.encode(entryName, Charsets.UTF_8.name())
-        return "https://$host$INTERNAL_PATH?key=$archiveKey&entry=$encEntry"
-    }
-
-    fun downloadBytesWithCap(client: OkHttpClient, request: Request): ByteArray {
+    private fun downloadBytesWithCap(client: OkHttpClient, request: Request): ByteArray {
         client.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) {
                 throw IllegalStateException("HTTP ${resp.code} while downloading archive")
@@ -98,7 +220,9 @@ internal object OpenFormatArchiveStore {
     }
 
     private fun pruneDiskCache(dir: File) {
-        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".cbz") } ?: return
+        val files = dir.listFiles { f ->
+            f.isFile && (f.name.endsWith(".cbz") || f.name.endsWith(".pdf"))
+        } ?: return
         if (files.size <= 8) return
         files.sortedBy { it.lastModified() }
             .take(files.size - 8)
@@ -111,27 +235,26 @@ internal class OpenFormatArchiveInterceptor(
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        if (request.url.encodedPath != OpenFormatArchiveStore.INTERNAL_PATH) {
+        val path = request.url.encodedPath
+        if (path != OpenFormatArchiveStore.INTERNAL_PATH && path != OpenFormatArchiveStore.INTERNAL_PDF_PATH) {
             return chain.proceed(request)
         }
         val key = request.url.queryParameter("key").orEmpty()
+        if (path == OpenFormatArchiveStore.INTERNAL_PDF_PATH) {
+            val pageIdx = request.url.queryParameter("page")?.toIntOrNull() ?: -1
+            val jpegBytes = OpenFormatArchiveStore.renderPdfPageJpeg(cacheDir, key, pageIdx)
+                ?: return notFoundResponse(request, "PDF page not cached")
+            return Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(jpegBytes.toResponseBody("image/jpeg".toMediaType()))
+                .build()
+        }
         val entryName = request.url.queryParameter("entry").orEmpty()
-        val archiveBytes = OpenFormatArchiveStore.getArchive(cacheDir, key)
-            ?: return Response.Builder()
-                .request(request)
-                .protocol(Protocol.HTTP_1_1)
-                .code(404)
-                .message("Archive not cached")
-                .body("Archive not cached".toResponseBody("text/plain".toMediaType()))
-                .build()
-        val entryBytes = OpenFormatParsers.extractZipEntry(archiveBytes, entryName)
-            ?: return Response.Builder()
-                .request(request)
-                .protocol(Protocol.HTTP_1_1)
-                .code(404)
-                .message("Archive entry not found")
-                .body("Archive entry not found".toResponseBody("text/plain".toMediaType()))
-                .build()
+        val entryBytes = OpenFormatArchiveStore.readZipEntryBytes(cacheDir, key, entryName)
+            ?: return notFoundResponse(request, "Archive entry not found")
         val mime = OpenFormatParsers.mimeTypeForImageName(entryName)
         return Response.Builder()
             .request(request)
@@ -139,6 +262,16 @@ internal class OpenFormatArchiveInterceptor(
             .code(200)
             .message("OK")
             .body(entryBytes.toResponseBody(mime.toMediaType()))
+            .build()
+    }
+
+    private fun notFoundResponse(request: Request, msg: String): Response {
+        return Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(404)
+            .message(msg)
+            .body(msg.toResponseBody("text/plain".toMediaType()))
             .build()
     }
 }
@@ -257,7 +390,7 @@ class OpdsHttpSource(
     }
 
     private fun fetchFeed(url: String): OpdsFeedResult {
-        PortablePluginSecurity.validateSandboxedUrl(url, bundle.manifest.allowedHosts)
+        PortablePluginSecurity.validateSelfHostedUrl(url, bundle.manifest.allowedHosts)
         val req = GET(url, headersBuilder().build())
         val body = client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
@@ -272,16 +405,26 @@ class OpdsHttpSource(
         return parsed
     }
 
+    private fun fetchFeedWithAutoDescent(startUrl: String, maxDepth: Int = 2): OpdsFeedResult {
+        var current = fetchFeed(startUrl)
+        var visited = setOf(startUrl)
+        repeat(maxDepth) {
+            val next = OpenFormatParsers.pickOpdsAutoDescendLink(current) ?: return current
+            if (next in visited) return current
+            visited = visited + next
+            current = fetchFeed(next)
+        }
+        return current
+    }
+
     override suspend fun getPopularManga(page: Int): MangasPage = withContext(Dispatchers.IO) {
         ensureAllowed()
-        val url = if (page <=
-            1
-        ) {
-            bundle.feedUrl
+        val feed = if (page <= 1) {
+            fetchFeedWithAutoDescent(bundle.feedUrl)
         } else {
-            (pageNextUrls[page] ?: return@withContext MangasPage(emptyList(), false))
+            val nextUrl = pageNextUrls[page] ?: return@withContext MangasPage(emptyList(), false)
+            fetchFeed(nextUrl)
         }
-        val feed = fetchFeed(url)
         if (!feed.nextHref.isNullOrBlank()) {
             pageNextUrls[page + 1] = feed.nextHref
         }
@@ -300,7 +443,7 @@ class OpdsHttpSource(
                 val feed = fetchFeed(searchUrl)
                 return@withContext toMangasPage(feed)
             }
-            val feed = fetchFeed(bundle.feedUrl)
+            val feed = fetchFeedWithAutoDescent(bundle.feedUrl)
             val filtered = if (trimmed.isEmpty()) {
                 feed
             } else {
@@ -340,10 +483,12 @@ class OpdsHttpSource(
             when {
                 manga.url.startsWith(SUBSECTION_PREFIX) -> {
                     val subUrl = manga.url.removePrefix(SUBSECTION_PREFIX)
-                    val subFeed = fetchFeed(subUrl)
-                    subFeed.entries.mapIndexed { idx, entry ->
+                    val subFeed = fetchFeedWithAutoDescent(subUrl, maxDepth = 1)
+                    subFeed.entries.mapIndexedNotNull { idx, entry ->
+                        val target =
+                            encodeChapterTarget(entry).takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
                         SChapter.create().apply {
-                            url = encodeChapterTarget(entry)
+                            url = target
                             name = entry.title
                             chapter_number = PortablePluginParser.extractChapterNumber(entry.title)?.toFloat()
                                 ?: (subFeed.entries.size - idx).toFloat()
@@ -377,7 +522,7 @@ class OpdsHttpSource(
                 val tpl = payload.substring(sep + 2)
                 (0 until count).map { idx ->
                     val pageUrl = tpl.replace("{pageNumber}", idx.toString(), ignoreCase = true)
-                    PortablePluginSecurity.validateSandboxedUrl(pageUrl, bundle.manifest.allowedHosts)
+                    PortablePluginSecurity.validateSelfHostedUrl(pageUrl, bundle.manifest.allowedHosts)
                     Page(index = idx, url = "", imageUrl = pageUrl)
                 }
             }
@@ -385,23 +530,45 @@ class OpdsHttpSource(
                 val manifestUrl = target.removePrefix(MANIFEST_PREFIX)
                 val feed = fetchFeed(manifestUrl)
                 feed.readingOrderImageUrls.mapIndexed { idx, imgUrl ->
-                    PortablePluginSecurity.validateSandboxedUrl(imgUrl, bundle.manifest.allowedHosts)
+                    PortablePluginSecurity.validateSelfHostedUrl(imgUrl, bundle.manifest.allowedHosts)
                     Page(index = idx, url = "", imageUrl = imgUrl)
+                }
+            }
+            target.startsWith(PDF_PREFIX) -> {
+                val pdfUrl = target.removePrefix(PDF_PREFIX)
+                val host = PortablePluginSecurity.validateSelfHostedUrl(pdfUrl, bundle.manifest.allowedHosts)
+                val scheme = if (pdfUrl.startsWith("http://")) "http" else "https"
+                val key = PortablePluginSecurity.sha256Hex(pdfUrl.toByteArray(Charsets.UTF_8)).take(24)
+                val count = OpenFormatArchiveStore.ensurePdfPageCount(
+                    cacheDir = cacheDir,
+                    key = key,
+                    client = client,
+                    request = GET(pdfUrl, headersBuilder().build()),
+                )
+                (0 until count).map { idx ->
+                    Page(
+                        index = idx,
+                        url = "",
+                        imageUrl = OpenFormatArchiveStore.buildSyntheticPdfPageUrl(scheme, host, key, idx),
+                    )
                 }
             }
             target.startsWith(ARCHIVE_PREFIX) -> {
                 val archiveUrl = target.removePrefix(ARCHIVE_PREFIX)
-                val host = PortablePluginSecurity.validateSandboxedUrl(archiveUrl, bundle.manifest.allowedHosts)
+                val host = PortablePluginSecurity.validateSelfHostedUrl(archiveUrl, bundle.manifest.allowedHosts)
+                val scheme = if (archiveUrl.startsWith("http://")) "http" else "https"
                 val key = PortablePluginSecurity.sha256Hex(archiveUrl.toByteArray(Charsets.UTF_8)).take(24)
-                val bytes = OpenFormatArchiveStore.getArchive(cacheDir, key)
-                    ?: OpenFormatArchiveStore.downloadBytesWithCap(client, GET(archiveUrl, headersBuilder().build()))
-                        .also { OpenFormatArchiveStore.putArchive(cacheDir, key, it) }
-                val entries = OpenFormatParsers.listArchiveImageEntries(bytes)
+                val entries = OpenFormatArchiveStore.ensureZipArchiveEntries(
+                    cacheDir = cacheDir,
+                    key = key,
+                    client = client,
+                    request = GET(archiveUrl, headersBuilder().build()),
+                )
                 entries.mapIndexed { idx, entryName ->
                     Page(
                         index = idx,
                         url = "",
-                        imageUrl = OpenFormatArchiveStore.buildSyntheticPageUrl(host, key, entryName),
+                        imageUrl = OpenFormatArchiveStore.buildSyntheticPageUrl(scheme, host, key, entryName),
                     )
                 }
             }
@@ -412,7 +579,7 @@ class OpdsHttpSource(
     @Deprecated("Overrides HttpSource template method")
     override fun imageRequest(page: Page): Request {
         val imgUrl = requireNotNull(page.imageUrl) { "Missing imageUrl on OPDS page" }
-        PortablePluginSecurity.validateSandboxedUrl(imgUrl, bundle.manifest.allowedHosts)
+        PortablePluginSecurity.validateSelfHostedUrl(imgUrl, bundle.manifest.allowedHosts)
         return GET(imgUrl, headersBuilder().build())
     }
 
@@ -428,7 +595,7 @@ class OpdsHttpSource(
             } ?: return@mapNotNull null
             entryCache[targetUrl] = entry
             val safeThumb = entry.thumbnailUrl?.takeIf { u ->
-                runCatching { PortablePluginSecurity.validateSandboxedUrl(u, bundle.manifest.allowedHosts) }.isSuccess
+                runCatching { PortablePluginSecurity.validateSelfHostedUrl(u, bundle.manifest.allowedHosts) }.isSuccess
             }
             SManga.create().apply {
                 url = targetUrl
@@ -443,11 +610,15 @@ class OpdsHttpSource(
     }
 
     private fun encodeChapterTarget(entry: OpdsEntry): String {
+        val isPdfAcq = entry.acquisitionType?.contains("pdf", ignoreCase = true) == true ||
+            entry.acquisitionHref?.endsWith(".pdf", ignoreCase = true) == true
         return when {
             !entry.pseHref.isNullOrBlank() && entry.pseCount > 0 ->
                 "$PSE_PREFIX${entry.pseCount}::${entry.pseHref}"
             !entry.manifestHref.isNullOrBlank() ->
                 "$MANIFEST_PREFIX${entry.manifestHref}"
+            !entry.acquisitionHref.isNullOrBlank() && isPdfAcq ->
+                "$PDF_PREFIX${entry.acquisitionHref}"
             !entry.acquisitionHref.isNullOrBlank() ->
                 "$ARCHIVE_PREFIX${entry.acquisitionHref}"
             else -> ""
@@ -459,6 +630,7 @@ class OpdsHttpSource(
         private const val PSE_PREFIX = "opds-pse::"
         private const val MANIFEST_PREFIX = "opds-manifest::"
         private const val ARCHIVE_PREFIX = "opds-archive::"
+        private const val PDF_PREFIX = "opds-pdf::"
     }
 }
 
@@ -498,7 +670,18 @@ class RssWebcomicHttpSource(
         return runCatching { super.headersBuilder() }.getOrElse { Headers.Builder() }
     }
 
-    private fun fetchFeed(): RssFeedResult {
+    @Volatile
+    private var cachedFeed: RssFeedResult? = null
+
+    @Volatile
+    private var cachedFeedAtMs: Long = 0L
+
+    private fun fetchFeed(forceRefresh: Boolean = false): RssFeedResult {
+        val now = System.currentTimeMillis()
+        val existing = cachedFeed
+        if (!forceRefresh && existing != null && now - cachedFeedAtMs < FEED_CACHE_TTL_MS) {
+            return existing
+        }
         PortablePluginSecurity.validateSandboxedUrl(bundle.feedUrl, bundle.manifest.allowedHosts)
         val req = GET(
             bundle.feedUrl,
@@ -512,7 +695,10 @@ class RssWebcomicHttpSource(
             }
             resp.body.string()
         }
-        return OpenFormatParsers.parseRssOrAtomFeed(xml, bundle.feedUrl)
+        return OpenFormatParsers.parseRssOrAtomFeed(xml, bundle.feedUrl).also {
+            cachedFeed = it
+            cachedFeedAtMs = System.currentTimeMillis()
+        }
     }
 
     override suspend fun getPopularManga(page: Int): MangasPage = withContext(Dispatchers.IO) {
@@ -554,7 +740,7 @@ class RssWebcomicHttpSource(
         fetchChapters: Boolean,
     ): SMangaUpdate = withContext(Dispatchers.IO) {
         ensureAllowed()
-        val feed = fetchFeed()
+        val feed = fetchFeed(forceRefresh = false)
         val updatedManga = if (fetchDetails) {
             SManga.create().apply {
                 url = SERIES_URL
@@ -590,20 +776,12 @@ class RssWebcomicHttpSource(
         val imageUrls = if (episode.imageUrls.isNotEmpty()) {
             episode.imageUrls
         } else if (!episode.link.isNullOrBlank()) {
-            // Fallback: fetch episode HTML page (same host allowlist) and extract comic <img> URLs
+            // Fallback: fetch episode HTML page (same host allowlist) and extract cleaned comic <img> URLs
             PortablePluginSecurity.validateSandboxedUrl(episode.link, bundle.manifest.allowedHosts)
             val html = client.newCall(GET(episode.link, headers)).execute().use { resp ->
                 if (!resp.isSuccessful) "" else resp.body.string()
             }
-            val doc = Jsoup.parse(html, episode.link)
-            doc.select("img").mapNotNull { img ->
-                val raw = img.attr("data-src").ifBlank { img.attr("src") }.trim()
-                if (raw.isEmpty() || raw.startsWith("data:", ignoreCase = true)) {
-                    null
-                } else {
-                    PortablePluginParser.resolveRelativeUrl(episode.link, raw)
-                }
-            }.distinct()
+            OpenFormatParsers.extractCleanComicImagesFromHtml(html, episode.link)
         } else {
             emptyList()
         }
@@ -625,11 +803,12 @@ class RssWebcomicHttpSource(
     companion object {
         private const val SERIES_URL = "rss-series::root"
         private const val EPISODE_PREFIX = "rss-ep::"
+        private const val FEED_CACHE_TTL_MS = 60_000L
     }
 }
 
 /**
- * Remote WebDAV archive source browsing folders as manga series and streaming `.cbz`/`.zip`
+ * Remote WebDAV archive source browsing folders as manga series and streaming `.cbz`/`.zip`/`.pdf`
  * archives or loose image directories directly from Nextcloud, OwnCloud, GLC Drive, or any WebDAV server.
  */
 class WebDavArchiveHttpSource(
@@ -679,7 +858,7 @@ class WebDavArchiveHttpSource(
 
     private fun propfind(dirUrl: String): List<WebDavEntry> {
         val cleanUrl = if (dirUrl.endsWith("/")) dirUrl else "$dirUrl/"
-        PortablePluginSecurity.validateSandboxedUrl(cleanUrl, bundle.manifest.allowedHosts)
+        PortablePluginSecurity.validateSelfHostedUrl(cleanUrl, bundle.manifest.allowedHosts)
         val propfindXml = """<?xml version="1.0" encoding="utf-8"?>""" +
             """<d:propfind xmlns:d="DAV:"><d:prop>""" +
             """<d:resourcetype/><d:displayname/><d:getcontentlength/><d:getcontenttype/><d:getlastmodified/>""" +
@@ -745,10 +924,11 @@ class WebDavArchiveHttpSource(
                 manga.url.startsWith(DIR_PREFIX) -> {
                     val dirUrl = manga.url.removePrefix(DIR_PREFIX)
                     val children = propfind(dirUrl)
-                    val archiveChapters = children.filter { it.isComicArchive }.mapIndexed { idx, file ->
+                    val fileChapters = children.filter { it.isComicArchive || it.isPdf }.mapIndexed { idx, file ->
                         val cleanName = file.name.substringBeforeLast('.')
+                        val prefix = if (file.isPdf) PDF_PREFIX else ARCHIVE_PREFIX
                         SChapter.create().apply {
-                            url = "$ARCHIVE_PREFIX${file.href}"
+                            url = "$prefix${file.href}"
                             name = cleanName
                             chapter_number = PortablePluginParser.extractChapterNumber(cleanName)?.toFloat()
                                 ?: (idx + 1).toFloat()
@@ -760,15 +940,15 @@ class WebDavArchiveHttpSource(
                             SChapter.create().apply {
                                 url = "$IMAGES_DIR_PREFIX$dirUrl"
                                 name = manga.title.ifBlank { "Images" }
-                                chapter_number = (archiveChapters.size + 1).toFloat()
+                                chapter_number = (fileChapters.size + 1).toFloat()
                             },
                         )
                     } else {
                         emptyList()
                     }
-                    (archiveChapters + looseChapter).reversed()
+                    (fileChapters + looseChapter).reversed()
                 }
-                manga.url.startsWith(ARCHIVE_PREFIX) -> {
+                manga.url.startsWith(ARCHIVE_PREFIX) || manga.url.startsWith(PDF_PREFIX) -> {
                     listOf(
                         SChapter.create().apply {
                             url = manga.url
@@ -790,17 +970,39 @@ class WebDavArchiveHttpSource(
         return@withContext when {
             chapter.url.startsWith(ARCHIVE_PREFIX) -> {
                 val archiveUrl = chapter.url.removePrefix(ARCHIVE_PREFIX)
-                val host = PortablePluginSecurity.validateSandboxedUrl(archiveUrl, bundle.manifest.allowedHosts)
+                val host = PortablePluginSecurity.validateSelfHostedUrl(archiveUrl, bundle.manifest.allowedHosts)
+                val scheme = if (archiveUrl.startsWith("http://")) "http" else "https"
                 val key = PortablePluginSecurity.sha256Hex(archiveUrl.toByteArray(Charsets.UTF_8)).take(24)
-                val bytes = OpenFormatArchiveStore.getArchive(cacheDir, key)
-                    ?: OpenFormatArchiveStore.downloadBytesWithCap(client, GET(archiveUrl, headersBuilder().build()))
-                        .also { OpenFormatArchiveStore.putArchive(cacheDir, key, it) }
-                val entries = OpenFormatParsers.listArchiveImageEntries(bytes)
+                val entries = OpenFormatArchiveStore.ensureZipArchiveEntries(
+                    cacheDir = cacheDir,
+                    key = key,
+                    client = client,
+                    request = GET(archiveUrl, headersBuilder().build()),
+                )
                 entries.mapIndexed { idx, entryName ->
                     Page(
                         index = idx,
                         url = "",
-                        imageUrl = OpenFormatArchiveStore.buildSyntheticPageUrl(host, key, entryName),
+                        imageUrl = OpenFormatArchiveStore.buildSyntheticPageUrl(scheme, host, key, entryName),
+                    )
+                }
+            }
+            chapter.url.startsWith(PDF_PREFIX) -> {
+                val pdfUrl = chapter.url.removePrefix(PDF_PREFIX)
+                val host = PortablePluginSecurity.validateSelfHostedUrl(pdfUrl, bundle.manifest.allowedHosts)
+                val scheme = if (pdfUrl.startsWith("http://")) "http" else "https"
+                val key = PortablePluginSecurity.sha256Hex(pdfUrl.toByteArray(Charsets.UTF_8)).take(24)
+                val count = OpenFormatArchiveStore.ensurePdfPageCount(
+                    cacheDir = cacheDir,
+                    key = key,
+                    client = client,
+                    request = GET(pdfUrl, headersBuilder().build()),
+                )
+                (0 until count).map { idx ->
+                    Page(
+                        index = idx,
+                        url = "",
+                        imageUrl = OpenFormatArchiveStore.buildSyntheticPdfPageUrl(scheme, host, key, idx),
                     )
                 }
             }
@@ -809,7 +1011,7 @@ class WebDavArchiveHttpSource(
                 propfind(dirUrl)
                     .filter { it.isImage }
                     .mapIndexed { idx, img ->
-                        PortablePluginSecurity.validateSandboxedUrl(img.href, bundle.manifest.allowedHosts)
+                        PortablePluginSecurity.validateSelfHostedUrl(img.href, bundle.manifest.allowedHosts)
                         Page(index = idx, url = "", imageUrl = img.href)
                     }
             }
@@ -820,7 +1022,7 @@ class WebDavArchiveHttpSource(
     @Deprecated("Overrides HttpSource template method")
     override fun imageRequest(page: Page): Request {
         val imgUrl = requireNotNull(page.imageUrl) { "Missing imageUrl on WebDAV page" }
-        PortablePluginSecurity.validateSandboxedUrl(imgUrl, bundle.manifest.allowedHosts)
+        PortablePluginSecurity.validateSelfHostedUrl(imgUrl, bundle.manifest.allowedHosts)
         return GET(imgUrl, headersBuilder().build())
     }
 
@@ -836,19 +1038,21 @@ class WebDavArchiveHttpSource(
                 initialized = true
             }
         }
-        val rootArchives = entries.filter { it.isComicArchive }.map { entry ->
+        val rootFiles = entries.filter { it.isComicArchive || it.isPdf }.map { entry ->
+            val prefix = if (entry.isPdf) PDF_PREFIX else ARCHIVE_PREFIX
             SManga.create().apply {
-                url = "$ARCHIVE_PREFIX${entry.href}"
+                url = "$prefix${entry.href}"
                 title = entry.name.substringBeforeLast('.')
                 initialized = true
             }
         }
-        return folders + rootArchives
+        return folders + rootFiles
     }
 
     companion object {
         private const val DIR_PREFIX = "webdav-dir::"
         private const val ARCHIVE_PREFIX = "webdav-archive::"
+        private const val PDF_PREFIX = "webdav-pdf::"
         private const val IMAGES_DIR_PREFIX = "webdav-imgdir::"
     }
 }

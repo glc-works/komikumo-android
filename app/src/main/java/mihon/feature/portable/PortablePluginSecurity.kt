@@ -130,6 +130,85 @@ object PortablePluginSecurity {
         return host
     }
 
+    /**
+     * Validates a user-configured self-hosted OPDS or WebDAV URL.
+     * Public internet servers MUST use `https://`. Plain `http://` is permitted ONLY for local LAN
+     * hosts (`10.x`, `172.16-31.x`, `192.168.x`, `localhost`, `*.local`, `*.lan`, `*.home.arpa`),
+     * while cloud link-local metadata addresses (`169.254.x.x` / `fe80::`) remain strictly blocked.
+     */
+    fun validateSelfHostedUrl(url: String, allowedHosts: List<String>? = null): String {
+        val trimmed = url.trim()
+        if (trimmed.any { it.isISOControl() } || trimmed.contains('\\')) {
+            throw PortablePluginException.HostNotAllowed(trimmed)
+        }
+        val isHttps = trimmed.startsWith("https://")
+        val isHttp = trimmed.startsWith("http://")
+        if (!isHttps && !isHttp) {
+            throw PortablePluginException.InsecureScheme(trimmed)
+        }
+        val uri = runCatching { URI(trimmed) }.getOrNull()
+            ?: throw PortablePluginException.InvalidManifest("Malformed URL: $trimmed")
+        if (!uri.userInfo.isNullOrEmpty()) {
+            throw PortablePluginException.HostNotAllowed("Embedded credentials in URL are not allowed")
+        }
+        val host = uri.host?.trimEnd('.')?.lowercase().orEmpty()
+        if (host.isEmpty()) {
+            throw PortablePluginException.HostNotAllowed(trimmed)
+        }
+        // Always block link-local / cloud metadata addresses (e.g., 169.254.169.254, fe80::)
+        if (isLinkLocalOrMetadataIp(host)) {
+            throw PortablePluginException.PrivateIpBlocked(host)
+        }
+        if (isHttp && !isLanOrLocalHost(host)) {
+            throw PortablePluginException.InsecureScheme(trimmed)
+        }
+        if (!allowedHosts.isNullOrEmpty()) {
+            val allowed = allowedHosts.any { pattern ->
+                val clean = pattern.trim().trimEnd('.').lowercase()
+                clean.isNotEmpty() && (host == clean || host.endsWith(".$clean"))
+            }
+            if (!allowed) {
+                throw PortablePluginException.HostNotAllowed(host)
+            }
+        }
+        return host
+    }
+
+    internal fun isLanOrLocalHost(host: String): Boolean {
+        val clean = host.trim().trimEnd('.').lowercase()
+        if (clean == "localhost" ||
+            clean.endsWith(".localhost") ||
+            clean.endsWith(".local") ||
+            clean.endsWith(".lan") ||
+            clean.endsWith(".home.arpa")
+        ) {
+            return true
+        }
+        if (!isIpLiteral(clean)) return false
+        val addr = runCatching { InetAddress.getByName(clean) }.getOrNull() ?: return false
+        if (addr.isLinkLocalAddress || addr.isMulticastAddress || addr.isAnyLocalAddress) return false
+        return addr.isLoopbackAddress || addr.isSiteLocalAddress || isUniqueLocalIpv6(addr)
+    }
+
+    private fun isLinkLocalOrMetadataIp(host: String): Boolean {
+        if (!isIpLiteral(host)) return false
+        val addr = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return true
+        if (addr.isLinkLocalAddress || addr.isAnyLocalAddress || addr.isMulticastAddress) return true
+        val bytes = addr.address
+        if (addr is Inet4Address && bytes.size == 4) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if (b0 == 169 && b1 == 254) return true
+        }
+        return false
+    }
+
+    private fun isUniqueLocalIpv6(addr: InetAddress): Boolean {
+        if (addr !is Inet6Address || addr.address.size != 16) return false
+        val first = addr.address[0].toInt() and 0xFF
+        return (first and 0xFE) == 0xFC
+    }
+
     fun detectChallengeResponse(url: String, status: Int, body: String) {
         if (status == 403 || status == 503) {
             val lower = body.lowercase()
@@ -285,13 +364,13 @@ object PortablePluginSecurity {
                 JsSandboxPluginRunner.validateBundle(bundle)
             }
             is PluginBundle.OpdsCatalog -> {
-                validateSandboxedUrl(bundle.feedUrl, m.allowedHosts)
+                validateSelfHostedUrl(bundle.feedUrl, m.allowedHosts)
             }
             is PluginBundle.RssWebcomic -> {
                 validateSandboxedUrl(bundle.feedUrl, m.allowedHosts)
             }
             is PluginBundle.WebDavArchive -> {
-                validateSandboxedUrl(bundle.baseUrl, m.allowedHosts)
+                validateSelfHostedUrl(bundle.baseUrl, m.allowedHosts)
             }
             is PluginBundle.DeclarativeHtml -> {
                 validateSandboxedUrl(bundle.baseUrl, m.allowedHosts)

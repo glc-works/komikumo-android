@@ -185,7 +185,10 @@ class ExtensionStoresViewModel(
         internal fun looksLikeDirectOpenFormatUrl(rawUrl: String): Boolean {
             val lower = rawUrl.trim().lowercase()
             return lower.startsWith("webdavs://") ||
+                lower.startsWith("webdav://") ||
                 lower.startsWith("davs://") ||
+                lower.startsWith("dav://") ||
+                lower.startsWith("http://") ||
                 lower.endsWith(".xml") ||
                 lower.endsWith(".atom") ||
                 lower.endsWith(".rss") ||

@@ -11,17 +11,30 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Tier 4 Sans-I/O Sandboxed JavaScript plugin runner (`js_sandbox`).
  *
  * Each plugin invocation executes inside a brand-new isolated QuickJS runtime with zero network,
- * DOM, filesystem, or persistent globals. Every URL returned by the plugin script is strictly
- * validated against HTTPS-only, SSRF/private-IP, and `manifest.allowedHosts` rules.
+ * DOM, filesystem, or persistent globals, guarded by a strict wall-clock timeout and static
+ * escape-pattern checks. Every URL returned by the plugin script is strictly validated against
+ * HTTPS-only, SSRF/private-IP, and `manifest.allowedHosts` rules.
  */
 object JsSandboxPluginRunner {
 
     const val MAX_SCRIPT_BYTES = 256 * 1024
+    const val MAX_EXECUTION_TIMEOUT_MS = 2_500L
+
+    private val FORBIDDEN_ESCAPE_RE = Regex(
+        """\b(?:__proto__|constructor|eval|Function|importScripts|require|XMLHttpRequest|WebSocket)\b""",
+    )
+
+    private val timeoutExecutor = Executors.newCachedThreadPool { r ->
+        Thread(r, "msync-js-sandbox").apply { isDaemon = true }
+    }
 
     fun interface JsEvaluator {
         fun evaluate(wrappedScript: String): String?
@@ -48,6 +61,12 @@ object JsSandboxPluginRunner {
         if (scriptBytes.size > MAX_SCRIPT_BYTES) {
             throw PortablePluginException.InvalidManifest(
                 "Sandboxed JS plugin script exceeds ${MAX_SCRIPT_BYTES / 1024} KiB limit",
+            )
+        }
+        val forbidden = FORBIDDEN_ESCAPE_RE.find(bundle.script)?.value
+        if (forbidden != null) {
+            throw PortablePluginException.InvalidManifest(
+                "Sandboxed JS plugin script contains forbidden token '$forbidden'",
             )
         }
     }
@@ -276,10 +295,29 @@ object JsSandboxPluginRunner {
         """.trimIndent()
     }
 
+    @Volatile
+    internal var executionTimeoutMs: Long = MAX_EXECUTION_TIMEOUT_MS
+
     private fun invokeEntrypoint(script: String, fnName: String, ctx: JsonObject): String {
         val ctxJson = PortablePluginSecurity.json.encodeToString(JsonObject.serializer(), ctx)
         val wrapped = buildSandboxedEnvelope(script, fnName, ctxJson)
-        return evaluator.evaluate(wrapped)?.takeIf { it.isNotBlank() }
+        val activeEval = evaluator
+        val future = timeoutExecutor.submit<String?> { activeEval.evaluate(wrapped) }
+        val result = try {
+            future.get(executionTimeoutMs, TimeUnit.MILLISECONDS)
+        } catch (e: TimeoutException) {
+            future.cancel(true)
+            throw PortablePluginException.InvalidManifest(
+                "Sandboxed JS '$fnName' timed out after ${executionTimeoutMs}ms",
+            )
+        } catch (e: java.util.concurrent.ExecutionException) {
+            val cause = e.cause
+            if (cause is PortablePluginException) throw cause
+            throw PortablePluginException.InvalidManifest(
+                "Sandboxed JS '$fnName' failed: ${cause?.message ?: e.message}",
+            )
+        }
+        return result?.takeIf { it.isNotBlank() }
             ?: throw PortablePluginException.InvalidManifest("Sandboxed JS '$fnName' returned empty output")
     }
 

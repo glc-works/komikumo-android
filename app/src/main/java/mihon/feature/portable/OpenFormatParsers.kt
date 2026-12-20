@@ -12,8 +12,10 @@ import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.URI
 import java.net.URLDecoder
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
 data class OpdsEntry(
@@ -67,6 +69,9 @@ data class WebDavEntry(
             name.endsWith(".cbz", ignoreCase = true) ||
                 name.endsWith(".zip", ignoreCase = true)
             )
+
+    val isPdf: Boolean
+        get() = !isCollection && name.endsWith(".pdf", ignoreCase = true)
 
     val isImage: Boolean
         get() = !isCollection && OpenFormatParsers.isImageFilename(name)
@@ -592,6 +597,119 @@ object OpenFormatParsers {
             compareByDescending<WebDavEntry> { it.isCollection }
                 .thenComparator { a, b -> compareNatural(a.name, b.name) },
         )
+    }
+
+    /**
+     * Random-access ZIP entry lister using [ZipFile] central directory (O(1) memory, zero full-file RAM buffer).
+     */
+    fun listZipFileImageEntries(zipFile: File): List<String> {
+        val names = mutableListOf<String>()
+        ZipFile(zipFile).use { zf ->
+            val entries = zf.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                val name = entry.name
+                if (!entry.isDirectory &&
+                    !name.startsWith("__MACOSX/") &&
+                    !name.contains("..") &&
+                    isImageFilename(name)
+                ) {
+                    names.add(name)
+                }
+            }
+        }
+        return names.sortedWith(::compareNatural)
+    }
+
+    /**
+     * Extracts a single image entry from a disk ZIP/CBZ via random-access [ZipFile] with a 25 MiB safety cap.
+     */
+    fun extractZipFileEntry(zipFile: File, targetName: String): ByteArray? {
+        if (targetName.contains("..") || targetName.startsWith("__MACOSX/")) return null
+        ZipFile(zipFile).use { zf ->
+            val entry = zf.getEntry(targetName) ?: return null
+            if (entry.isDirectory) return null
+            if (entry.size > MAX_ZIP_ENTRY_BYTES) {
+                throw IllegalStateException("Archive image entry exceeds 25 MiB safety limit")
+            }
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            zf.getInputStream(entry).use { input ->
+                var total = 0
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > MAX_ZIP_ENTRY_BYTES) {
+                        throw IllegalStateException("Archive image entry exceeds 25 MiB safety limit")
+                    }
+                    out.write(buf, 0, read)
+                }
+            }
+            return out.toByteArray()
+        }
+    }
+
+    /**
+     * Detects when an OPDS root feed contains only top-level navigation folders (e.g., Komga/Kavita
+     * "All Series", "Libraries", "New") and picks the best catalog link to auto-descend into.
+     */
+    fun pickOpdsAutoDescendLink(feed: OpdsFeedResult): String? {
+        if (feed.entries.isEmpty()) return null
+        val allNavOnly = feed.entries.all {
+            !it.subsectionHref.isNullOrBlank() &&
+                it.pseHref.isNullOrBlank() &&
+                it.acquisitionHref.isNullOrBlank() &&
+                it.manifestHref.isNullOrBlank() &&
+                it.thumbnailUrl.isNullOrBlank()
+        }
+        if (!allNavOnly) return null
+        val preferred = listOf(
+            "all series",
+            "series",
+            "all books",
+            "all comics",
+            "all manga",
+            "comics",
+            "manga",
+            "new",
+            "latest",
+            "recent",
+            "all",
+        )
+        for (kw in preferred) {
+            val match = feed.entries.firstOrNull { it.title.trim().equals(kw, ignoreCase = true) }
+                ?: feed.entries.firstOrNull { it.title.contains(kw, ignoreCase = true) }
+            if (match?.subsectionHref != null) return match.subsectionHref
+        }
+        return null
+    }
+
+    private val NOISE_IMAGE_RE = Regex(
+        """(?i)(?:gravatar|avatar|emoji|favicon|sprite|badge|pixel|tracking|1x1|analytics|/icons?/|/logo|share-|social-)""",
+    )
+
+    /**
+     * Extracts probable comic strip images from an episode HTML page while stripping site chrome
+     * (`header`, `footer`, `nav`, `aside`), SVG icons, avatars, logos, and tracking pixels.
+     */
+    fun extractCleanComicImagesFromHtml(html: String, pageUrl: String): List<String> {
+        val doc = Jsoup.parse(html, pageUrl)
+        doc.select("header, footer, nav, aside, .sidebar, #sidebar, .comments, #comments").remove()
+        val urls = LinkedHashSet<String>()
+        for (img in doc.select("img")) {
+            val raw = img.attr("data-src").ifBlank { img.attr("src") }.trim()
+            if (raw.isEmpty() || raw.startsWith("data:", ignoreCase = true)) continue
+            val w = img.attr("width").toIntOrNull()
+            val h = img.attr("height").toIntOrNull()
+            if ((w != null && w in 1..48) || (h != null && h in 1..48)) continue
+            val resolved = PortablePluginParser.resolveRelativeUrl(pageUrl, raw)
+            if (!resolved.startsWith("https://") && !resolved.startsWith("http://")) continue
+            if (resolved.substringBefore('?').endsWith(".svg", ignoreCase = true)) continue
+            if (NOISE_IMAGE_RE.containsMatchIn(resolved)) continue
+            urls.add(resolved)
+        }
+        return urls.toList()
     }
 
     fun listArchiveImageEntries(zipBytes: ByteArray): List<String> {

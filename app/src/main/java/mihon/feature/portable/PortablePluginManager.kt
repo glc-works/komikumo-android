@@ -248,18 +248,24 @@ class PortablePluginManager(
                 for (repo in currentRepos) {
                     try {
                         withTimeout(NETWORK_TIMEOUT_MS) {
-                            val host = PortablePluginSecurity.extractHttpsHost(repo.indexUrl)
                             val refreshed = when (repo.format) {
                                 PortableRepoFormat.WEBDAV_REMOTE -> probeWebDavRepo(httpClient, repo.indexUrl).first
                                 PortableRepoFormat.OPDS_FEED -> {
-                                    val body = fetchHttpsText(httpClient, repo.indexUrl)
-                                    parseOpdsRepo(repo.indexUrl, body).first
+                                    PortablePluginSecurity.validateSelfHostedUrl(repo.indexUrl)
+                                    val body = fetchTextAllowing401(httpClient, repo.indexUrl)
+                                    if (body == null) {
+                                        repo
+                                    } else {
+                                        parseOpdsRepo(repo.indexUrl, body).first
+                                    }
                                 }
                                 PortableRepoFormat.RSS_FEED -> {
+                                    PortablePluginSecurity.extractHttpsHost(repo.indexUrl)
                                     val body = fetchHttpsText(httpClient, repo.indexUrl)
                                     parseRssRepo(repo.indexUrl, body).first
                                 }
                                 PortableRepoFormat.AIDOKU_INDEX -> {
+                                    PortablePluginSecurity.extractHttpsHost(repo.indexUrl)
                                     val body = fetchHttpsText(httpClient, repo.indexUrl)
                                     parseAidokuRepo(
                                         indexUrl = repo.indexUrl,
@@ -268,6 +274,7 @@ class PortablePluginManager(
                                     )
                                 }
                                 PortableRepoFormat.MSYNC_SIGNED -> {
+                                    val host = PortablePluginSecurity.extractHttpsHost(repo.indexUrl)
                                     val body = fetchHttpsText(httpClient, repo.indexUrl)
                                     val signed = PortablePluginSecurity.json.decodeFromString<SignedPluginRepoIndex>(
                                         body,
@@ -384,8 +391,8 @@ class PortablePluginManager(
                             pluginUrl = entry.pluginUrl,
                         )
                         SourcePluginKind.OPDS_CATALOG -> {
-                            PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
-                            val body = fetchHttpsText(httpClient, entry.pluginUrl)
+                            PortablePluginSecurity.validateSelfHostedUrl(entry.pluginUrl)
+                            val body = fetchTextAllowing401(httpClient, entry.pluginUrl).orEmpty()
                             parseOpdsRepo(entry.pluginUrl, body).second.copy(
                                 repoIndexUrl = resolvedRepoUrl,
                                 pluginUrl = entry.pluginUrl,
@@ -400,7 +407,7 @@ class PortablePluginManager(
                             )
                         }
                         SourcePluginKind.WEBDAV_ARCHIVE -> {
-                            PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
+                            PortablePluginSecurity.validateSelfHostedUrl(entry.pluginUrl)
                             probeWebDavRepo(httpClient, entry.pluginUrl).second.copy(
                                 repoIndexUrl = resolvedRepoUrl,
                                 pluginUrl = entry.pluginUrl,
@@ -714,36 +721,60 @@ class PortablePluginManager(
         )
     }
 
-    private fun resolveRepoAndAutoInstall(
+    internal fun resolveRepoAndAutoInstall(
         httpClient: OkHttpClient,
         rawUrl: String,
         expectedSigningKeyHex: String?,
         allowNsfw: Boolean,
     ): Pair<SavedPortableRepo, InstalledPortablePlugin?> {
         val lower = rawUrl.lowercase()
-        val isExplicitWebDav = lower.startsWith("webdavs://") || lower.startsWith("davs://")
+        val isExplicitWebDav = lower.startsWith("webdavs://") ||
+            lower.startsWith("davs://") ||
+            lower.startsWith("webdav://") ||
+            lower.startsWith("dav://")
         val cleanUrl = when {
             lower.startsWith("webdavs://") -> "https://" + rawUrl.substring("webdavs://".length)
             lower.startsWith("davs://") -> "https://" + rawUrl.substring("davs://".length)
+            lower.startsWith("webdav://") -> "http://" + rawUrl.substring("webdav://".length)
+            lower.startsWith("dav://") -> "http://" + rawUrl.substring("dav://".length)
             else -> rawUrl
         }
-        PortablePluginSecurity.extractHttpsHost(cleanUrl)
+        val isHttpLan = cleanUrl.startsWith("http://")
+        if (isExplicitWebDav || isHttpLan) {
+            PortablePluginSecurity.validateSelfHostedUrl(cleanUrl)
+        } else {
+            PortablePluginSecurity.extractHttpsHost(cleanUrl)
+        }
 
         if (isExplicitWebDav) {
             return probeWebDavRepo(httpClient, cleanUrl)
         }
 
-        val candidates = buildRepoUrlCandidates(cleanUrl)
+        val candidates = if (isHttpLan) listOf(cleanUrl) else buildRepoUrlCandidates(cleanUrl)
         var lastError: Exception? = null
+        var saw401OnOpds = false
         for (candidate in candidates) {
             try {
-                PortablePluginSecurity.extractHttpsHost(candidate)
-                val body = fetchHttpsText(httpClient, candidate)
+                if (isHttpLan) {
+                    PortablePluginSecurity.validateSelfHostedUrl(candidate)
+                } else {
+                    PortablePluginSecurity.extractHttpsHost(candidate)
+                }
+                val body = fetchTextAllowing401(httpClient, candidate)
+                if (body == null) {
+                    // HTTP 401 on an OPDS path -> allow onboarding so user can configure auth in Source Settings
+                    if (looksLikeOpdsUrl(candidate)) {
+                        saw401OnOpds = true
+                        return parseOpdsRepo(candidate, "")
+                    }
+                    throw IllegalStateException("HTTP 401 while fetching $candidate")
+                }
                 return parseRepoAuto(
                     resolvedUrl = candidate,
                     body = body,
                     expectedSigningKeyHex = expectedSigningKeyHex,
                     allowNsfw = allowNsfw,
+                    isHttpLan = isHttpLan,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -752,13 +783,22 @@ class PortablePluginManager(
             }
         }
 
-        // Fallback probe for WebDAV archive directories (Nextcloud, OwnCloud, GLC Drive, etc.)
+        // Fallback probe for WebDAV archive directories (Nextcloud, OwnCloud, GLC Drive, LAN NAS, etc.)
         val davAttempt = runCatching { probeWebDavRepo(httpClient, cleanUrl) }
         if (davAttempt.isSuccess) {
             return davAttempt.getOrThrow()
         }
 
+        if (saw401OnOpds) {
+            return parseOpdsRepo(cleanUrl, "")
+        }
+
         throw lastError ?: IllegalStateException("Unable to fetch repository or feed from $cleanUrl")
+    }
+
+    private fun looksLikeOpdsUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        return lower.contains("/opds") || lower.endsWith(".opds") || lower.endsWith(".atom")
     }
 
     private fun buildRepoUrlCandidates(cleanUrl: String): List<String> {
@@ -786,7 +826,15 @@ class PortablePluginManager(
         body: String,
         expectedSigningKeyHex: String?,
         allowNsfw: Boolean,
+        isHttpLan: Boolean = false,
     ): Pair<SavedPortableRepo, InstalledPortablePlugin?> {
+        if (OpenFormatParsers.isOpdsJson(body) || OpenFormatParsers.isOpdsXml(body)) {
+            return parseOpdsRepo(resolvedUrl, body)
+        }
+        if (isHttpLan) {
+            throw PortablePluginException.InsecureScheme(resolvedUrl)
+        }
+
         val repoHost = PortablePluginSecurity.extractHttpsHost(resolvedUrl)
         val signedAttempt = runCatching {
             val signed = PortablePluginSecurity.json.decodeFromString<SignedPluginRepoIndex>(body)
@@ -811,9 +859,6 @@ class PortablePluginManager(
             return signedAttempt.getOrThrow() to null
         }
 
-        if (OpenFormatParsers.isOpdsJson(body) || OpenFormatParsers.isOpdsXml(body)) {
-            return parseOpdsRepo(resolvedUrl, body)
-        }
         if (OpenFormatParsers.isRssOrAtomFeed(body)) {
             return parseRssRepo(resolvedUrl, body)
         }
@@ -829,8 +874,12 @@ class PortablePluginManager(
         feedUrl: String,
         body: String,
     ): Pair<SavedPortableRepo, InstalledPortablePlugin> {
-        val host = PortablePluginSecurity.extractHttpsHost(feedUrl)
-        val parsed = OpenFormatParsers.parseOpdsFeed(body, feedUrl)
+        val host = PortablePluginSecurity.validateSelfHostedUrl(feedUrl)
+        val parsed = if (body.isBlank()) {
+            OpdsFeedResult(title = host)
+        } else {
+            OpenFormatParsers.parseOpdsFeed(body, feedUrl)
+        }
         val slug = PortablePluginSecurity.sha256Hex(feedUrl.toByteArray(Charsets.UTF_8)).take(12)
         val pluginId = "opds.${safePathSegment(host)}.$slug"
         val title = parsed.title.ifBlank { host }
@@ -935,7 +984,7 @@ class PortablePluginManager(
         httpClient: OkHttpClient,
         baseUrl: String,
     ): Pair<SavedPortableRepo, InstalledPortablePlugin> {
-        val host = PortablePluginSecurity.extractHttpsHost(baseUrl)
+        val host = PortablePluginSecurity.validateSelfHostedUrl(baseUrl)
         val cleanUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
         val propfindXml = """<?xml version="1.0" encoding="utf-8"?>""" +
             """<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>"""
@@ -1088,6 +1137,28 @@ class PortablePluginManager(
             .get()
             .build()
         httpClient.newCall(request).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("HTTP ${resp.code} while fetching $url")
+            }
+            return resp.body.string()
+        }
+    }
+
+    /**
+     * Fetches text like [fetchHttpsText], returning `null` on HTTP 401 so password-protected
+     * self-hosted OPDS servers can still be onboarded and configured in Source Settings.
+     */
+    private fun fetchTextAllowing401(httpClient: OkHttpClient, url: String): String? {
+        val request = Request.Builder()
+            .url(url)
+            .header(
+                "Accept",
+                "application/json, application/opds+json, application/atom+xml, application/rss+xml, application/xml, text/xml, */*",
+            )
+            .get()
+            .build()
+        httpClient.newCall(request).execute().use { resp ->
+            if (resp.code == 401) return null
             if (!resp.isSuccessful) {
                 throw IllegalStateException("HTTP ${resp.code} while fetching $url")
             }
