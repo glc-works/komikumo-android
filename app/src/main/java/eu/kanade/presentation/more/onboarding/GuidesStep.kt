@@ -154,38 +154,38 @@ internal class GuidesStep(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(androidStringResource(ForkR.string.glc_free_signup_cta))
                         }
-                        FilledTonalButton(
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
-                                GlcSyncAuthLauncher.startSignIn(context, coordinator)
-                            },
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(androidStringResource(ForkR.string.onboarding_account_sign_in_button))
+                            FilledTonalButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
+                                    GlcSyncAuthLauncher.startSignIn(context, coordinator)
+                                },
+                            ) {
+                                Text(androidStringResource(ForkR.string.onboarding_account_sign_in_short))
+                            }
+                            TextButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    context.appGraph.basePreferences.shownOnboardingFlow.set(true)
+                                    navigator.pop()
+                                    navigator.push(SettingsSyncScreen)
+                                },
+                            ) {
+                                Text(androidStringResource(ForkR.string.onboarding_account_other_sync))
+                            }
                         }
                         Text(
                             text = androidStringResource(ForkR.string.glc_ecosystem_benefit_caption),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TextButton(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                context.appGraph.basePreferences.shownOnboardingFlow.set(true)
-                                navigator.pop()
-                                navigator.push(SettingsSyncScreen)
-                            },
-                        ) {
-                            Text(androidStringResource(ForkR.string.onboarding_account_other_sync))
-                        }
                     }
                 }
             }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
 
             mihon.feature.common.MsyncCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -219,29 +219,33 @@ internal class GuidesStep(
             }
 
             HorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
+                modifier = Modifier.padding(vertical = 2.dp),
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
 
             Text(
                 text = androidStringResource(ForkR.string.sync_migrate_mihon_summary),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FilledTonalButton(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    runCatching { chooseMihonBackup.launch(arrayOf("*/*")) }
-                        .onFailure { onRestoreBackup() }
-                },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(androidStringResource(ForkR.string.sync_migrate_mihon_title))
-            }
-
-            TextButton(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { handler.openUri(GETTING_STARTED_URL) },
-            ) {
-                Text(stringResource(MR.strings.getting_started_guide))
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        runCatching { chooseMihonBackup.launch(arrayOf("*/*")) }
+                            .onFailure { onRestoreBackup() }
+                    },
+                ) {
+                    Text(androidStringResource(ForkR.string.sync_migrate_mihon_title))
+                }
+                TextButton(
+                    onClick = { handler.openUri(GETTING_STARTED_URL) },
+                ) {
+                    Text(stringResource(MR.strings.getting_started_guide))
+                }
             }
             // <-- FORK
         }
@@ -249,7 +253,7 @@ internal class GuidesStep(
 }
 
 // FORK -->
-const val GETTING_STARTED_URL = "https://glc-works.github.io/mihon-sync/#guide"
+const val GETTING_STARTED_URL = "https://msync.glcode.id/docs#guide"
 // <-- FORK
 
 @PreviewLightDark

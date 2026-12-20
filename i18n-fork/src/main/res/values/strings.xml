@@ -654,9 +654,9 @@
     <string name="empty_library_step_3">3. Open a source, search a title, and add it to Library</string>
     <string name="empty_library_add_repo_cta">Add source repo</string>
     <string name="empty_library_open_browse_cta">Open Browse</string>
-    <string name="onboarding_sources_title">Add manga sources</string>
-    <string name="onboarding_sources_subtitle">Paste an APK extension or Non-APK / WASM repo URL once to install sources — or restore a backup below.</string>
-    <string name="onboarding_sources_action">Add source repo now</string>
+    <string name="onboarding_sources_title">Add reading sources</string>
+    <string name="onboarding_sources_subtitle">Paste an APK repo, portable Non-APK/WASM repo, OPDS catalog, WebDAV folder, or RSS feed URL — or restore a backup below.</string>
+    <string name="onboarding_sources_action">Add source now</string>
     <string name="extensions_empty_no_repos_title">No source repos added yet</string>
     <string name="extensions_empty_no_repos_subtitle">Add an APK extension or Non-APK / WASM repo URL to browse and install manga sources.</string>
     <string name="extension_stores_empty_title">Add your first source repo</string>
@@ -756,4 +756,19 @@
     <string name="stats_top_authors_title">Top Authors</string>
     <string name="stats_most_read_title">Most Read Series</string>
     <string name="stats_most_read_progress">%1$d / %2$d ch</string>
+    <string name="onboarding_step_progress">Step %1$d of %2$d · %3$s</string>
+    <string name="onboarding_step_theme">Appearance</string>
+    <string name="onboarding_step_storage">Storage (Optional)</string>
+    <string name="onboarding_step_permissions">Permissions (Optional)</string>
+    <string name="onboarding_step_get_started">Sync &amp; Sources</string>
+    <string name="onboarding_action_back">Back</string>
+    <string name="onboarding_storage_optional_title">Where should downloads &amp; backups live?</string>
+    <string name="onboarding_storage_optional_body">You can use the automatic app folder right away with zero setup, or pick a custom folder (e.g. Documents/MSync) if you want downloads to remain even if the app is uninstalled.</string>
+    <string name="onboarding_storage_auto_action">Use automatic folder (Recommended)</string>
+    <string name="onboarding_storage_custom_action">Choose custom folder</string>
+    <string name="onboarding_storage_auto_ready">Automatic app folder ready</string>
+    <string name="onboarding_storage_custom_ready">Custom folder selected: %1$s</string>
+    <string name="onboarding_storage_auto_note">Tapping Next will automatically set up the app folder if you haven\'t picked one. You can switch folders anytime in Settings → Data and storage.</string>
+    <string name="onboarding_permissions_optional_hint">All permissions below are optional — tap Next anytime and adjust them later in Settings.</string>
+    <string name="onboarding_account_sign_in_short">Sign in</string>
 </resources>

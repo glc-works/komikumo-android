@@ -653,9 +653,9 @@
     <string name="empty_library_step_3">3. Buka sumber, cari judul, lalu tambahkan ke Pustaka</string>
     <string name="empty_library_add_repo_cta">Tambah repo sumber</string>
     <string name="empty_library_open_browse_cta">Buka Jelajah</string>
-    <string name="onboarding_sources_title">Tambah sumber manga</string>
-    <string name="onboarding_sources_subtitle">Tempel URL repo ekstensi APK atau Non-APK / WASM sekali untuk memasang sumber — atau pulihkan cadangan di bawah.</string>
-    <string name="onboarding_sources_action">Tambah repo sumber sekarang</string>
+    <string name="onboarding_sources_title">Tambah sumber bacaan</string>
+    <string name="onboarding_sources_subtitle">Tempel URL repo APK, plugin Non-APK/WASM, katalog OPDS, folder WebDAV, atau feed RSS — atau pulihkan cadangan di bawah.</string>
+    <string name="onboarding_sources_action">Tambah sumber sekarang</string>
     <string name="extensions_empty_no_repos_title">Belum ada repo sumber</string>
     <string name="extensions_empty_no_repos_subtitle">Tambahkan URL repo ekstensi APK atau Non-APK / WASM untuk melihat dan memasang sumber manga.</string>
     <string name="extension_stores_empty_title">Tambahkan repo sumber pertama</string>
@@ -755,4 +755,19 @@
     <string name="stats_top_authors_title">Penulis Teratas</string>
     <string name="stats_most_read_title">Seri Paling Banyak Dibaca</string>
     <string name="stats_most_read_progress">%1$d / %2$d ch</string>
+    <string name="onboarding_step_progress">Langkah %1$d dari %2$d · %3$s</string>
+    <string name="onboarding_step_theme">Tampilan</string>
+    <string name="onboarding_step_storage">Penyimpanan (Opsional)</string>
+    <string name="onboarding_step_permissions">Izin (Opsional)</string>
+    <string name="onboarding_step_get_started">Sync &amp; Sumber</string>
+    <string name="onboarding_action_back">Kembali</string>
+    <string name="onboarding_storage_optional_title">Mau simpan unduhan &amp; cadangan di mana?</string>
+    <string name="onboarding_storage_optional_body">Kamu bisa langsung pakai folder aplikasi otomatis tanpa ribet, atau pilih folder kustom (mis. Documents/MSync) jika ingin file tetap ada walau aplikasi dicopot.</string>
+    <string name="onboarding_storage_auto_action">Pakai folder otomatis (Disarankan)</string>
+    <string name="onboarding_storage_custom_action">Pilih folder kustom</string>
+    <string name="onboarding_storage_auto_ready">Folder aplikasi otomatis siap dipakai</string>
+    <string name="onboarding_storage_custom_ready">Folder kustom terpilih: %1$s</string>
+    <string name="onboarding_storage_auto_note">Menekan Lanjut otomatis membuat folder aplikasi jika belum memilih. Lokasi bisa diganti kapan saja di Pengaturan → Data &amp; penyimpanan.</string>
+    <string name="onboarding_permissions_optional_hint">Semua izin di bawah bersifat opsional — kamu bisa langsung tekan Lanjut dan atur nanti di Pengaturan.</string>
+    <string name="onboarding_account_sign_in_short">Masuk</string>
 </resources>
