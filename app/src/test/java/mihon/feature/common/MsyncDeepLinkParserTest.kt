@@ -56,4 +56,24 @@ class MsyncDeepLinkParserTest {
         )
         assertNull(MsyncDeepLinkParser.parse(""))
     }
+
+    @Test
+    fun `parses shared list deep links for web hub and msync scheme`() {
+        assertEquals(
+            MsyncDeepLinkAction.ImportList("sports-terbaik-a1b2c3"),
+            MsyncDeepLinkParser.parse("https://msync.glcode.id/l/sports-terbaik-a1b2c3"),
+        )
+        assertEquals(
+            MsyncDeepLinkAction.ImportList("manhwa-top-99"),
+            MsyncDeepLinkParser.parse("https://msync.glcode.id/lists/manhwa-top-99"),
+        )
+        assertEquals(
+            MsyncDeepLinkAction.ImportList("peak-fiction-42"),
+            MsyncDeepLinkParser.parse("https://msync.glcode.id/reader?importList=peak-fiction-42"),
+        )
+        assertEquals(
+            MsyncDeepLinkAction.ImportList("night-picks-77"),
+            MsyncDeepLinkParser.parse("msync://list/night-picks-77"),
+        )
+    }
 }

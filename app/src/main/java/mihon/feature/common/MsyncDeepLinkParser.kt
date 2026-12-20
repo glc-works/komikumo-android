@@ -7,18 +7,20 @@ import java.nio.charset.StandardCharsets
 sealed interface MsyncDeepLinkAction {
     data class AddRepo(val repoUrl: String) : MsyncDeepLinkAction
     data class SearchTitle(val query: String) : MsyncDeepLinkAction
+    data class ImportList(val slug: String) : MsyncDeepLinkAction
     data object OpenExtensionStores : MsyncDeepLinkAction
     data object OpenSyncSettings : MsyncDeepLinkAction
 }
 
 /**
  * Parses `msync://` and `https://msync.glcode.id/...` deep links so Web Hub links open directly
- * in MSync (catalog search, repo install, or sync settings).
+ * in MSync (catalog search, shared list import, repo install, or sync settings).
  */
 object MsyncDeepLinkParser {
 
     private val CATALOG_HOSTS = setOf("msync.glcode.id", "www.msync.glcode.id")
     private val TITLE_SEGMENTS = setOf("title", "titles", "series", "manga", "work", "works")
+    private val LIST_SEGMENTS = setOf("l", "list", "lists")
     private val TRAILING_ID_REGEX = Regex("-[0-9a-f]{6,}$", RegexOption.IGNORE_CASE)
 
     fun parse(rawUri: String?): MsyncDeepLinkAction? {
@@ -63,6 +65,10 @@ object MsyncDeepLinkParser {
                 val q = (query["q"] ?: query["query"] ?: query["title"] ?: segments.firstOrNull()).orEmpty().trim()
                 q.takeIf { it.isNotEmpty() }?.let { MsyncDeepLinkAction.SearchTitle(it) }
             }
+            in LIST_SEGMENTS -> {
+                val slug = (query["slug"] ?: query["importlist"] ?: segments.firstOrNull()).orEmpty().trim()
+                slug.takeIf { it.isNotEmpty() }?.let { MsyncDeepLinkAction.ImportList(it) }
+            }
             in TITLE_SEGMENTS -> {
                 val explicit = (query["title"] ?: query["q"] ?: query["query"]).orEmpty().trim()
                 val title = explicit.ifEmpty { humanizeSlug(segments.lastOrNull().orEmpty()) }
@@ -76,6 +82,10 @@ object MsyncDeepLinkParser {
         segments: List<String>,
         query: Map<String, String>,
     ): MsyncDeepLinkAction? {
+        val importParam = query["importlist"]?.trim().orEmpty()
+        if (importParam.isNotEmpty()) {
+            return MsyncDeepLinkAction.ImportList(importParam)
+        }
         val first = segments.firstOrNull()?.lowercase() ?: return null
         return when (first) {
             "add-repo" -> {
@@ -85,6 +95,10 @@ object MsyncDeepLinkParser {
                 } else {
                     MsyncDeepLinkAction.OpenExtensionStores
                 }
+            }
+            in LIST_SEGMENTS -> {
+                val slug = segments.getOrNull(1).orEmpty().trim()
+                slug.takeIf { it.isNotEmpty() }?.let { MsyncDeepLinkAction.ImportList(it) }
             }
             in TITLE_SEGMENTS -> {
                 val explicit = (query["title"] ?: query["q"] ?: query["query"]).orEmpty().trim()

@@ -24,6 +24,10 @@ import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
 import mihon.feature.profile.DEFAULT_PROFILE_ID
 import mihon.feature.profile.ProfileManager
+import mihon.feature.social.CloudUserListSummary
+import mihon.feature.social.ImportListResult
+import mihon.feature.social.ShareCategoryResult
+import mihon.feature.social.SharedListManager
 import mihon.sync.engine.SyncProfileScopeHolder
 import tachiyomi.domain.category.interactor.CreateCategoryWithName
 import tachiyomi.domain.category.interactor.DeleteCategory
@@ -33,6 +37,8 @@ import tachiyomi.domain.category.interactor.ReorderCategory
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
 import kotlin.time.Duration.Companion.seconds
+
+data class SharedListDeepLinkEvent(val slug: String)
 
 @Inject
 @ViewModelKey
@@ -46,6 +52,7 @@ class CategoryViewModel(
     private val renameCategory: RenameCategory,
     private val profileManager: ProfileManager,
     private val syncProfileScopeHolder: SyncProfileScopeHolder,
+    private val sharedListManager: SharedListManager,
 ) : ViewModel() {
 
     private val _events: Channel<CategoryEvent> = Channel()
@@ -69,16 +76,18 @@ class CategoryViewModel(
                 isActive = profile.profileId == profileState.activeProfileId,
             )
         }
+        val activeProfile = profileState.activeProfile
         CategoryScreenState.Success(
             categories = visibleCategories,
             dialog = dialog,
             profileOptions = profileOptions,
             activeProfileId = profileState.activeProfileId,
             activeProfileName = if (profileState.hasMultipleProfiles) {
-                profileState.activeProfile.displayName
+                activeProfile.displayName
             } else {
                 null
             },
+            activeProfileIsPrivate = activeProfile.isHidden || activeProfile.isNsfwVault,
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), CategoryScreenState.Loading)
@@ -160,6 +169,53 @@ class CategoryViewModel(
         }
     }
 
+    fun shareCategory(
+        category: Category,
+        visibility: String,
+        isNsfw: Boolean,
+        includePrivateProfile: Boolean,
+    ) {
+        viewModelScope.launch {
+            when (
+                val res = sharedListManager.shareCategory(
+                    category = category,
+                    visibility = visibility,
+                    includePrivateProfile = includePrivateProfile,
+                    isNsfwOverride = isNsfw,
+                )
+            ) {
+                is ShareCategoryResult.Success -> {
+                    _events.send(CategoryEvent.SharedListReady(res.list.title, res.shareUrl))
+                }
+                ShareCategoryResult.NotSignedIn -> _events.send(CategoryEvent.ShareRequiresGlc)
+                ShareCategoryResult.EmptyCategory -> _events.send(CategoryEvent.ShareEmptyCategory)
+                is ShareCategoryResult.Failure -> _events.send(CategoryEvent.ShareFailed(res.reason))
+            }
+        }
+    }
+
+    fun importSharedList(rawSlugOrUrl: String, confirmNsfw: Boolean = false) {
+        viewModelScope.launch {
+            when (val res = sharedListManager.importSharedList(rawSlugOrUrl, confirmNsfw = confirmNsfw)) {
+                is ImportListResult.Success -> {
+                    _events.send(
+                        CategoryEvent.ImportedSharedList(
+                            categoryName = res.categoryName,
+                            addedCount = res.addedCount,
+                            updatedCount = res.updatedCount,
+                        ),
+                    )
+                }
+                is ImportListResult.NeedsNsfwConfirmation -> {
+                    dialog.update { CategoryDialog.ConfirmNsfwImport(res.list) }
+                }
+                ImportListResult.InvalidLink -> _events.send(CategoryEvent.ImportInvalidLink)
+                ImportListResult.NotFound -> _events.send(CategoryEvent.ImportNotFound)
+                is ImportListResult.Failure -> _events.send(CategoryEvent.ImportFailed(res.reason))
+            }
+        }
+    }
+
     fun showDialog(dialog: CategoryDialog) {
         this.dialog.update { dialog }
     }
@@ -181,12 +237,27 @@ sealed interface CategoryDialog {
     data object Create : CategoryDialog
     data class Rename(val category: Category) : CategoryDialog
     data class Delete(val category: Category) : CategoryDialog
+    data class Share(val category: Category) : CategoryDialog
+    data class ImportList(val initialInput: String = "") : CategoryDialog
+    data class ConfirmNsfwImport(val list: CloudUserListSummary) : CategoryDialog
 }
 
 sealed interface CategoryEvent {
     sealed class LocalizedMessage(val stringRes: StringResource) : CategoryEvent
     data object InternalError : LocalizedMessage(MR.strings.internal_error)
     data class CreatedInOtherProfile(val profileName: String) : CategoryEvent
+    data class SharedListReady(val title: String, val shareUrl: String) : CategoryEvent
+    data object ShareRequiresGlc : CategoryEvent
+    data object ShareEmptyCategory : CategoryEvent
+    data class ShareFailed(val reason: String) : CategoryEvent
+    data class ImportedSharedList(
+        val categoryName: String,
+        val addedCount: Int,
+        val updatedCount: Int,
+    ) : CategoryEvent
+    data object ImportNotFound : CategoryEvent
+    data object ImportInvalidLink : CategoryEvent
+    data class ImportFailed(val reason: String) : CategoryEvent
 }
 
 sealed interface CategoryScreenState {
@@ -201,6 +272,7 @@ sealed interface CategoryScreenState {
         val profileOptions: List<CategoryProfileOption> = emptyList(),
         val activeProfileId: String = DEFAULT_PROFILE_ID,
         val activeProfileName: String? = null,
+        val activeProfileIsPrivate: Boolean = false,
     ) : CategoryScreenState {
 
         val isEmpty: Boolean

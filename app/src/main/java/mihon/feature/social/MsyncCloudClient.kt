@@ -137,6 +137,73 @@ data class CloudUpsertUserLibraryRequest(
 )
 
 @Serializable
+data class CloudUserListSummary(
+    val listId: String,
+    val slug: String,
+    val ownerHandle: String,
+    val title: String,
+    val description: String = "",
+    val visibility: String,
+    val isNsfw: Boolean = false,
+    val sourceCategoryKey: String? = null,
+    val itemCount: Int = 0,
+    val followerCount: Int = 0,
+    val previewCovers: List<String> = emptyList(),
+    val isOwner: Boolean = false,
+    val isFollowing: Boolean = false,
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L,
+)
+
+@Serializable
+data class CloudUserListItem(
+    val work: CloudWorkSummary,
+    val position: Int = 0,
+    val note: String = "",
+    val addedAtMs: Long = 0L,
+)
+
+@Serializable
+data class CloudUserListDetailResponse(
+    val list: CloudUserListSummary,
+    val items: List<CloudUserListItem> = emptyList(),
+)
+
+@Serializable
+data class CloudMyListsResponse(
+    val owned: List<CloudUserListSummary> = emptyList(),
+    val following: List<CloudUserListSummary> = emptyList(),
+)
+
+@Serializable
+data class CloudSyncCategoryListInput(
+    val sourceCategoryKey: String,
+    val title: String,
+    val workIds: List<String> = emptyList(),
+    val isNsfw: Boolean? = null,
+    val visibility: String? = null,
+    val description: String? = null,
+)
+
+@Serializable
+data class CloudSyncCategoriesRequest(
+    val categories: List<CloudSyncCategoryListInput>,
+)
+
+@Serializable
+data class CloudSyncCategoriesResponse(
+    val lists: List<CloudUserListSummary> = emptyList(),
+)
+
+@Serializable
+data class CloudUpdateUserListRequest(
+    val title: String? = null,
+    val description: String? = null,
+    val visibility: String? = null,
+    val isNsfw: Boolean? = null,
+)
+
+@Serializable
 data class CloudCatalogCheckItem(
     val key: String,
     val normalizedTitle: String,
@@ -820,6 +887,107 @@ class MsyncCloudClient(
                     .build()
             } ?: return@withContext false
             code in 200..299
+        }
+    }
+
+    fun resolveCoverUrl(rawCover: String?): String? {
+        val trimmed = rawCover?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) return trimmed
+        if (trimmed.startsWith("/")) {
+            val base = baseUrl() ?: SyncPreferences.DEFAULT_MSYNC_CLOUD_URL
+            return "${base.trimEnd('/')}$trimmed"
+        }
+        return null
+    }
+
+    suspend fun fetchUserList(idOrSlug: String): CloudUserListDetailResponse? {
+        if (!isEnabled()) return null
+        val base = baseUrl() ?: return null
+        val safeSlug = encodedSegment(idOrSlug.trim())
+        if (safeSlug.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            val (code, respBody) = executeWithAuthRetry(requireAuth = false) { token ->
+                Request.Builder()
+                    .url("$base/v1/lists/$safeSlug")
+                    .get()
+                    .header("Accept", "application/json")
+                    .apply { if (token != null) header("Authorization", "Bearer $token") }
+                    .build()
+            } ?: return@withContext null
+            if (code !in 200..299) return@withContext null
+            runCatching {
+                json.decodeFromString(CloudUserListDetailResponse.serializer(), respBody)
+            }.getOrNull()
+        }
+    }
+
+    suspend fun fetchMyLists(): CloudMyListsResponse? {
+        if (!isEnabled() || !hasAuthToken()) return null
+        val base = baseUrl() ?: return null
+        return withContext(Dispatchers.IO) {
+            val (code, respBody) = executeWithAuthRetry(requireAuth = true) { token ->
+                Request.Builder()
+                    .url("$base/v1/me/lists")
+                    .get()
+                    .header("Authorization", "Bearer $token")
+                    .header("Accept", "application/json")
+                    .build()
+            } ?: return@withContext null
+            if (code !in 200..299) return@withContext null
+            runCatching {
+                json.decodeFromString(CloudMyListsResponse.serializer(), respBody)
+            }.getOrNull()
+        }
+    }
+
+    suspend fun syncCategoryLists(
+        categories: List<CloudSyncCategoryListInput>,
+    ): List<CloudUserListSummary>? {
+        if (!isEnabled() || !hasAuthToken() || categories.isEmpty()) return null
+        val base = baseUrl() ?: return null
+        return withContext(Dispatchers.IO) {
+            val payload = json.encodeToString(
+                CloudSyncCategoriesRequest.serializer(),
+                CloudSyncCategoriesRequest(categories = categories),
+            )
+            val (code, respBody) = executeWithAuthRetry(requireAuth = true) { token ->
+                Request.Builder()
+                    .url("$base/v1/me/lists/sync-categories")
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .header("Authorization", "Bearer $token")
+                    .header("Accept", "application/json")
+                    .build()
+            } ?: return@withContext null
+            if (code !in 200..299) return@withContext null
+            runCatching {
+                json.decodeFromString(CloudSyncCategoriesResponse.serializer(), respBody).lists
+            }.getOrNull()
+        }
+    }
+
+    suspend fun updateUserList(
+        listId: String,
+        req: CloudUpdateUserListRequest,
+    ): CloudUserListSummary? {
+        if (!isEnabled() || !hasAuthToken()) return null
+        val base = baseUrl() ?: return null
+        val safeId = encodedSegment(listId.trim())
+        if (safeId.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            val payload = json.encodeToString(CloudUpdateUserListRequest.serializer(), req)
+            val (code, respBody) = executeWithAuthRetry(requireAuth = true) { token ->
+                Request.Builder()
+                    .url("$base/v1/me/lists/$safeId")
+                    .patch(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .header("Authorization", "Bearer $token")
+                    .header("Accept", "application/json")
+                    .build()
+            } ?: return@withContext null
+            if (code !in 200..299) return@withContext null
+            runCatching {
+                json.decodeFromString(CloudUserListSummary.serializer(), respBody)
+            }.getOrNull()
         }
     }
 

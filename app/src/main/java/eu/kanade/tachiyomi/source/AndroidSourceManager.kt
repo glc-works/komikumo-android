@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
 import mihon.feature.portable.PortablePluginManager
+import mihon.feature.social.MsyncCatalogSource
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.repository.StubSourceRepository
 import tachiyomi.domain.source.service.SourceManager
@@ -33,6 +34,7 @@ class AndroidSourceManager(
     private val portablePluginManager: PortablePluginManager,
     private val sourceRepository: StubSourceRepository,
     private val localSource: LocalSource,
+    private val msyncCatalogSource: MsyncCatalogSource,
     private val downloadManager: Lazy<DownloadManager>,
 ) : SourceManager {
 
@@ -55,7 +57,10 @@ class AndroidSourceManager(
             ) { extensions, portableSources -> extensions to portableSources }
                 .collectLatest { (extensions, portableSources) ->
                     val mutableMap = ConcurrentHashMap<Long, Source>(
-                        mapOf(LocalSource.ID to localSource),
+                        mapOf(
+                            LocalSource.ID to localSource,
+                            MsyncCatalogSource.ID to msyncCatalogSource,
+                        ),
                     )
                     extensions.forEach { extension ->
                         extension.sources.forEach {

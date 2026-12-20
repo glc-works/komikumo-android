@@ -361,3 +361,191 @@ fun ChangeCategoryDialog(
         },
     )
 }
+
+@Composable
+fun CategoryShareListDialog(
+    categoryName: String,
+    isPrivateProfile: Boolean,
+    onDismissRequest: () -> Unit,
+    onConfirmShare: (visibility: String, isNsfw: Boolean, includePrivateProfile: Boolean) -> Unit,
+) {
+    var visibility by remember { mutableStateOf("unlisted") }
+    var isNsfw by remember(isPrivateProfile) { mutableStateOf(isPrivateProfile) }
+
+    val options = listOf(
+        "unlisted" to androidStringResource(ForkR.string.category_share_visibility_unlisted),
+        "public" to androidStringResource(ForkR.string.category_share_visibility_public),
+        "private" to androidStringResource(ForkR.string.category_share_visibility_private),
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirmShare(visibility, isNsfw, isPrivateProfile)
+                    onDismissRequest()
+                },
+            ) {
+                Text(text = androidStringResource(ForkR.string.category_share_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+        title = {
+            Text(text = androidStringResource(ForkR.string.category_share_list_title, categoryName))
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = androidStringResource(ForkR.string.category_share_list_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (isPrivateProfile) {
+                    Text(
+                        text = androidStringResource(ForkR.string.category_share_private_profile_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                options.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { visibility = value }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = visibility == value,
+                            onClick = { visibility = value },
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { isNsfw = !isNsfw }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = isNsfw,
+                        onCheckedChange = { isNsfw = it },
+                    )
+                    Text(
+                        text = androidStringResource(ForkR.string.category_share_nsfw_checkbox),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+fun CategoryImportListDialog(
+    initialInput: String = "",
+    onDismissRequest: () -> Unit,
+    onImport: (String) -> Unit,
+) {
+    var input by remember(initialInput) { mutableStateOf(initialInput) }
+
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = {
+            TextButton(
+                enabled = input.isNotBlank(),
+                onClick = {
+                    onImport(input.trim())
+                    onDismissRequest()
+                },
+            ) {
+                Text(text = androidStringResource(ForkR.string.category_import_list_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+        title = {
+            Text(text = androidStringResource(ForkR.string.category_import_list_title))
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = androidStringResource(ForkR.string.category_import_list_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
+                    value = input,
+                    onValueChange = { input = it },
+                    label = {
+                        Text(text = androidStringResource(ForkR.string.category_import_list_label))
+                    },
+                    singleLine = true,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+fun CategoryImportNsfwConfirmDialog(
+    listTitle: String,
+    ownerHandle: String,
+    onDismissRequest: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm()
+                    onDismissRequest()
+                },
+            ) {
+                Text(text = androidStringResource(ForkR.string.category_import_nsfw_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+        title = {
+            Text(text = androidStringResource(ForkR.string.category_import_nsfw_title))
+        },
+        text = {
+            Text(
+                text = androidStringResource(
+                    ForkR.string.category_import_nsfw_body,
+                    listTitle,
+                    ownerHandle,
+                ),
+            )
+        },
+    )
+}

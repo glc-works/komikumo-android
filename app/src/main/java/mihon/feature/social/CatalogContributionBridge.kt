@@ -268,6 +268,7 @@ class CatalogContributionBridge(
     private val chapterRepository: ChapterRepository,
     private val trackRepository: TrackRepository,
     private val msyncCloudClient: MsyncCloudClient,
+    private val sharedListManager: SharedListManager,
     private val preferenceStore: PreferenceStore,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
@@ -349,6 +350,7 @@ class CatalogContributionBridge(
         if (now - lastRunAtMs < MIN_CONTRIBUTION_INTERVAL_MS) return
         try {
             contributeLibraryNow(force = false)
+            sharedListManager.syncStandardCategoriesBestEffort()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

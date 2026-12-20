@@ -714,6 +714,12 @@ class MainActivity : BaseActivity() {
                         is mihon.feature.common.MsyncDeepLinkAction.SearchTitle -> {
                             navigator.replaceAll(GlobalSearchRoute(action.query))
                         }
+                        is mihon.feature.common.MsyncDeepLinkAction.ImportList -> {
+                            navigator.replaceAll(mihon.core.navigation.CategoryRoute)
+                            resultEventBus.sendResult(
+                                eu.kanade.tachiyomi.ui.category.SharedListDeepLinkEvent(action.slug),
+                            )
+                        }
                         null -> {}
                     }
                 }

@@ -66,7 +66,7 @@ fun analyzeMissingLibrarySources(
     val seenMangaIds = HashSet<Long>()
     for (manga in libraryManga) {
         if (!seenMangaIds.add(manga.id)) continue
-        if (manga.source == LocalSource.ID) continue
+        if (manga.source == LocalSource.ID || manga.source == mihon.feature.social.MsyncCatalogSource.ID) continue
         if (isSourceInstalled(manga.source)) continue
         grouped.getOrPut(manga.source) { mutableListOf() }.add(manga)
     }

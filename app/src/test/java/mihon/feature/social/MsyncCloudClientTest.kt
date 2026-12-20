@@ -393,4 +393,108 @@ class MsyncCloudClientTest {
             "https://msync-api.glcode.id/",
         ) shouldBe "https://msync-api.glcode.id/v1/media/covers/cov_2.webp"
     }
+
+    @Test
+    fun `UserList wire contracts match Rust serializer and SharedListMapper builds catalog entries`() {
+        val detailJson = """
+            {
+              "list": {
+                "listId": "lst_0123456789abcdef0123456789abcdef",
+                "slug": "sports-terbaik-a1b2c3",
+                "ownerHandle": "dexa",
+                "title": "Sports Terbaik",
+                "description": "Pilihan manga olahraga",
+                "visibility": "public",
+                "isNsfw": false,
+                "sourceCategoryKey": "default:sports-terbaik",
+                "itemCount": 1,
+                "followerCount": 7,
+                "previewCovers": ["/v1/media/covers/cov_1"],
+                "isOwner": true,
+                "isFollowing": false,
+                "createdAtMs": 1700000000000,
+                "updatedAtMs": 1700000005000
+              },
+              "items": [
+                {
+                  "work": {
+                    "workId": "wrk_1",
+                    "canonicalTitle": "Blue Lock",
+                    "averageRating": 4.7,
+                    "ratingCount": 42,
+                    "commentCount": 5,
+                    "author": "Muneyuki Kaneshiro",
+                    "synopsis": "Ultimate striker project.",
+                    "status": "ongoing",
+                    "releaseYear": 2018,
+                    "coverUrl": "/v1/media/covers/cov_1",
+                    "tags": ["Sports", "Football"],
+                    "externalIds": { "anilist": 106130, "mal": 114745 }
+                  },
+                  "position": 0,
+                  "note": "Wajib baca",
+                  "addedAtMs": 1700000001000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val detail = json.decodeFromString(CloudUserListDetailResponse.serializer(), detailJson)
+        detail.list.slug shouldBe "sports-terbaik-a1b2c3"
+        detail.list.visibility shouldBe "public"
+        detail.list.isNsfw shouldBe false
+        detail.list.previewCovers shouldBe listOf("/v1/media/covers/cov_1")
+        detail.items.size shouldBe 1
+        detail.items[0].note shouldBe "Wajib baca"
+
+        val syncJson = """
+            {
+              "lists": [
+                {
+                  "listId": "lst_1",
+                  "slug": "vault-18-a1b2c3",
+                  "ownerHandle": "dexa",
+                  "title": "Koleksi 18+",
+                  "visibility": "unlisted",
+                  "isNsfw": true,
+                  "itemCount": 3,
+                  "followerCount": 0,
+                  "previewCovers": [],
+                  "isOwner": true,
+                  "isFollowing": false,
+                  "createdAtMs": 1,
+                  "updatedAtMs": 2
+                }
+              ]
+            }
+        """.trimIndent()
+        val syncResp = json.decodeFromString(CloudSyncCategoriesResponse.serializer(), syncJson)
+        syncResp.lists.single().isNsfw shouldBe true
+        syncResp.lists.single().visibility shouldBe "unlisted"
+
+        SharedListMapper.parseListSlug("https://msync.glcode.id/l/sports-terbaik-a1b2c3") shouldBe
+            "sports-terbaik-a1b2c3"
+        SharedListMapper.parseListSlug("msync://list/peak-fiction-99") shouldBe "peak-fiction-99"
+        SharedListMapper.parseListSlug("bare-slug-123") shouldBe "bare-slug-123"
+        SharedListMapper.buildSourceCategoryKey("default", "Manhwa Action!") shouldBe "default:manhwa-action"
+
+        val catalogManga = SharedListMapper.buildCatalogManga(
+            work = detail.items[0].work,
+            resolvedCoverUrl = "https://msync-api.glcode.id/v1/media/covers/cov_1",
+            now = kotlin.time.Instant.fromEpochMilliseconds(1_700_000_000_000L),
+        )
+        catalogManga.source shouldBe MsyncCatalogSource.ID
+        catalogManga.url shouldBe "/work/wrk_1"
+        catalogManga.favorite shouldBe true
+        catalogManga.initialized shouldBe true
+        catalogManga.thumbnailUrl shouldBe "https://msync-api.glcode.id/v1/media/covers/cov_1"
+
+        // Virtual MsyncCatalogSource must never trigger "missing extension" warnings in SourceAssistant
+        val report = mihon.feature.library.analyzeMissingLibrarySources(
+            libraryManga = listOf(catalogManga.copy(id = 42L)),
+            isSourceInstalled = { false },
+            resolveSourceName = { "Unknown" },
+        )
+        report.groups shouldBe emptyList()
+    }
 }

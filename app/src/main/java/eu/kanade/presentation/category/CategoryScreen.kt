@@ -17,7 +17,11 @@ import androidx.compose.ui.Modifier
 import eu.kanade.presentation.category.components.CategoryFloatingActionButton
 import eu.kanade.presentation.category.components.CategoryListItem
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.ui.category.CategoryScreenState
+import kotlinx.collections.immutable.persistentListOf
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Download
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.category.model.Category
@@ -28,6 +32,8 @@ import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.util.plus
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun CategoryScreen(
@@ -37,16 +43,32 @@ fun CategoryScreen(
     onClickDelete: (Category) -> Unit,
     onChangeOrder: (Category, Int) -> Unit,
     navigateUp: () -> Unit,
+    onClickShare: ((Category) -> Unit)? = null,
+    onClickImportList: (() -> Unit)? = null,
 ) {
     val lazyListState = rememberLazyListState()
+    val importActionTitle = androidStringResource(ForkR.string.category_import_list_action)
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(MR.strings.action_edit_categories),
                 subtitle = state.activeProfileName?.let {
-                    androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.stats_profile_badge, it)
+                    androidStringResource(ForkR.string.stats_profile_badge, it)
                 },
                 navigateUp = navigateUp,
+                actions = {
+                    if (onClickImportList != null) {
+                        AppBarActions(
+                            persistentListOf(
+                                AppBar.Action(
+                                    title = importActionTitle,
+                                    icon = MaterialSymbols.Rounded.Download,
+                                    onClick = onClickImportList,
+                                ),
+                            ),
+                        )
+                    }
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -71,6 +93,7 @@ fun CategoryScreen(
             paddingValues = paddingValues,
             onClickRename = onClickRename,
             onClickDelete = onClickDelete,
+            onClickShare = onClickShare,
             onChangeOrder = onChangeOrder,
         )
     }
@@ -83,6 +106,7 @@ private fun CategoryContent(
     paddingValues: PaddingValues,
     onClickRename: (Category) -> Unit,
     onClickDelete: (Category) -> Unit,
+    onClickShare: ((Category) -> Unit)?,
     onChangeOrder: (Category, Int) -> Unit,
 ) {
     val categoriesState = remember { categories.toMutableStateList() }
@@ -117,6 +141,7 @@ private fun CategoryContent(
                     category = category,
                     onRename = { onClickRename(category) },
                     onDelete = { onClickDelete(category) },
+                    onShare = onClickShare?.let { cb -> { cb(category) } },
                 )
             }
         }
