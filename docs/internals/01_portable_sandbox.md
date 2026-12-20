@@ -1,6 +1,6 @@
 # Portable Non-APK Plugin Sandbox Architecture
 
-Mihon Sync supports non-APK BYOR source repositories in two formats:
+MSync supports non-APK BYOR source repositories in two formats:
 
 1. **Portable JSON / WASM (`.msync-src.json`)** — signed Ed25519 repositories built with `glc-works/msync-plugin-repo-template`:
    - **Tier 1 (`declarative_json`)**: JSON API templates including native `responseFormat: "heancms"` (HeanCMS/Iken).

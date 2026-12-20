@@ -1,5 +1,5 @@
 # Copy this file to `local.properties` (which is git-ignored) when building a
-# custom fork or self-signed release of Mihon Sync.
+# custom fork or self-signed release of MSync.
 # See docs/FORKING.md for full instructions.
 
 # Android SDK path (filled automatically by Android Studio)

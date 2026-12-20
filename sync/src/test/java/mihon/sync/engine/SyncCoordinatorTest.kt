@@ -108,6 +108,7 @@ class SyncCoordinatorTest {
         coordinator.status.value.peers.first().deviceName shouldBe "Galaxy Tab S9"
 
         val report = coordinator.buildDiagnosticsReport(appVersion = "0.21.3-sync.7")
+        report shouldContain "MSync Diagnostics"
         report shouldContain "0.21.3-sync.7"
         report shouldContain "GLC_DRIVE"
         report shouldContain "reader@glmail.id"

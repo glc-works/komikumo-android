@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Partial locale files only override donation_campaign_body; other fork strings still fall back to English. -->
+    <issue id="MissingTranslation" severity="ignore" />
+</lint>

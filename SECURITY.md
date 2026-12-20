@@ -1,4 +1,4 @@
-# Security Policy — Mihon Sync
+# Security Policy — MSync
 
 ## Trust Model & Security Invariants
 
@@ -8,7 +8,7 @@
    - Private Vault profiles support client-side E2EE (passphrase-derived AES-GCM) and isolate NSFW entries from SFW profiles.
 
 2. **BYOR Non-APK Plugin Sandbox (`.msync-src.json` & Aidoku `.aix`)**:
-   - **No bundled copyrighted sources**: Mihon Sync never bundles or hardcodes third-party manga site URLs.
+   - **No bundled copyrighted sources**: MSync never bundles or hardcodes third-party manga site URLs.
    - **Signature & Pinning**: Portable `.msync-src.json` repositories require verified Ed25519 signatures and pinned public keys (`PortablePluginSecurity`).
    - **Network & SSRF Isolation**: Every outbound URL from Tier 1–3 plugins and user-configured mirror overrides must pass `PortablePluginSecurity.validateSandboxedUrl` (HTTPS-only, public routable host, blocking `localhost`, RFC 1918, link-local, loopback, IPv4-mapped IPv6, and unallowed hosts).
    - **Bounded Execution & Memory**: Tier-3 WASM plugins run inside `wasmi` with fuel and memory limits (`msync-core`); image tile descrambling (`PortableTileDescrambler`) caps encoded bytes, decoded dimensions, and pixel counts before allocating bitmaps.

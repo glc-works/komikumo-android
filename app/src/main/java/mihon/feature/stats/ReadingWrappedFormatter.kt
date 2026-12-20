@@ -12,7 +12,7 @@ object ReadingWrappedFormatter {
     fun format(state: StatsScreenState.Success): String {
         val lines = mutableListOf<String>()
         val header = buildString {
-            append("📚 Reading Wrapped · Mihon Sync")
+            append("📚 Reading Wrapped · MSync")
             if (!state.activeProfileName.isNullOrBlank()) {
                 append(" (")
                 append(state.activeProfileName.trim())

@@ -1,4 +1,4 @@
-Mihon Sync adalah pembaca manga, webtoon, dan komik open-source untuk Android (fork dari Mihon) dengan sinkronisasi lintas perangkat tanpa server serta kompatibilitas penuh ekstensi Mihon & backup .tachibk.
+MSync adalah pembaca manga, webtoon, dan komik open-source untuk Android (fork dari Mihon) dengan sinkronisasi lintas perangkat tanpa server serta kompatibilitas penuh ekstensi Mihon & backup .tachibk.
 
 Fitur utama:
 • Delta sync per perangkat (< 2 KB gzip) dengan perlindungan anti-zombie dan migrasi sumber atomik.

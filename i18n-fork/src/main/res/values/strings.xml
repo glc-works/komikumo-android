@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="fork_app_name" translatable="false">Mihon Sync</string>
+    <string name="fork_app_name" translatable="false">MSync</string>
     <string name="pref_category_sync">Cloud Sync</string>
     <string name="pref_sync_summary">Multi-device reading history, library &amp; repos</string>
     <string name="sync_status_title">Sync status</string>
@@ -48,7 +48,7 @@
     <string name="sync_error_client_id_missing">Set a GLC OIDC Client ID first (create a public PKCE app at account.glcode.id/developer)</string>
     <string name="sync_migrate_mihon_title">Migrate from Mihon (.tachibk)</string>
     <string name="sync_migrate_mihon_summary">Pick a Mihon backup (.tachibk) to import library, history, categories &amp; repos — then auto-sync to your cloud</string>
-    <string name="sync_onboarding_cloud_title">Already using Mihon Sync on another device?</string>
+    <string name="sync_onboarding_cloud_title">Already using MSync on another device?</string>
     <string name="sync_onboarding_cloud_action">Sign in with Cloud Sync</string>
     <string name="sync_reauth_banner">Session expired or revoked on server. Sign in again to resume syncing (local data is kept).</string>
     <string name="sync_action_sign_in_again">Sign in again</string>
@@ -68,9 +68,9 @@
     <string name="sync_copy_diagnostics_title">Copy sync diagnostics</string>
     <string name="sync_copy_diagnostics_summary">Copy non-sensitive sync status, device cursors, and last error to clipboard</string>
     <string name="sync_diagnostics_copied_toast">Sync diagnostics copied to clipboard</string>
-    <string name="update_notif_downloading_title">Downloading Mihon Sync %1$s</string>
+    <string name="update_notif_downloading_title">Downloading MSync %1$s</string>
     <string name="update_notif_downloading_text">You can keep reading — download continues in background</string>
-    <string name="update_notif_ready_title">Mihon Sync %1$s ready to install</string>
+    <string name="update_notif_ready_title">MSync %1$s ready to install</string>
     <string name="update_notif_ready_text">Tap to install the update</string>
     <string name="update_notif_failed_title">Update download failed</string>
     <string name="search_recommended_tags">Recommended tags</string>
@@ -364,7 +364,7 @@
     <string name="portable_pref_mirror_url_summary">Override the default site domain (https://…). Leave blank to use default (%1$s).</string>
     <string name="portable_pref_hide_locked_title">Hide locked / premium chapters</string>
     <string name="portable_pref_hide_locked_summary">Filter out chapters marked as locked, premium, or coin-only</string>
-    <string name="tracker_sync_group_title">Sync &amp; Auto-Track (Mihon Sync)</string>
+    <string name="tracker_sync_group_title">Sync &amp; Auto-Track (MSync)</string>
     <string name="tracker_sync_all_title">Sync all trackers now</string>
     <string name="tracker_sync_in_progress">Syncing trackers…</string>
     <string name="tracker_sync_none_logged_in">Sign in to a tracker below to enable 2-way sync</string>
@@ -648,7 +648,7 @@
     <string name="update_error_timeout">Download timed out. Tap Retry to resume.</string>
     <string name="update_notif_retrying_text">Connection interrupted · Resuming download (%1$d/%2$d)…</string>
     <string name="empty_library_quickstart_title">Ready to start reading?</string>
-    <string name="empty_library_quickstart_subtitle">Mihon Sync doesn\'t pre-install manga sites. Follow 3 quick steps to add your sources:</string>
+    <string name="empty_library_quickstart_subtitle">MSync doesn\'t pre-install manga sites. Follow 3 quick steps to add your sources:</string>
     <string name="empty_library_step_1">1. Add a repo URL (APK extension or Non-APK / WASM)</string>
     <string name="empty_library_step_2">2. Install your favorite sources in Browse → Install &amp; updates</string>
     <string name="empty_library_step_3">3. Open a source, search a title, and add it to Library</string>
@@ -676,14 +676,15 @@
     <string name="sync_fork_guard_title">Self-built / fork APK detected</string>
     <string name="sync_fork_guard_body">This APK is not signed by GLC Works and still uses the default OIDC client. Register your own free OIDC app at account.glcode.id/developer (see docs/FORKING.md) or use Custom WebDAV / S3 below.</string>
     <string name="sync_fork_guard_action">Open GLC Developer Portal</string>
-    <string name="support_msync_intro">Mihon Sync &amp; MSync are independently maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
+    <string name="support_msync_intro">MSync is independently maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
     <string name="support_msync_donate_title">Support us</string>
     <string name="support_msync_donate_subtitle">msync.glcode.id/support</string>
     <string name="support_msync_website_title">MSync Website &amp; Community Hub</string>
     <string name="support_msync_website_subtitle">Browse catalog, chapter index, creators &amp; web reader at msync.glcode.id</string>
     <string name="support_msync_github_title">Star &amp; Contribute on GitHub</string>
     <string name="support_msync_github_subtitle">glc-works/mihon-sync · Report issues or contribute code</string>
-    <string name="support_msync_upstream_note">Mihon Sync is built on top of the open-source Mihon project. You can also visit the upstream project below:</string>
+    <string name="support_msync_upstream_note">MSync is built on top of the open-source Mihon project. You can also visit the upstream project below:</string>
+    <string name="donation_campaign_body">MSync is an independent fork of Mihon, maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
     <string name="support_msync_upstream_title">Upstream Project (Mihon)</string>
     <string name="library_sync_banner_reauth_title">Cloud sync session expired</string>
     <string name="library_sync_banner_reauth_subtitle">Sign in again to resume automatic sync across devices.</string>

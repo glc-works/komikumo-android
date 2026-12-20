@@ -16,7 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * Bridge into the embedded Rust `msync-core` native engine (`libmsync_uniffi.so`) via UniFFI.
  *
  * Executes Tier-3 `wasmi` sandboxed WASM plugins and community Aidoku `.aix` WebAssembly sources
- * directly inside Mihon Sync without APK extension installation.
+ * directly inside MSync without APK extension installation.
  */
 object RustCoreBridge {
 

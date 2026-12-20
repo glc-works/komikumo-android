@@ -25,6 +25,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Button
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 internal class StorageStep : OnboardingStep {
 
@@ -48,7 +50,7 @@ internal class StorageStep : OnboardingStep {
             Text(
                 stringResource(
                     MR.strings.onboarding_storage_info,
-                    stringResource(MR.strings.app_name),
+                    androidStringResource(ForkR.string.fork_app_name),
                     SettingsDataScreen.storageLocationText(storagePref),
                 ),
             )
@@ -65,7 +67,12 @@ internal class StorageStep : OnboardingStep {
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
 
-            Text(stringResource(MR.strings.onboarding_storage_help_info, stringResource(MR.strings.app_name)))
+            Text(
+                stringResource(
+                    MR.strings.onboarding_storage_help_info,
+                    androidStringResource(ForkR.string.fork_app_name),
+                ),
+            )
             Button(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { handler.openUri(SettingsDataScreen.HELP_URL) },

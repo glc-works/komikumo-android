@@ -155,6 +155,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TimeSource
 import kotlin.time.times
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 class MainActivity : BaseActivity() {
 
@@ -508,15 +510,7 @@ class MainActivity : BaseActivity() {
                             style = MaterialTheme.typography.headlineSmall,
                         )
                         Text(
-                            text = stringResource(MR.strings.donationCampaign_paragraph1),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = stringResource(MR.strings.donationCampaign_paragraph2),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = stringResource(MR.strings.donationCampaign_paragraph3),
+                            text = androidStringResource(ForkR.string.donation_campaign_body),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }

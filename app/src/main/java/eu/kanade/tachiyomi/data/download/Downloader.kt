@@ -389,7 +389,7 @@ class Downloader(
                     notifier.onWarning(
                         context.stringResource(
                             MR.strings.download_queue_size_warning,
-                            context.stringResource(MR.strings.app_name),
+                            context.getString(mihon.i18n.fork.R.string.fork_app_name),
                         ),
                         WARNING_NOTIF_TIMEOUT_MS,
                         NotificationHandler.openUrl(context, LibraryUpdateNotifier.HELP_WARNING_URL),
