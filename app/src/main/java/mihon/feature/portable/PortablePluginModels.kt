@@ -35,6 +35,18 @@ enum class SourcePluginKind {
 
     @SerialName("aidoku_aix")
     AIDOKU_AIX,
+
+    @SerialName("js_sandbox")
+    JS_SANDBOX,
+
+    @SerialName("opds_catalog")
+    OPDS_CATALOG,
+
+    @SerialName("rss_webcomic")
+    RSS_WEBCOMIC,
+
+    @SerialName("webdav_archive")
+    WEBDAV_ARCHIVE,
 }
 
 @Immutable
@@ -45,6 +57,15 @@ enum class PortableRepoFormat {
 
     @SerialName("aidoku_index")
     AIDOKU_INDEX,
+
+    @SerialName("opds_feed")
+    OPDS_FEED,
+
+    @SerialName("rss_feed")
+    RSS_FEED,
+
+    @SerialName("webdav_remote")
+    WEBDAV_REMOTE,
 }
 
 @Immutable
@@ -178,6 +199,48 @@ sealed interface PluginBundle {
         val aixFilePath: String,
         val sourceVersion: Int = 1,
         val iconUrl: String = "",
+    ) : PluginBundle
+
+    @Immutable
+    @Serializable
+    @SerialName("js_sandbox")
+    data class JsSandbox(
+        override val manifest: SourcePluginManifest,
+        val baseUrl: String,
+        val script: String,
+        val supportsLatest: Boolean = false,
+        val headers: Map<String, String> = emptyMap(),
+    ) : PluginBundle
+
+    @Immutable
+    @Serializable
+    @SerialName("opds_catalog")
+    data class OpdsCatalog(
+        override val manifest: SourcePluginManifest,
+        val feedUrl: String,
+        val title: String = "",
+        val searchTemplate: String? = null,
+        val authHeader: String? = null,
+    ) : PluginBundle
+
+    @Immutable
+    @Serializable
+    @SerialName("rss_webcomic")
+    data class RssWebcomic(
+        override val manifest: SourcePluginManifest,
+        val feedUrl: String,
+        val title: String = "",
+        val siteUrl: String? = null,
+    ) : PluginBundle
+
+    @Immutable
+    @Serializable
+    @SerialName("webdav_archive")
+    data class WebDavArchive(
+        override val manifest: SourcePluginManifest,
+        val baseUrl: String,
+        val title: String = "",
+        val authHeader: String? = null,
     ) : PluginBundle
 }
 

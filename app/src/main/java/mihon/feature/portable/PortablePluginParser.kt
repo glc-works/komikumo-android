@@ -127,6 +127,16 @@ object PortablePluginParser {
             }
             is PluginBundle.WasmSandbox -> bundle.copy(manifest = updatedManifest)
             is PluginBundle.AidokuAix -> bundle.copy(manifest = updatedManifest, baseUrl = cleanMirror)
+            is PluginBundle.JsSandbox -> bundle.copy(manifest = updatedManifest, baseUrl = cleanMirror)
+            is PluginBundle.OpdsCatalog -> bundle.copy(
+                manifest = updatedManifest,
+                feedUrl = rewrite(bundle.feedUrl, inferOrigin(bundle.feedUrl)) ?: bundle.feedUrl,
+            )
+            is PluginBundle.RssWebcomic -> bundle.copy(
+                manifest = updatedManifest,
+                feedUrl = rewrite(bundle.feedUrl, inferOrigin(bundle.feedUrl)) ?: bundle.feedUrl,
+            )
+            is PluginBundle.WebDavArchive -> bundle.copy(manifest = updatedManifest, baseUrl = cleanMirror)
         }
     }
 
@@ -139,8 +149,14 @@ object PortablePluginParser {
         if (trimmed.isEmpty()) return ""
         if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) return trimmed
         if (trimmed.startsWith("//")) return "https:$trimmed"
+        val escaped = trimmed.replace("{", "%7B").replace("}", "%7D")
         return runCatching {
-            URI(baseUrl).resolve(trimmed).toString()
+            val resolved = URI(baseUrl).resolve(escaped).toString()
+            if (trimmed.contains('{') || trimmed.contains('}')) {
+                resolved.replace("%7B", "{").replace("%7D", "}")
+            } else {
+                resolved
+            }
         }.getOrDefault(trimmed)
     }
 
@@ -216,8 +232,21 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
-            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "WASM (.aix) sources execute directly via the WASM runtime",
+            is PluginBundle.JsSandbox -> {
+                val action = buildJsonObject {
+                    put("action", "search")
+                    put("query", "")
+                    put("page", safePage)
+                    put("sort", "latest")
+                }
+                JsSandboxPluginRunner.buildRequest(bundle, action, allowNsfw)
+            }
+            is PluginBundle.AidokuAix,
+            is PluginBundle.OpdsCatalog,
+            is PluginBundle.RssWebcomic,
+            is PluginBundle.WebDavArchive,
+            -> throw PortablePluginException.InvalidManifest(
+                "This source format executes via its dedicated source handler",
             )
         }
     }
@@ -276,8 +305,24 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
-            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "WASM (.aix) sources execute directly via the WASM runtime",
+            is PluginBundle.JsSandbox -> {
+                val action = buildJsonObject {
+                    put("action", "search")
+                    put("query", query)
+                    put("page", safePage)
+                    filters.sort?.takeIf { it.isNotBlank() }?.let { put("sort", it) }
+                    filters.status?.takeIf { it.isNotBlank() }?.let { put("status", it) }
+                    filters.genre?.takeIf { it.isNotBlank() }?.let { put("genre", it) }
+                    if (filters.hideLocked) put("hideLocked", true)
+                }
+                JsSandboxPluginRunner.buildRequest(bundle, action, allowNsfw)
+            }
+            is PluginBundle.AidokuAix,
+            is PluginBundle.OpdsCatalog,
+            is PluginBundle.RssWebcomic,
+            is PluginBundle.WebDavArchive,
+            -> throw PortablePluginException.InvalidManifest(
+                "This source format executes via its dedicated source handler",
             )
         }
     }
@@ -336,8 +381,19 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
-            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "WASM (.aix) sources execute directly via the WASM runtime",
+            is PluginBundle.JsSandbox -> {
+                val action = buildJsonObject {
+                    put("action", "chapters")
+                    put("mangaId", mangaIdOrUrl)
+                }
+                JsSandboxPluginRunner.buildRequest(bundle, action, allowNsfw)
+            }
+            is PluginBundle.AidokuAix,
+            is PluginBundle.OpdsCatalog,
+            is PluginBundle.RssWebcomic,
+            is PluginBundle.WebDavArchive,
+            -> throw PortablePluginException.InvalidManifest(
+                "This source format executes via its dedicated source handler",
             )
         }
     }
@@ -383,8 +439,19 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
-            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "WASM (.aix) sources execute directly via the WASM runtime",
+            is PluginBundle.JsSandbox -> {
+                val action = buildJsonObject {
+                    put("action", "pages")
+                    put("chapterId", chapterIdOrUrl)
+                }
+                JsSandboxPluginRunner.buildRequest(bundle, action, allowNsfw)
+            }
+            is PluginBundle.AidokuAix,
+            is PluginBundle.OpdsCatalog,
+            is PluginBundle.RssWebcomic,
+            is PluginBundle.WebDavArchive,
+            -> throw PortablePluginException.InvalidManifest(
+                "This source format executes via its dedicated source handler",
             )
         }
     }
@@ -424,8 +491,20 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.parseSearchResponse(bundle, action, requestUrl, status, body)
             }
-            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "WASM (.aix) sources execute directly via the WASM runtime",
+            is PluginBundle.JsSandbox -> JsSandboxPluginRunner.parseSearchResponse(
+                bundle = bundle,
+                body = body,
+                requestUrl = requestUrl,
+                query = query,
+                page = page,
+                status = status,
+            )
+            is PluginBundle.AidokuAix,
+            is PluginBundle.OpdsCatalog,
+            is PluginBundle.RssWebcomic,
+            is PluginBundle.WebDavArchive,
+            -> throw PortablePluginException.InvalidManifest(
+                "This source format executes via its dedicated source handler",
             )
         }
     }
@@ -453,8 +532,19 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.parseChaptersResponse(bundle, action, requestUrl, status, body)
             }
-            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "WASM (.aix) sources execute directly via the WASM runtime",
+            is PluginBundle.JsSandbox -> JsSandboxPluginRunner.parseChaptersResponse(
+                bundle = bundle,
+                body = body,
+                requestUrl = requestUrl,
+                mangaId = mangaId,
+                status = status,
+            )
+            is PluginBundle.AidokuAix,
+            is PluginBundle.OpdsCatalog,
+            is PluginBundle.RssWebcomic,
+            is PluginBundle.WebDavArchive,
+            -> throw PortablePluginException.InvalidManifest(
+                "This source format executes via its dedicated source handler",
             )
         }
     }
@@ -486,8 +576,19 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.parsePagesResponse(bundle, action, requestUrl, status, body)
             }
-            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
-                "WASM (.aix) sources execute directly via the WASM runtime",
+            is PluginBundle.JsSandbox -> JsSandboxPluginRunner.parsePagesResponse(
+                bundle = bundle,
+                chapterId = chapterId,
+                body = body,
+                requestUrl = requestUrl,
+                status = status,
+            )
+            is PluginBundle.AidokuAix,
+            is PluginBundle.OpdsCatalog,
+            is PluginBundle.RssWebcomic,
+            is PluginBundle.WebDavArchive,
+            -> throw PortablePluginException.InvalidManifest(
+                "This source format executes via its dedicated source handler",
             )
         }
     }

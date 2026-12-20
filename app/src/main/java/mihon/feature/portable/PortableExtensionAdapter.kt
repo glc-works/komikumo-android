@@ -54,6 +54,18 @@ object PortableExtensionAdapter {
                 bundle = b,
                 allowNsfwProvider = { allowNsfw },
             )
+            is PluginBundle.OpdsCatalog -> OpdsHttpSource(
+                bundle = b,
+                allowNsfwProvider = { allowNsfw },
+            )
+            is PluginBundle.RssWebcomic -> RssWebcomicHttpSource(
+                bundle = b,
+                allowNsfwProvider = { allowNsfw },
+            )
+            is PluginBundle.WebDavArchive -> WebDavArchiveHttpSource(
+                bundle = b,
+                allowNsfwProvider = { allowNsfw },
+            )
             else -> PortableHttpSource(
                 bundle = b,
                 allowNsfwProvider = { allowNsfw },

@@ -242,6 +242,10 @@ object PortablePluginSecurity {
             is PluginBundle.DeclarativeHtml -> SourcePluginKind.DECLARATIVE_HTML
             is PluginBundle.WasmSandbox -> SourcePluginKind.WASM_SANDBOX
             is PluginBundle.AidokuAix -> SourcePluginKind.AIDOKU_AIX
+            is PluginBundle.JsSandbox -> SourcePluginKind.JS_SANDBOX
+            is PluginBundle.OpdsCatalog -> SourcePluginKind.OPDS_CATALOG
+            is PluginBundle.RssWebcomic -> SourcePluginKind.RSS_WEBCOMIC
+            is PluginBundle.WebDavArchive -> SourcePluginKind.WEBDAV_ARCHIVE
         }
         return VerifiedPluginBundle(
             manifest = bundle.manifest,
@@ -276,6 +280,18 @@ object PortablePluginSecurity {
                 if (bundle.baseUrl.isNotBlank()) {
                     extractHttpsHost(bundle.baseUrl)
                 }
+            }
+            is PluginBundle.JsSandbox -> {
+                JsSandboxPluginRunner.validateBundle(bundle)
+            }
+            is PluginBundle.OpdsCatalog -> {
+                validateSandboxedUrl(bundle.feedUrl, m.allowedHosts)
+            }
+            is PluginBundle.RssWebcomic -> {
+                validateSandboxedUrl(bundle.feedUrl, m.allowedHosts)
+            }
+            is PluginBundle.WebDavArchive -> {
+                validateSandboxedUrl(bundle.baseUrl, m.allowedHosts)
             }
             is PluginBundle.DeclarativeHtml -> {
                 validateSandboxedUrl(bundle.baseUrl, m.allowedHosts)

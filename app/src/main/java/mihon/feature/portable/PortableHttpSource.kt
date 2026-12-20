@@ -42,7 +42,11 @@ class PortableHttpSource(
         is PluginBundle.DeclarativeHtml -> !b.latestUrlTemplate.isNullOrBlank()
         is PluginBundle.DeclarativeJson -> !b.latestUrlTemplate.isNullOrBlank()
         is PluginBundle.WasmSandbox -> b.supportsLatest
+        is PluginBundle.JsSandbox -> b.supportsLatest
         is PluginBundle.AidokuAix -> true
+        is PluginBundle.OpdsCatalog -> true
+        is PluginBundle.RssWebcomic -> true
+        is PluginBundle.WebDavArchive -> false
     }
 
     private val defaultBaseUrl: String = when (val b = bundle) {
@@ -57,9 +61,16 @@ class PortableHttpSource(
             }
         }
         is PluginBundle.WasmSandbox -> "https://${b.manifest.allowedHosts.first().trim()}"
+        is PluginBundle.JsSandbox -> b.baseUrl.trimEnd('/')
         is PluginBundle.AidokuAix -> b.baseUrl.trimEnd('/').ifBlank {
             "https://${b.manifest.allowedHosts.first().trim()}"
         }
+        is PluginBundle.OpdsCatalog -> PortablePluginParser.inferOrigin(b.feedUrl)
+            ?: "https://${b.manifest.allowedHosts.first().trim()}"
+        is PluginBundle.RssWebcomic -> b.siteUrl?.trimEnd('/')
+            ?: PortablePluginParser.inferOrigin(b.feedUrl)
+            ?: "https://${b.manifest.allowedHosts.first().trim()}"
+        is PluginBundle.WebDavArchive -> b.baseUrl.trimEnd('/')
     }
 
     private fun readPrefs(): SharedPreferences? {
@@ -129,6 +140,11 @@ class PortableHttpSource(
                     builder.set(k, v)
                 }
             }
+            is PluginBundle.JsSandbox -> {
+                for ((k, v) in active.headers) {
+                    builder.set(k, v)
+                }
+            }
             else -> Unit
         }
         return builder
@@ -192,12 +208,18 @@ class PortableHttpSource(
                     if (b.searchUrlTemplate.contains("{status}")) add(PortableStatusFilter())
                     if (b.searchUrlTemplate.contains("{genre}")) add(PortableGenreFilter())
                 }
-                is PluginBundle.WasmSandbox -> {
+                is PluginBundle.WasmSandbox,
+                is PluginBundle.JsSandbox,
+                -> {
                     add(PortableSortFilter())
                     add(PortableStatusFilter())
                     add(PortableGenreFilter())
                 }
-                is PluginBundle.AidokuAix -> Unit
+                is PluginBundle.AidokuAix,
+                is PluginBundle.OpdsCatalog,
+                is PluginBundle.RssWebcomic,
+                is PluginBundle.WebDavArchive,
+                -> Unit
             }
         }
         return FilterList(filters)

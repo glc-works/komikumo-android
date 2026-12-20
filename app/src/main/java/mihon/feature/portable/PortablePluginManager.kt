@@ -22,8 +22,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import mihon.core.metro.AppCoroutineScope
 import mihon.feature.profile.ProfileManager
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.preference.PreferenceStore
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -41,8 +43,9 @@ data class PortablePluginUiState(
 )
 
 /**
- * Manages profile-isolated BYOR non-APK plugin repositories (signed `.msync-src.json` indexes and
- * community Aidoku `.aix` WebAssembly source indexes) and installed portable sources.
+ * Manages profile-isolated BYOR non-APK plugin repositories (signed `.msync-src.json`, WASM `.aix`,
+ * OPDS 1.2/2.0 catalogs, RSS/Atom webcomic feeds, WebDAV archive directories, and Tier 4 sandboxed JS)
+ * and installed portable sources.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -68,6 +71,23 @@ class PortablePluginManager(
                     is PluginBundle.AidokuAix -> AidokuHttpSource(
                         bundle = bundle,
                         customClient = networkHelper.client,
+                        allowNsfwProvider = { profileManager.activeProfile.isNsfwVault },
+                    )
+                    is PluginBundle.OpdsCatalog -> OpdsHttpSource(
+                        bundle = bundle,
+                        customClient = networkHelper.client,
+                        cacheDir = context.cacheDir,
+                        allowNsfwProvider = { profileManager.activeProfile.isNsfwVault },
+                    )
+                    is PluginBundle.RssWebcomic -> RssWebcomicHttpSource(
+                        bundle = bundle,
+                        customClient = networkHelper.client,
+                        allowNsfwProvider = { profileManager.activeProfile.isNsfwVault },
+                    )
+                    is PluginBundle.WebDavArchive -> WebDavArchiveHttpSource(
+                        bundle = bundle,
+                        customClient = networkHelper.client,
+                        cacheDir = context.cacheDir,
                         allowNsfwProvider = { profileManager.activeProfile.isNsfwVault },
                     )
                     else -> PortableHttpSource(
@@ -178,12 +198,11 @@ class PortablePluginManager(
         val active = profileManager.activeProfile
         _state.update { it.copy(isBusy = true, lastError = null) }
         return try {
-            val saved = withContext(Dispatchers.IO) {
+            val (saved, autoInstalled) = withContext(Dispatchers.IO) {
                 withTimeout(NETWORK_TIMEOUT_MS) {
-                    val (resolvedUrl, body) = fetchRepoIndexCandidates(httpClient, cleanUrl)
-                    parseRepoAuto(
-                        resolvedUrl = resolvedUrl,
-                        body = body,
+                    resolveRepoAndAutoInstall(
+                        httpClient = httpClient,
+                        rawUrl = cleanUrl,
                         expectedSigningKeyHex = expectedSigningKeyHex,
                         allowNsfw = active.isNsfwVault,
                     )
@@ -193,6 +212,9 @@ class PortablePluginManager(
                 val current = readProfileStore(active.profileId)
                 val nextRepos = listOf(saved) + current.repos.filterNot { it.indexUrl == saved.indexUrl }
                 writeProfileStore(active.profileId, current.copy(repos = nextRepos))
+            }
+            if (autoInstalled != null) {
+                persistInstalledPlugin(active.profileId, autoInstalled)
             }
             if (recordSyncEvent) {
                 syncEventRecorder.recordPortableRepoUpsert(
@@ -227,14 +249,26 @@ class PortablePluginManager(
                     try {
                         withTimeout(NETWORK_TIMEOUT_MS) {
                             val host = PortablePluginSecurity.extractHttpsHost(repo.indexUrl)
-                            val body = fetchHttpsText(httpClient, repo.indexUrl)
                             val refreshed = when (repo.format) {
-                                PortableRepoFormat.AIDOKU_INDEX -> parseAidokuRepo(
-                                    indexUrl = repo.indexUrl,
-                                    body = body,
-                                    allowNsfw = active.isNsfwVault,
-                                )
+                                PortableRepoFormat.WEBDAV_REMOTE -> probeWebDavRepo(httpClient, repo.indexUrl).first
+                                PortableRepoFormat.OPDS_FEED -> {
+                                    val body = fetchHttpsText(httpClient, repo.indexUrl)
+                                    parseOpdsRepo(repo.indexUrl, body).first
+                                }
+                                PortableRepoFormat.RSS_FEED -> {
+                                    val body = fetchHttpsText(httpClient, repo.indexUrl)
+                                    parseRssRepo(repo.indexUrl, body).first
+                                }
+                                PortableRepoFormat.AIDOKU_INDEX -> {
+                                    val body = fetchHttpsText(httpClient, repo.indexUrl)
+                                    parseAidokuRepo(
+                                        indexUrl = repo.indexUrl,
+                                        body = body,
+                                        allowNsfw = active.isNsfwVault,
+                                    )
+                                }
                                 PortableRepoFormat.MSYNC_SIGNED -> {
+                                    val body = fetchHttpsText(httpClient, repo.indexUrl)
                                     val signed = PortablePluginSecurity.json.decodeFromString<SignedPluginRepoIndex>(
                                         body,
                                     )
@@ -311,8 +345,8 @@ class PortablePluginManager(
         return try {
             val installed = withContext(Dispatchers.IO) {
                 withTimeout(NETWORK_TIMEOUT_MS) {
-                    if (entry.kind == SourcePluginKind.AIDOKU_AIX) {
-                        installAidokuEntry(
+                    when (entry.kind) {
+                        SourcePluginKind.AIDOKU_AIX -> installAidokuEntry(
                             profileId = active.profileId,
                             allowNsfw = active.isNsfwVault,
                             entry = entry,
@@ -321,25 +355,49 @@ class PortablePluginManager(
                             repoIndexUrl = resolvedRepoUrl,
                             pluginUrl = entry.pluginUrl,
                         )
-                    } else {
-                        PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
-                        val bundleJson = fetchHttpsText(httpClient, entry.pluginUrl)
-                        val verified = PortablePluginSecurity.verifyPluginBundleJson(
-                            bundleJson = bundleJson,
-                            expectedSha256Hex = entry.sha256Hex,
-                        )
-                        if (verified.manifest.isNsfw && !active.isNsfwVault) {
-                            throw PortablePluginException.NsfwBlocked(verified.manifest.pluginId)
+                        SourcePluginKind.OPDS_CATALOG -> {
+                            PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
+                            val body = fetchHttpsText(httpClient, entry.pluginUrl)
+                            parseOpdsRepo(entry.pluginUrl, body).second.copy(
+                                repoIndexUrl = resolvedRepoUrl,
+                                pluginUrl = entry.pluginUrl,
+                            )
                         }
-                        InstalledPortablePlugin(
-                            manifest = verified.manifest,
-                            kind = verified.kind,
-                            sha256Hex = verified.sha256Hex,
-                            bundle = verified.bundle,
-                            installedAtMs = System.currentTimeMillis(),
-                            repoIndexUrl = resolvedRepoUrl,
-                            pluginUrl = entry.pluginUrl,
-                        )
+                        SourcePluginKind.RSS_WEBCOMIC -> {
+                            PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
+                            val body = fetchHttpsText(httpClient, entry.pluginUrl)
+                            parseRssRepo(entry.pluginUrl, body).second.copy(
+                                repoIndexUrl = resolvedRepoUrl,
+                                pluginUrl = entry.pluginUrl,
+                            )
+                        }
+                        SourcePluginKind.WEBDAV_ARCHIVE -> {
+                            PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
+                            probeWebDavRepo(httpClient, entry.pluginUrl).second.copy(
+                                repoIndexUrl = resolvedRepoUrl,
+                                pluginUrl = entry.pluginUrl,
+                            )
+                        }
+                        else -> {
+                            PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
+                            val bundleJson = fetchHttpsText(httpClient, entry.pluginUrl)
+                            val verified = PortablePluginSecurity.verifyPluginBundleJson(
+                                bundleJson = bundleJson,
+                                expectedSha256Hex = entry.sha256Hex,
+                            )
+                            if (verified.manifest.isNsfw && !active.isNsfwVault) {
+                                throw PortablePluginException.NsfwBlocked(verified.manifest.pluginId)
+                            }
+                            InstalledPortablePlugin(
+                                manifest = verified.manifest,
+                                kind = verified.kind,
+                                sha256Hex = verified.sha256Hex,
+                                bundle = verified.bundle,
+                                installedAtMs = System.currentTimeMillis(),
+                                repoIndexUrl = resolvedRepoUrl,
+                                pluginUrl = entry.pluginUrl,
+                            )
+                        }
                     }
                 }
             }
@@ -628,25 +686,71 @@ class PortablePluginManager(
         )
     }
 
-    private fun fetchRepoIndexCandidates(httpClient: OkHttpClient, cleanUrl: String): Pair<String, String> {
-        val candidates = if (cleanUrl.endsWith(".json", ignoreCase = true)) {
-            listOf(cleanUrl)
-        } else {
-            val base = cleanUrl.trimEnd('/')
-            listOf("$base/index.min.json", "$base/index.json", cleanUrl)
+    private fun resolveRepoAndAutoInstall(
+        httpClient: OkHttpClient,
+        rawUrl: String,
+        expectedSigningKeyHex: String?,
+        allowNsfw: Boolean,
+    ): Pair<SavedPortableRepo, InstalledPortablePlugin?> {
+        val lower = rawUrl.lowercase()
+        val isExplicitWebDav = lower.startsWith("webdavs://") || lower.startsWith("davs://")
+        val cleanUrl = when {
+            lower.startsWith("webdavs://") -> "https://" + rawUrl.substring("webdavs://".length)
+            lower.startsWith("davs://") -> "https://" + rawUrl.substring("davs://".length)
+            else -> rawUrl
         }
+        PortablePluginSecurity.extractHttpsHost(cleanUrl)
+
+        if (isExplicitWebDav) {
+            return probeWebDavRepo(httpClient, cleanUrl)
+        }
+
+        val candidates = buildRepoUrlCandidates(cleanUrl)
         var lastError: Exception? = null
         for (candidate in candidates) {
             try {
                 PortablePluginSecurity.extractHttpsHost(candidate)
-                return candidate to fetchHttpsText(httpClient, candidate)
+                val body = fetchHttpsText(httpClient, candidate)
+                return parseRepoAuto(
+                    resolvedUrl = candidate,
+                    body = body,
+                    expectedSigningKeyHex = expectedSigningKeyHex,
+                    allowNsfw = allowNsfw,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 lastError = e
             }
         }
-        throw lastError ?: IllegalStateException("Unable to fetch repository index from $cleanUrl")
+
+        // Fallback probe for WebDAV archive directories (Nextcloud, OwnCloud, GLC Drive, etc.)
+        val davAttempt = runCatching { probeWebDavRepo(httpClient, cleanUrl) }
+        if (davAttempt.isSuccess) {
+            return davAttempt.getOrThrow()
+        }
+
+        throw lastError ?: IllegalStateException("Unable to fetch repository or feed from $cleanUrl")
+    }
+
+    private fun buildRepoUrlCandidates(cleanUrl: String): List<String> {
+        val lower = cleanUrl.lowercase()
+        if (lower.endsWith(".json")) {
+            return listOf(cleanUrl)
+        }
+        val base = cleanUrl.trimEnd('/')
+        val looksLikeDirectFeed = lower.endsWith(".xml") ||
+            lower.endsWith(".atom") ||
+            lower.endsWith(".rss") ||
+            lower.endsWith(".opds") ||
+            lower.contains("/opds") ||
+            lower.contains("/feed") ||
+            lower.contains("/rss")
+        return if (looksLikeDirectFeed) {
+            listOf(cleanUrl, "$base/index.min.json", "$base/index.json")
+        } else {
+            listOf("$base/index.min.json", "$base/index.json", cleanUrl)
+        }
     }
 
     private fun parseRepoAuto(
@@ -654,7 +758,7 @@ class PortablePluginManager(
         body: String,
         expectedSigningKeyHex: String?,
         allowNsfw: Boolean,
-    ): SavedPortableRepo {
+    ): Pair<SavedPortableRepo, InstalledPortablePlugin?> {
         val repoHost = PortablePluginSecurity.extractHttpsHost(resolvedUrl)
         val signedAttempt = runCatching {
             val signed = PortablePluginSecurity.json.decodeFromString<SignedPluginRepoIndex>(body)
@@ -676,13 +780,201 @@ class PortablePluginManager(
             )
         }
         if (signedAttempt.isSuccess) {
-            return signedAttempt.getOrThrow()
+            return signedAttempt.getOrThrow() to null
         }
+
+        if (OpenFormatParsers.isOpdsJson(body) || OpenFormatParsers.isOpdsXml(body)) {
+            return parseOpdsRepo(resolvedUrl, body)
+        }
+        if (OpenFormatParsers.isRssOrAtomFeed(body)) {
+            return parseRssRepo(resolvedUrl, body)
+        }
+
         return parseAidokuRepo(
             indexUrl = resolvedUrl,
             body = body,
             allowNsfw = allowNsfw,
+        ) to null
+    }
+
+    internal fun parseOpdsRepo(
+        feedUrl: String,
+        body: String,
+    ): Pair<SavedPortableRepo, InstalledPortablePlugin> {
+        val host = PortablePluginSecurity.extractHttpsHost(feedUrl)
+        val parsed = OpenFormatParsers.parseOpdsFeed(body, feedUrl)
+        val slug = PortablePluginSecurity.sha256Hex(feedUrl.toByteArray(Charsets.UTF_8)).take(12)
+        val pluginId = "opds.${safePathSegment(host)}.$slug"
+        val title = parsed.title.ifBlank { host }
+        val manifest = SourcePluginManifest(
+            pluginId = pluginId,
+            name = title,
+            lang = "all",
+            version = "1.0",
+            isNsfw = false,
+            allowedHosts = listOf(host),
         )
+        val bundle = PluginBundle.OpdsCatalog(
+            manifest = manifest,
+            feedUrl = feedUrl,
+            title = title,
+            searchTemplate = parsed.searchTemplate,
+        )
+        val sha = PortablePluginSecurity.sha256Hex(feedUrl.toByteArray(Charsets.UTF_8))
+        val entry = PluginRepoEntry(
+            manifest = manifest,
+            kind = SourcePluginKind.OPDS_CATALOG,
+            pluginUrl = feedUrl,
+            sha256Hex = sha,
+        )
+        val repo = SavedPortableRepo(
+            indexUrl = feedUrl,
+            repoId = "opds:$slug",
+            name = "$title (OPDS)",
+            website = PortablePluginParser.inferOrigin(feedUrl) ?: feedUrl,
+            signingKeyHex = "opds-open",
+            updatedAtMs = System.currentTimeMillis(),
+            plugins = listOf(entry),
+            format = PortableRepoFormat.OPDS_FEED,
+        )
+        val installed = InstalledPortablePlugin(
+            manifest = manifest,
+            kind = SourcePluginKind.OPDS_CATALOG,
+            sha256Hex = sha,
+            bundle = bundle,
+            installedAtMs = System.currentTimeMillis(),
+            repoIndexUrl = feedUrl,
+            pluginUrl = feedUrl,
+        )
+        return repo to installed
+    }
+
+    internal fun parseRssRepo(
+        feedUrl: String,
+        body: String,
+    ): Pair<SavedPortableRepo, InstalledPortablePlugin> {
+        val host = PortablePluginSecurity.extractHttpsHost(feedUrl)
+        val parsed = OpenFormatParsers.parseRssOrAtomFeed(body, feedUrl)
+        val slug = PortablePluginSecurity.sha256Hex(feedUrl.toByteArray(Charsets.UTF_8)).take(12)
+        val pluginId = "rss.${safePathSegment(host)}.$slug"
+        val title = parsed.title.ifBlank { host }
+        val siteHost = parsed.siteUrl?.let { runCatching { PortablePluginSecurity.extractHttpsHost(it) }.getOrNull() }
+        val allowedHosts = listOfNotNull(host, siteHost).distinct()
+        val manifest = SourcePluginManifest(
+            pluginId = pluginId,
+            name = title,
+            lang = "all",
+            version = "1.0",
+            isNsfw = false,
+            allowedHosts = allowedHosts,
+        )
+        val bundle = PluginBundle.RssWebcomic(
+            manifest = manifest,
+            feedUrl = feedUrl,
+            title = title,
+            siteUrl = parsed.siteUrl,
+        )
+        val sha = PortablePluginSecurity.sha256Hex(feedUrl.toByteArray(Charsets.UTF_8))
+        val entry = PluginRepoEntry(
+            manifest = manifest,
+            kind = SourcePluginKind.RSS_WEBCOMIC,
+            pluginUrl = feedUrl,
+            sha256Hex = sha,
+        )
+        val repo = SavedPortableRepo(
+            indexUrl = feedUrl,
+            repoId = "rss:$slug",
+            name = "$title (RSS)",
+            website = parsed.siteUrl ?: feedUrl,
+            signingKeyHex = "rss-open",
+            updatedAtMs = System.currentTimeMillis(),
+            plugins = listOf(entry),
+            format = PortableRepoFormat.RSS_FEED,
+        )
+        val installed = InstalledPortablePlugin(
+            manifest = manifest,
+            kind = SourcePluginKind.RSS_WEBCOMIC,
+            sha256Hex = sha,
+            bundle = bundle,
+            installedAtMs = System.currentTimeMillis(),
+            repoIndexUrl = feedUrl,
+            pluginUrl = feedUrl,
+        )
+        return repo to installed
+    }
+
+    internal fun probeWebDavRepo(
+        httpClient: OkHttpClient,
+        baseUrl: String,
+    ): Pair<SavedPortableRepo, InstalledPortablePlugin> {
+        val host = PortablePluginSecurity.extractHttpsHost(baseUrl)
+        val cleanUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+        val propfindXml = """<?xml version="1.0" encoding="utf-8"?>""" +
+            """<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>"""
+        val req = Request.Builder()
+            .url(cleanUrl)
+            .header("Depth", "1")
+            .header("Content-Type", "application/xml; charset=utf-8")
+            .method("PROPFIND", propfindXml.toRequestBody("application/xml; charset=utf-8".toMediaType()))
+            .build()
+        val body = httpClient.newCall(req).execute().use { resp ->
+            // Allow 401 so private WebDAV servers can still be added and configured with credentials in Source Settings
+            if (resp.code == 401) {
+                ""
+            } else if (!resp.isSuccessful && resp.code != 207) {
+                throw IllegalStateException("WebDAV PROPFIND failed with HTTP ${resp.code}")
+            } else {
+                resp.body.string()
+            }
+        }
+        if (body.isNotEmpty() && !OpenFormatParsers.isWebDavMultistatus(body)) {
+            throw IllegalStateException("Endpoint did not return a WebDAV multistatus response")
+        }
+        val slug = PortablePluginSecurity.sha256Hex(cleanUrl.toByteArray(Charsets.UTF_8)).take(12)
+        val pluginId = "webdav.${safePathSegment(host)}.$slug"
+        val title = cleanUrl.trimEnd('/').substringAfterLast('/').takeIf { it.isNotBlank() && it != host }
+            ?.let { "$host / $it" }
+            ?: host
+        val manifest = SourcePluginManifest(
+            pluginId = pluginId,
+            name = title,
+            lang = "all",
+            version = "1.0",
+            isNsfw = false,
+            allowedHosts = listOf(host),
+        )
+        val bundle = PluginBundle.WebDavArchive(
+            manifest = manifest,
+            baseUrl = cleanUrl,
+            title = title,
+        )
+        val sha = PortablePluginSecurity.sha256Hex(cleanUrl.toByteArray(Charsets.UTF_8))
+        val entry = PluginRepoEntry(
+            manifest = manifest,
+            kind = SourcePluginKind.WEBDAV_ARCHIVE,
+            pluginUrl = cleanUrl,
+            sha256Hex = sha,
+        )
+        val repo = SavedPortableRepo(
+            indexUrl = cleanUrl,
+            repoId = "webdav:$slug",
+            name = "$title (WebDAV)",
+            website = cleanUrl,
+            signingKeyHex = "webdav-open",
+            updatedAtMs = System.currentTimeMillis(),
+            plugins = listOf(entry),
+            format = PortableRepoFormat.WEBDAV_REMOTE,
+        )
+        val installed = InstalledPortablePlugin(
+            manifest = manifest,
+            kind = SourcePluginKind.WEBDAV_ARCHIVE,
+            sha256Hex = sha,
+            bundle = bundle,
+            installedAtMs = System.currentTimeMillis(),
+            repoIndexUrl = cleanUrl,
+            pluginUrl = cleanUrl,
+        )
+        return repo to installed
     }
 
     private fun parseAidokuRepo(
@@ -761,7 +1053,10 @@ class PortablePluginManager(
     private fun fetchHttpsText(httpClient: OkHttpClient, url: String): String {
         val request = Request.Builder()
             .url(url)
-            .header("Accept", "application/json")
+            .header(
+                "Accept",
+                "application/json, application/opds+json, application/atom+xml, application/rss+xml, application/xml, text/xml, */*",
+            )
             .get()
             .build()
         httpClient.newCall(request).execute().use { resp ->

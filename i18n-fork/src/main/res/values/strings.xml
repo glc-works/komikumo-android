@@ -662,7 +662,7 @@
     <string name="extension_stores_empty_title">Add your first source repo</string>
     <string name="extension_stores_empty_subtitle">Paste a repo index URL (supports APK extension index.min.json and Non-APK / WASM index.json — no separate APK needed).</string>
     <string name="extension_stores_add_cta">Add repo URL</string>
-    <string name="extension_stores_input_hint">Supports APK extension (index.min.json) &amp; Non-APK / WASM (index.json)</string>
+    <string name="extension_stores_input_hint">Supports APK extension, Non-APK / WASM, Sandboxed JS, OPDS, RSS/Atom, and WebDAV URLs</string>
     <string name="glc_free_signup_cta">Create free GLC ID (500 MB)</string>
     <string name="glc_free_signup_short">Sign up free</string>
     <string name="glc_ecosystem_benefit_caption">Free @glmail.id email + 500 MB Drive sync, encrypted vaults &amp; Passkey — username &amp; password only.</string>

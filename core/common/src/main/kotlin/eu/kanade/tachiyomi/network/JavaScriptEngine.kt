@@ -29,4 +29,8 @@ class JavaScriptEngine(context: Context) {
             it.evaluate(script) as T
         }
     }
+
+    companion object {
+        fun evaluateSync(script: String): Any? = QuickJs.create().use { it.evaluate(script) }
+    }
 }
