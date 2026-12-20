@@ -6,9 +6,9 @@
 
 # MSync
 
-### Seamless multi-device sync & smooth source migration — a fork of [Mihon](https://github.com/mihonapp/mihon)
+### Seamless multi-device sync & smooth source migration — an independent fork of [Mihon](https://github.com/mihonapp/mihon)
 
-Read manga, webtoons, and comics across your Android phone and tablet with zero-server delta sync and full Mihon extension compatibility.
+Read manga, manhwa, manhua, webtoons, and comics across your Android phone, tablet, desktop, and web with zero-server delta sync and full Mihon extension compatibility.
 
 [![Download](https://img.shields.io/badge/Download-msync.glcode.id-C93B2B?style=for-the-badge)](https://msync.glcode.id/)
 [![Releases](https://img.shields.io/github/v/release/glc-works/mihon-sync?include_prereleases&label=Release&style=for-the-badge&color=27303D)](https://github.com/glc-works/mihon-sync/releases)
@@ -18,7 +18,7 @@ Read manga, webtoons, and comics across your Android phone and tablet with zero-
 
 </div>
 
-> **Fork notice:** **MSync** is an independent public fork of [mihonapp/mihon](https://github.com/mihonapp/mihon) maintained by [GLC Works](https://github.com/glc-works). Please report bugs or sync-related issues in [this repository's issue tracker](https://github.com/glc-works/mihon-sync/issues) rather than upstream Mihon.
+> **Why MSync & fork notice:** **MSync** comes from its origin as an independent public fork of [mihonapp/mihon](https://github.com/mihonapp/mihon) built around multi-device **Sync** as its signature feature, while **M** also stands for **Manga, Manhwa, Manhua**, and comics. Maintained by [GLC Works](https://github.com/glc-works) — please report bugs or sync-related issues in [this repository's issue tracker](https://github.com/glc-works/mihon-sync/issues) rather than upstream Mihon.
 
 ## Download
 
