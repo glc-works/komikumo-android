@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.RocketLaunch
 import soup.compose.material.motion.animation.materialSharedAxisX
@@ -41,24 +42,32 @@ fun OnboardingScreen(
     val context = LocalContext.current
     val slideDistance = rememberSlideDistance()
 
+    // FORK -->
+    // Casual-first 2-step onboarding: storage is auto-provisioned silently in the background,
+    // while custom SAF folder, WebDAV/S3, and optional permissions stay folded under Advanced setup.
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
     val steps = remember {
         listOf(
             ThemeStep(),
-            StorageStep(),
-            PermissionStep(),
             GuidesStep(onRestoreBackup = onRestoreBackup),
         )
     }
     val stepTitleResIds = remember {
         listOf(
             ForkR.string.onboarding_step_theme,
-            ForkR.string.onboarding_step_storage,
-            ForkR.string.onboarding_step_permissions,
             ForkR.string.onboarding_step_get_started,
         )
     }
     val isLastStep = currentStep == steps.lastIndex
+
+    val ensureAutomaticStorage: () -> Unit = {
+        OnboardingStorageHelper.provisionDefaultAppStorage(
+            context = context,
+            storagePref = context.appGraph.storagePreferences.baseStorageDirectory,
+            force = false,
+        )
+    }
+    // <-- FORK
 
     BackHandler(enabled = currentStep != 0) {
         currentStep--
@@ -78,21 +87,25 @@ fun OnboardingScreen(
         canAccept = steps[currentStep].isComplete,
         onAcceptClick = {
             steps[currentStep].onBeforeNext(context)
+            ensureAutomaticStorage()
             if (isLastStep) {
                 onComplete()
             } else {
                 currentStep++
             }
         },
-        rejectText = if (currentStep > 0) {
+        rejectText = if (currentStep == 0) {
+            androidStringResource(ForkR.string.onboarding_action_quick_start)
+        } else {
             androidStringResource(ForkR.string.onboarding_action_back)
-        } else {
-            null
         },
-        onRejectClick = if (currentStep > 0) {
-            { currentStep-- }
+        onRejectClick = if (currentStep == 0) {
+            {
+                ensureAutomaticStorage()
+                onComplete()
+            }
         } else {
-            null
+            { currentStep-- }
         },
     ) {
         // FORK -->

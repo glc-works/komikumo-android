@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.onboarding
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -23,12 +23,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -43,7 +44,10 @@ import mihon.feature.sync.GlcSyncAuthLauncher
 import mihon.feature.sync.MoreSyncCardFormatter
 import mihon.feature.sync.SettingsSyncScreen
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.Person
+import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
@@ -67,6 +71,18 @@ internal class GuidesStep(
         val haptics = mihon.feature.common.rememberMihonHaptics()
         val coordinator = remember(context) { context.appGraph.syncCoordinator }
         val syncStatus by coordinator.status.collectAsState()
+        var showAdvanced by rememberSaveable { mutableStateOf(false) }
+        val storageStep = remember { StorageStep() }
+        val permissionStep = remember { PermissionStep() }
+
+        val ensureStorageAndMarkDone: () -> Unit = {
+            OnboardingStorageHelper.provisionDefaultAppStorage(
+                context = context,
+                storagePref = context.appGraph.storagePreferences.baseStorageDirectory,
+                force = false,
+            )
+            context.appGraph.basePreferences.shownOnboardingFlow.set(true)
+        }
 
         val chooseMihonBackup = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),
@@ -83,7 +99,7 @@ internal class GuidesStep(
             } catch (e: SecurityException) {
                 logcat(LogPriority.ERROR, e)
             }
-            context.appGraph.basePreferences.shownOnboardingFlow.set(true)
+            ensureStorageAndMarkDone()
             navigator.pop()
             navigator.push(RestoreBackupRoute(uri.toString()))
         }
@@ -94,12 +110,66 @@ internal class GuidesStep(
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         ) {
             // FORK -->
+            // Path 1: New reader — Add first source or read free originals immediately
             mihon.feature.common.MsyncCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier = Modifier.padding(mihon.feature.common.MsyncDesignTokens.CardContentPadding),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = androidStringResource(ForkR.string.onboarding_path_new_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = androidStringResource(ForkR.string.onboarding_path_new_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
+                            ensureStorageAndMarkDone()
+                            navigator.pop()
+                            navigator.push(mihon.core.navigation.ExtensionStoresRoute)
+                        },
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(androidStringResource(ForkR.string.onboarding_sources_action))
+                    }
+                    FilledTonalButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
+                            handler.openUri(CREATORS_URL)
+                        },
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Explore,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(androidStringResource(ForkR.string.onboarding_try_originals_cta))
+                    }
+                }
+            }
+
+            // Path 2: Already use MSync — Sign in with GLC Account for automatic sync
+            mihon.feature.common.MsyncCard(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(mihon.feature.common.MsyncDesignTokens.CardContentPadding),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = androidStringResource(ForkR.string.onboarding_account_title),
@@ -139,21 +209,6 @@ internal class GuidesStep(
                             }
                         }
                     } else {
-                        Button(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
-                                GlcSyncAuthLauncher.startSignUp(context, coordinator)
-                            },
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbols.Rounded.Person,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(androidStringResource(ForkR.string.glc_free_signup_cta))
-                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -165,72 +220,33 @@ internal class GuidesStep(
                                     GlcSyncAuthLauncher.startSignIn(context, coordinator)
                                 },
                             ) {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.Person,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(androidStringResource(ForkR.string.onboarding_account_sign_in_short))
                             }
                             TextButton(
                                 modifier = Modifier.weight(1f),
                                 onClick = {
-                                    context.appGraph.basePreferences.shownOnboardingFlow.set(true)
-                                    navigator.pop()
-                                    navigator.push(SettingsSyncScreen)
+                                    haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
+                                    GlcSyncAuthLauncher.startSignUp(context, coordinator)
                                 },
                             ) {
-                                Text(androidStringResource(ForkR.string.onboarding_account_other_sync))
+                                Text(androidStringResource(ForkR.string.glc_free_signup_cta))
                             }
                         }
-                        Text(
-                            text = androidStringResource(ForkR.string.glc_ecosystem_benefit_caption),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
 
-            mihon.feature.common.MsyncCard(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(mihon.feature.common.MsyncDesignTokens.CardContentPadding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = androidStringResource(ForkR.string.onboarding_sources_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = androidStringResource(ForkR.string.onboarding_sources_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FilledTonalButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
-                            context.appGraph.basePreferences.shownOnboardingFlow.set(true)
-                            navigator.pop()
-                            navigator.push(mihon.core.navigation.ExtensionStoresRoute)
-                        },
-                    ) {
-                        Text(androidStringResource(ForkR.string.onboarding_sources_action))
-                    }
-                }
-            }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 2.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-
-            Text(
-                text = androidStringResource(ForkR.string.sync_migrate_mihon_summary),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // Path 3: Moving from Mihon + Quick Guide
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 FilledTonalButton(
                     modifier = Modifier.weight(1f),
@@ -247,6 +263,52 @@ internal class GuidesStep(
                     Text(stringResource(MR.strings.getting_started_guide))
                 }
             }
+
+            // Collapsible power-user options (Custom folder, WebDAV/S3, Permissions)
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 2.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { showAdvanced = !showAdvanced },
+            ) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Settings,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = androidStringResource(
+                        if (showAdvanced) {
+                            ForkR.string.onboarding_advanced_hide
+                        } else {
+                            ForkR.string.onboarding_advanced_toggle
+                        },
+                    ),
+                )
+            }
+
+            AnimatedVisibility(visible = showAdvanced) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                ) {
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            ensureStorageAndMarkDone()
+                            navigator.pop()
+                            navigator.push(SettingsSyncScreen)
+                        },
+                    ) {
+                        Text(androidStringResource(ForkR.string.onboarding_account_other_sync))
+                    }
+                    storageStep.Content()
+                    permissionStep.Content()
+                }
+            }
             // <-- FORK
         }
     }
@@ -254,6 +316,7 @@ internal class GuidesStep(
 
 // FORK -->
 const val GETTING_STARTED_URL = "https://msync.glcode.id/docs#guide"
+const val CREATORS_URL = "https://msync.glcode.id/creators"
 // <-- FORK
 
 @PreviewLightDark

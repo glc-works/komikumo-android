@@ -770,4 +770,14 @@
     <string name="onboarding_storage_auto_note">フォルダーを選択せずに「次へ」をタップすると、自動でアプリフォルダーが設定されます。保存先はいつでも「設定」→「データとストレージ」から変更できます。</string>
     <string name="onboarding_permissions_optional_hint">以下の権限はすべて任意です。いつでも「次へ」でスキップでき、後から「設定」で変更できます。</string>
     <string name="onboarding_account_sign_in_short">サインイン</string>
+    <string name="onboarding_language_title">言語</string>
+    <string name="onboarding_action_quick_start">すぐ始める</string>
+    <string name="onboarding_path_new_title">MSync が初めてですか？</string>
+    <string name="onboarding_path_new_subtitle">最初のソースを追加するか、設定不要で無料のオリジナル作品を今すぐ試し読みできます。</string>
+    <string name="onboarding_try_originals_cta">無料オリジナルを読む（設定不要）</string>
+    <string name="onboarding_advanced_toggle">詳細設定（フォルダ・WebDAV/S3・権限）</string>
+    <string name="onboarding_advanced_hide">詳細設定を閉じる</string>
+    <string name="extension_stores_paste_button">リンクを貼り付け</string>
+    <string name="extension_stores_paste_empty">クリップボードに有効なソースURLが見つかりません</string>
+    <string name="extension_stores_quick_steps">1. ソースURLをコピー\n2. 上の「リンクを貼り付け」をタップ\n3. 「追加」を押してブラウズ開始</string>
 </resources>

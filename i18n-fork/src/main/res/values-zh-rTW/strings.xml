@@ -770,4 +770,14 @@
     <string name="onboarding_storage_auto_note">若你尚未選擇，點一下「下一步」將自動設定應用程式資料夾。日後隨時可在「設定 → 資料與儲存空間」切換資料夾。</string>
     <string name="onboarding_permissions_optional_hint">以下權限皆為選填——你隨時可以點一下「下一步」，日後再於「設定」中調整。</string>
     <string name="onboarding_account_sign_in_short">登入</string>
+    <string name="onboarding_language_title">語言</string>
+    <string name="onboarding_action_quick_start">快速開始</string>
+    <string name="onboarding_path_new_title">初次使用 MSync？立即開始閱讀</string>
+    <string name="onboarding_path_new_subtitle">新增你的第一個閱讀來源，或直接免費試讀原創漫畫，無需任何設定。</string>
+    <string name="onboarding_try_originals_cta">免費閱讀原創漫畫（免設定）</string>
+    <string name="onboarding_advanced_toggle">進階設定（資料夾、WebDAV/S3、權限）</string>
+    <string name="onboarding_advanced_hide">隱藏進階設定</string>
+    <string name="extension_stores_paste_button">貼上連結</string>
+    <string name="extension_stores_paste_empty">剪貼簿中找不到有效的來源連結</string>
+    <string name="extension_stores_quick_steps">1. 複製閱讀來源連結\n2. 點擊上方「貼上連結」\n3. 點擊「新增」即可開始瀏覽</string>
 </resources>

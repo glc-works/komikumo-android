@@ -770,4 +770,14 @@
     <string name="onboarding_storage_auto_note">폴더를 선택하지 않고 다음을 탭하면 자동 앱 폴더가 설정됩니다. 설정 → 데이터와 저장공간에서 언제든 폴더를 변경할 수 있습니다.</string>
     <string name="onboarding_permissions_optional_hint">아래 권한은 모두 선택 사항입니다 — 언제든 다음을 탭하고 나중에 설정에서 조정할 수 있습니다.</string>
     <string name="onboarding_account_sign_in_short">로그인</string>
+    <string name="onboarding_language_title">언어</string>
+    <string name="onboarding_action_quick_start">빠른 시작</string>
+    <string name="onboarding_path_new_title">MSync가 처음이신가요?</string>
+    <string name="onboarding_path_new_subtitle">첫 번째 읽기 소스를 추가하거나 설정 없이 무료 오리지널 만화를 바로 감상해 보세요.</string>
+    <string name="onboarding_try_originals_cta">무료 오리지널 바로 보기 (설정 불필요)</string>
+    <string name="onboarding_advanced_toggle">고급 설정 (폴더, WebDAV/S3, 권한)</string>
+    <string name="onboarding_advanced_hide">고급 설정 숨기기</string>
+    <string name="extension_stores_paste_button">링크 붙여넣기</string>
+    <string name="extension_stores_paste_empty">클립보드에서 올바른 소스 링크를 찾을 수 없습니다</string>
+    <string name="extension_stores_quick_steps">1. 읽기 소스 링크 복사\n2. 위의 링크 붙여넣기 탭\n3. 추가를 눌러 바로 탐색 시작</string>
 </resources>

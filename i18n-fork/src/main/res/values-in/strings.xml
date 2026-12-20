@@ -807,4 +807,14 @@
     <string name="category_sync_followed_lists_action">Sinkronkan list diikuti</string>
     <string name="category_followed_synced_added_toast">List diikuti disinkronkan · +%1$d judul baru</string>
     <string name="category_followed_synced_uptodate_toast">List diikuti &amp; jumlah pengikut sudah terbaru</string>
+    <string name="onboarding_language_title">Bahasa</string>
+    <string name="onboarding_action_quick_start">Mulai cepat</string>
+    <string name="onboarding_path_new_title">Baru pakai MSync? Mulai membaca</string>
+    <string name="onboarding_path_new_subtitle">Pasang sumber bacaan pertamamu, atau langsung coba baca komik orisinal gratis tanpa setup.</string>
+    <string name="onboarding_try_originals_cta">Baca komik orisinal gratis (Langsung)</string>
+    <string name="onboarding_advanced_toggle">Pengaturan lanjutan (Folder, WebDAV/S3, Izin)</string>
+    <string name="onboarding_advanced_hide">Sembunyikan pengaturan lanjutan</string>
+    <string name="extension_stores_paste_button">Tempel tautan</string>
+    <string name="extension_stores_paste_empty">Tidak ada tautan sumber valid di clipboard</string>
+    <string name="extension_stores_quick_steps">1. Salin tautan sumber bacaan\n2. Ketuk Tempel tautan di atas\n3. Ketuk Tambah untuk mulai menjelajah</string>
 </resources>

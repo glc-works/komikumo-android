@@ -770,4 +770,14 @@
     <string name="onboarding_storage_auto_note">如果你尚未选择目录，点击“下一步”将自动配置应用目录。你可以随时在“设置 → 数据与存储”中切换目录。</string>
     <string name="onboarding_permissions_optional_hint">以下所有权限均为可选——你可以随时点击“下一步”，稍后在“设置”中再行调整。</string>
     <string name="onboarding_account_sign_in_short">登录</string>
+    <string name="onboarding_language_title">语言</string>
+    <string name="onboarding_action_quick_start">快速开始</string>
+    <string name="onboarding_path_new_title">首次使用 MSync？立即开始阅读</string>
+    <string name="onboarding_path_new_subtitle">添加你的第一个阅读源，或直接免费试读原创漫画，无需任何配置。</string>
+    <string name="onboarding_try_originals_cta">免费阅读原创漫画（免配置）</string>
+    <string name="onboarding_advanced_toggle">高级设置（文件夹、WebDAV/S3、权限）</string>
+    <string name="onboarding_advanced_hide">收起高级设置</string>
+    <string name="extension_stores_paste_button">粘贴链接</string>
+    <string name="extension_stores_paste_empty">剪贴板中未找到有效的来源链接</string>
+    <string name="extension_stores_quick_steps">1. 复制阅读来源链接\n2. 点击上方“粘贴链接”\n3. 点击“添加”即可开始浏览</string>
 </resources>

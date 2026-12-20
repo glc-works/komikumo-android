@@ -112,6 +112,41 @@ class OnboardingStorageHelperTest {
     fun `StorageStep is immediately completable and onboarding help links point to msync glcode id`() {
         assertTrue(StorageStep().isComplete)
         assertEquals("https://msync.glcode.id/docs#guide", GETTING_STARTED_URL)
+        assertEquals("https://msync.glcode.id/creators", CREATORS_URL)
         assertEquals("https://msync.glcode.id/docs#migrate", SettingsDataScreen.HELP_URL)
+    }
+
+    @Test
+    fun `extractSourceUrl parses plain URLs, shared messages, and add-repo deep links safely`() {
+        assertEquals(
+            "https://example.org/repo/index.json",
+            OnboardingStorageHelper.extractSourceUrl("  https://example.org/repo/index.json  "),
+        )
+        assertEquals(
+            "https://comics.example/opds/feed.xml",
+            OnboardingStorageHelper.extractSourceUrl("Check this catalog: https://comics.example/opds/feed.xml!"),
+        )
+        assertEquals(
+            "https://example.org/index.min.json",
+            OnboardingStorageHelper.extractSourceUrl(
+                "tachiyomi://add-repo?url=https%3A%2F%2Fexample.org%2Findex.min.json",
+            ),
+        )
+        assertEquals(
+            "https://example.org/feed.xml",
+            OnboardingStorageHelper.extractSourceUrl(
+                "msync://add-repo?url=https%3A%2F%2Fexample.org%2Ffeed.xml",
+            ),
+        )
+        assertNull(OnboardingStorageHelper.extractSourceUrl("javascript:alert(1)"))
+        assertNull(OnboardingStorageHelper.extractSourceUrl("not a url"))
+        assertNull(OnboardingStorageHelper.extractSourceUrl("   "))
+    }
+
+    @Test
+    fun `onboarding language options expose all 7 unique supported locales`() {
+        val tags = OnboardingStorageHelper.ONBOARDING_LANGUAGE_OPTIONS.map { it.tag }
+        assertEquals(listOf("en", "id", "zh-CN", "zh-TW", "ja", "ko", "ar"), tags)
+        assertTrue(OnboardingStorageHelper.ONBOARDING_LANGUAGE_OPTIONS.all { it.nativeLabel.isNotBlank() })
     }
 }

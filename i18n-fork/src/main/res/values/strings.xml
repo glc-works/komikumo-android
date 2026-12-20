@@ -808,4 +808,14 @@
     <string name="category_sync_followed_lists_action">Sync followed lists</string>
     <string name="category_followed_synced_added_toast">Followed lists synced · +%1$d new title(s)</string>
     <string name="category_followed_synced_uptodate_toast">Followed lists &amp; follower counts are up to date</string>
+    <string name="onboarding_language_title">Language</string>
+    <string name="onboarding_action_quick_start">Quick start</string>
+    <string name="onboarding_path_new_title">New to MSync? Start reading</string>
+    <string name="onboarding_path_new_subtitle">Add your first reading source, or try free original comics right away with zero setup.</string>
+    <string name="onboarding_try_originals_cta">Read free originals (No setup)</string>
+    <string name="onboarding_advanced_toggle">Advanced setup (Folder, WebDAV/S3, Permissions)</string>
+    <string name="onboarding_advanced_hide">Hide advanced setup</string>
+    <string name="extension_stores_paste_button">Paste link</string>
+    <string name="extension_stores_paste_empty">No valid source link found in clipboard</string>
+    <string name="extension_stores_quick_steps">1. Copy a source link\n2. Tap Paste link above\n3. Tap Add to start browsing</string>
 </resources>

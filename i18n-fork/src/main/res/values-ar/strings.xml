@@ -770,4 +770,14 @@
     <string name="onboarding_storage_auto_note">النقر على التالي سيُعدّ مجلد التطبيق تلقائيًا إذا لم تختر مجلدًا. يمكنك تبديل المجلدات في أي وقت من الإعدادات ← البيانات والتخزين.</string>
     <string name="onboarding_permissions_optional_hint">جميع الأذونات أدناه اختيارية — انقر على التالي في أي وقت وعدّلها لاحقًا من الإعدادات.</string>
     <string name="onboarding_account_sign_in_short">تسجيل الدخول</string>
+    <string name="onboarding_language_title">اللغة</string>
+    <string name="onboarding_action_quick_start">بدء سريع</string>
+    <string name="onboarding_path_new_title">جديد في MSync؟ ابدأ القراءة</string>
+    <string name="onboarding_path_new_subtitle">أضف مصدر القراءة الأول أو جرّب الأعمال الأصلية المجانية فوراً بدون أي إعداد.</string>
+    <string name="onboarding_try_originals_cta">اقرأ أعمالاً أصلية مجاناً (بدون إعداد)</string>
+    <string name="onboarding_advanced_toggle">إعدادات متقدمة (المجلد، WebDAV/S3، الأذونات)</string>
+    <string name="onboarding_advanced_hide">إخفاء الإعدادات المتقدمة</string>
+    <string name="extension_stores_paste_button">لصق الرابط</string>
+    <string name="extension_stores_paste_empty">لم يتم العثور على رابط مصدر صالح في الحافظة</string>
+    <string name="extension_stores_quick_steps">1. انسخ رابط المصدر\n2. اضغط لصق الرابط بالأعلى\n3. اضغط إضافة للبدء بالتصفح</string>
 </resources>
