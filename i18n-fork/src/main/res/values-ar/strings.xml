@@ -681,7 +681,7 @@
     <string name="support_msync_website_title">موقع Komikumo ومركز المجتمع</string>
     <string name="support_msync_website_subtitle">تصفّح الفهرس وفهرس الفصول والمبدعين وقارئ الويب عبر msync.glcode.id</string>
     <string name="support_msync_github_title">أعطِ نجمة وساهم على GitHub</string>
-    <string name="support_msync_github_subtitle">glc-works/mihon-sync · أبلغ عن المشكلات أو ساهم بالكود</string>
+    <string name="support_msync_github_subtitle">glc-works/komikumo-android · أبلغ عن المشكلات أو ساهم بالكود</string>
     <string name="support_msync_upstream_note">بُني Komikumo استنادًا إلى مشروع Mihon مفتوح المصدر. يمكنك أيضًا زيارة المشروع الأصلي أدناه:</string>
     <string name="donation_campaign_body">Komikumo هو فرع مستقل من Mihon، وتتولى GLC Works صيانته. دعمك يساعد في تمويل خادم فهرس المجتمع وبنية المزامنة بين الأجهزة والبناءات الآلية.</string>
     <string name="support_msync_upstream_title">المشروع الأصلي (Mihon)</string>

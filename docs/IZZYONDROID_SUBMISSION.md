@@ -14,7 +14,7 @@ MSync publishes a dedicated **`nogms`** build (`mihon-sync-v*-nogms_arm64-v8a.ap
 ## IzzyOnDroid Issue Template (Copy-Paste to `IzzyOnDroid/repo`)
 - **App Name**: MSync
 - **Package ID**: `id.glcode.mihonsync`
-- **Repository**: `https://github.com/glc-works/mihon-sync`
+- **Repository**: `https://github.com/glc-works/komikumo-android`
 - **License**: Apache-2.0
 - **Recommended APK Asset Filter**: `nogms_universal\.apk$` (or split `nogms_arm64-v8a\.apk$`)
 - **Summary**: Isolated fork of Mihon with zero-server multi-device cloud sync (GLC Drive, WebDAV, S3), encrypted Private Vaults, batch source migration, and opt-in spoiler-safe chapter comments.

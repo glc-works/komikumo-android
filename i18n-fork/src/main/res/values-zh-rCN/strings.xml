@@ -681,7 +681,7 @@
     <string name="support_msync_website_title">Komikumo 官网与社区中心</string>
     <string name="support_msync_website_subtitle">在 msync.glcode.id 浏览目录、章节索引、创作者与网页阅读器</string>
     <string name="support_msync_github_title">在 GitHub 上 Star 并参与贡献</string>
-    <string name="support_msync_github_subtitle">glc-works/mihon-sync · 提交问题反馈或贡献代码</string>
+    <string name="support_msync_github_subtitle">glc-works/komikumo-android · 提交问题反馈或贡献代码</string>
     <string name="support_msync_upstream_note">Komikumo 基于开源项目 Mihon 构建。你也可以访问下方的上游项目：</string>
     <string name="donation_campaign_body">Komikumo 是 Mihon 的独立分支，由 GLC Works 维护。你的支持将帮助维持社区目录服务器、跨设备同步基础设施和自动构建服务的运行。</string>
     <string name="support_msync_upstream_title">上游项目（Mihon）</string>

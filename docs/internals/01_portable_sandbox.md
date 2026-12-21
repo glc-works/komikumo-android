@@ -2,7 +2,7 @@
 
 MSync supports non-APK BYOR source repositories in two formats:
 
-1. **Portable JSON / WASM (`.msync-src.json`)** — signed Ed25519 repositories built with `glc-works/msync-plugin-repo-template`:
+1. **Portable JSON / WASM (`.msync-src.json`)** — signed Ed25519 repositories built with `glc-works/komikumo-plugin-repo-template`:
    - **Tier 1 (`declarative_json`)**: JSON API templates including native `responseFormat: "heancms"` (HeanCMS/Iken).
    - **Tier 2 (`declarative_html`)**: CSS selector templates including MangaThemesia (`ts_reader.run`), Madara (`POST /ajax/chapters/`), and MangaBox (`Referer`).
    - **Tier 3 (`wasm_sandbox`)**: Zero-import WebAssembly executed inside `msync-core` (`wasmi`) with bounded fuel & memory pages.

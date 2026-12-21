@@ -11,20 +11,20 @@
 Read manga, manhwa, manhua, webtoons, and comics across your Android phone, tablet, desktop, and web with zero-server delta sync and full Mihon extension compatibility.
 
 [![Download](https://img.shields.io/badge/Download-msync.glcode.id-FFC83D?style=for-the-badge&logoColor=202124&labelColor=202124)](https://msync.glcode.id/)
-[![Releases](https://img.shields.io/github/v/release/glc-works/mihon-sync?include_prereleases&label=Release&style=for-the-badge&color=24283C)](https://github.com/glc-works/mihon-sync/releases)
+[![Releases](https://img.shields.io/github/v/release/glc-works/komikumo-android?include_prereleases&label=Release&style=for-the-badge&color=24283C)](https://github.com/glc-works/komikumo-android/releases)
 
-[![Build & Test](https://img.shields.io/github/actions/workflow/status/glc-works/mihon-sync/build.yml?branch=main&labelColor=202124)](https://github.com/glc-works/mihon-sync/actions/workflows/build.yml)
-[![License: Apache-2.0](https://img.shields.io/github/license/glc-works/mihon-sync?labelColor=202124&color=8A5200)](/LICENSE)
+[![Build & Test](https://img.shields.io/github/actions/workflow/status/glc-works/komikumo-android/build.yml?branch=main&labelColor=202124)](https://github.com/glc-works/komikumo-android/actions/workflows/build.yml)
+[![License: Apache-2.0](https://img.shields.io/github/license/glc-works/komikumo-android?labelColor=202124&color=8A5200)](/LICENSE)
 
 </div>
 
-> **Why Komikumo & fork notice:** **Komikumo (コミクモ)** — formerly **MSync** — is an independent public fork of [mihonapp/mihon](https://github.com/mihonapp/mihon) built around multi-device **Sync** as its signature feature for reading **Manga, Manhwa, Manhua**, and comics. Maintained by [GLC Works](https://github.com/glc-works) — please report bugs or sync-related issues in [this repository's issue tracker](https://github.com/glc-works/mihon-sync/issues) rather than upstream Mihon. Existing MSync users keep full backwards compatibility (`id.glcode.mihonsync`, `msync://` & `komikumo://` deep links, and Sync v1 storage).
+> **Why Komikumo & fork notice:** **Komikumo (コミクモ)** — formerly **MSync** — is an independent public fork of [mihonapp/mihon](https://github.com/mihonapp/mihon) built around multi-device **Sync** as its signature feature for reading **Manga, Manhwa, Manhua**, and comics. Maintained by [GLC Works](https://github.com/glc-works) — please report bugs or sync-related issues in [this repository's issue tracker](https://github.com/glc-works/komikumo-android/issues) rather than upstream Mihon. Existing MSync users keep full backwards compatibility (`id.glcode.mihonsync`, `msync://` & `komikumo://` deep links, and Sync v1 storage).
 
 ## Download
 
 - **Public Hub & Landing page (easiest on Android):** <https://msync.glcode.id/>
 - **Web App & Catalog:** <https://msync.glcode.id/app/>
-- **GitHub Releases:** <https://github.com/glc-works/mihon-sync/releases>
+- **GitHub Releases:** <https://github.com/glc-works/komikumo-android/releases>
 - **Obtainium 1-click preset:** import [`obtainium.json`](https://msync.glcode.id/obtainium.json) directly into Obtainium for automatic signed updates
 - **Package ID:** `id.glcode.mihonsync` (installs cleanly side-by-side with official Mihon `app.mihon` and upgrades existing MSync installs seamlessly)
 - **Requires:** Android 8.0 (API 26) or higher

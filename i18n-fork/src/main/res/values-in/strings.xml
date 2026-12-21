@@ -681,7 +681,7 @@
     <string name="support_msync_website_title">Situs &amp; Community Hub Komikumo</string>
     <string name="support_msync_website_subtitle">Jelajahi katalog, indeks chapter, kreator &amp; web reader di msync.glcode.id</string>
     <string name="support_msync_github_title">Beri Bintang &amp; Kontribusi di GitHub</string>
-    <string name="support_msync_github_subtitle">glc-works/mihon-sync · Laporkan bug atau bantu pengembangan</string>
+    <string name="support_msync_github_subtitle">glc-works/komikumo-android · Laporkan bug atau bantu pengembangan</string>
     <string name="support_msync_upstream_note">Komikumo dibangun di atas proyek open-source Mihon. Anda juga dapat mengunjungi proyek upstream di bawah ini:</string>
     <string name="donation_campaign_body">Komikumo dikembangkan secara independen oleh GLC Works sebagai fork independen dari Mihon. Dukungan Anda membantu biaya server katalog komunitas, infrastruktur sync lintas perangkat, dan build otomatis.</string>
     <string name="support_msync_upstream_title">Proyek Upstream (Mihon)</string>

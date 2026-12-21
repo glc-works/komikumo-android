@@ -23,8 +23,8 @@ concurrency:
 
 jobs:
   nightly:
-    if: github.repository == 'glc-works/mihon-sync' && (github.event_name == 'workflow_dispatch' || vars.PAUSE_NIGHTLY != 'true')
-    name: Build & Publish MSync Nightly APKs
+    if: github.repository == 'glc-works/komikumo-android' && (github.event_name == 'workflow_dispatch' || vars.PAUSE_NIGHTLY != 'true')
+    name: Build & Publish Komikumo Nightly APKs
     runs-on: 'ubuntu-26.04'
     timeout-minutes: 25
 
@@ -119,15 +119,15 @@ jobs:
           cp app/build/outputs/apk/nightly/app-universal-nightly.apk "dist/mihon-sync-${TAG}-universal.apk"
           cp app/build/outputs/apk/nightly/app-armeabi-v7a-nightly.apk "dist/mihon-sync-${TAG}-armeabi-v7a.apk"
 
-          NOTES="MSync nightly (${TAG}, ${GITHUB_SHA::7}) — package \`id.glcode.mihonsync.debug\` (side-by-side with stable)."
+          NOTES="Komikumo nightly (${TAG}, ${GITHUB_SHA::7}) — package \`id.glcode.mihonsync.debug\` (side-by-side with stable)."
           gh release create "$TAG" dist/*.apk \
             --prerelease \
             --target "${{ github.sha }}" \
-            --title "MSync Nightly ${TAG}" \
+            --title "Komikumo Nightly ${TAG}" \
             --notes "$NOTES"
 
           # Publish static nightly.json feed so clients & landing pages bypass GitHub API rate limits.
-          BASE="https://github.com/glc-works/mihon-sync/releases/download/${TAG}"
+          BASE="https://github.com/glc-works/komikumo-android/releases/download/${TAG}"
           jq -n \
             --arg tag "$TAG" \
             --arg sha "${GITHUB_SHA}" \
@@ -142,7 +142,7 @@ jobs:
               commit: $sha,
               published_at: $published_at,
               body: $notes,
-              html_url: ("https://github.com/glc-works/mihon-sync/releases/tag/" + $tag),
+              html_url: ("https://github.com/glc-works/komikumo-android/releases/tag/" + $tag),
               assets: [
                 { name: ("mihon-sync-" + $tag + "-arm64-v8a.apk"), browser_download_url: $arm64 },
                 { name: ("mihon-sync-" + $tag + "-universal.apk"), browser_download_url: $universal },

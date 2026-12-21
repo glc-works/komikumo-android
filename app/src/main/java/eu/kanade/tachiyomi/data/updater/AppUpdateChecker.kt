@@ -481,7 +481,7 @@ object AppUpdateFallbackResolver {
 
 // FORK -->
 val GITHUB_REPO: String by lazy {
-    "glc-works/mihon-sync"
+    "glc-works/komikumo-android"
 }
 
 val RELEASE_TAG: String by lazy {

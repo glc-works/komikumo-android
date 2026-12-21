@@ -886,7 +886,7 @@ internal fun sanitizeChapterInput(raw: String): String? {
 }
 
 /**
- * Opt-in X-style community section backed by `glc-works/msync-cloud`.
+ * Opt-in X-style community section backed by `glc-works/komikumo-cloud`.
  * Makes zero network requests unless enabled, shows a 1-tap opt-in card when disabled on
  * non-Vault profiles, and strictly blocks Private Vault (NSFW) profiles from ever resolving
  * or publishing titles.

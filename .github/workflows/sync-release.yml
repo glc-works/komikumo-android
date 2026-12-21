@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.repository == 'glc-works/mihon-sync'
+    if: github.repository == 'glc-works/komikumo-android'
     name: Validate release tag
     runs-on: 'ubuntu-26.04'
     timeout-minutes: 5
@@ -204,13 +204,13 @@ jobs:
               gh release create "$TAG" dist/*.apk \
                 "${FLAGS[@]}" \
                 --target "${{ github.sha }}" \
-                --title "MSync ${TAG}" \
+                --title "Komikumo ${TAG}" \
                 --notes "$TAG_NOTES"
             else
               gh release create "$TAG" dist/*.apk \
                 "${FLAGS[@]}" \
                 --target "${{ github.sha }}" \
-                --title "MSync ${TAG}" \
+                --title "Komikumo ${TAG}" \
                 --generate-notes
             fi
           fi
@@ -244,7 +244,7 @@ jobs:
               gh release create update-feed \
                 --prerelease \
                 --target main \
-                --title "MSync Update Feed" \
+                --title "Komikumo Update Feed" \
                 --notes "Static JSON release metadata feed (\`stable.json\` & \`nightly.json\`) for in-app updater and landing page."
             fi
             gh release upload update-feed dist/stable.json --clobber

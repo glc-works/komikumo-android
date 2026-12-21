@@ -19,4 +19,4 @@
 
 ## Reporting a Vulnerability
 
-Please report vulnerabilities privately via GitHub Security Advisories on `glc-works/mihon-sync`. Do not open public issues for active security bugs.
+Please report vulnerabilities privately via GitHub Security Advisories on `glc-works/komikumo-android`. Do not open public issues for active security bugs.

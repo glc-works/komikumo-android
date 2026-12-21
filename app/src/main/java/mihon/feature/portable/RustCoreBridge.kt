@@ -1,4 +1,4 @@
-// Adapted from https://github.com/glc-works/msync
+// Adapted from https://github.com/glc-works/komikumo
 // Copyright GLC Works, Apache-2.0
 
 package mihon.feature.portable

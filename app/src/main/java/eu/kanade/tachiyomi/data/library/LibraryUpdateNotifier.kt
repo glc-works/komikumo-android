@@ -392,7 +392,7 @@ class LibraryUpdateNotifier(
     companion object {
         const val HELP_WARNING_URL =
             // FORK -->
-            "https://glc-works.github.io/mihon-sync/#faq"
+            "https://msync.glcode.id/faq"
         // <-- FORK
     }
 }

@@ -539,7 +539,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         private const val WORK_NAME_MANUAL = "LibraryUpdate-manual"
 
         // FORK -->
-        private const val ERROR_LOG_HELP_URL = "https://glc-works.github.io/mihon-sync/#faq"
+        private const val ERROR_LOG_HELP_URL = "https://msync.glcode.id/faq"
         private const val KEY_MANGA_IDS = "manga_ids"
         private const val KEY_RETRY_BATCH_ID = "retry_batch_id"
         // <-- FORK

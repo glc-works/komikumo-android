@@ -363,7 +363,7 @@ data class CloudPostCommentRequest(
 )
 
 /**
- * Opt-in client for `glc-works/msync-cloud` canonical catalog, ratings, reviews, and
+ * Opt-in client for `glc-works/komikumo-cloud` canonical catalog, ratings, reviews, and
  * per-manga/chapter spoiler-tagged comments (with upvotes, Top/New sorting, own-delete,
  * and anti-spam reporting). Zero chapters or manga pages are ever transmitted.
  *

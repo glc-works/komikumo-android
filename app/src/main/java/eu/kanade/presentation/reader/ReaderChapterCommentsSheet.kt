@@ -49,7 +49,7 @@ import mihon.i18n.fork.R as ForkR
 import tachiyomi.presentation.core.util.collectAsState as collectPrefAsState
 
 /**
- * In-reader X-style chapter comments sheet backed by `glc-works/msync-cloud`.
+ * In-reader X-style chapter comments sheet backed by `glc-works/komikumo-cloud`.
  * Auto-scoped to the currently open chapter number, with Top/New sorting, spoiler tap-to-reveal,
  * 1-tap upvotes, own-comment delete, reporting, and 1-tap GLC ID sign-up/sign-in.
  * Strictly blocked on Private Vault (NSFW) profiles.

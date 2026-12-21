@@ -682,7 +682,7 @@
     <string name="support_msync_website_title">Komikumo Website &amp; Community Hub</string>
     <string name="support_msync_website_subtitle">Browse catalog, chapter index, creators &amp; web reader at msync.glcode.id</string>
     <string name="support_msync_github_title">Star &amp; Contribute on GitHub</string>
-    <string name="support_msync_github_subtitle">glc-works/mihon-sync · Report issues or contribute code</string>
+    <string name="support_msync_github_subtitle">glc-works/komikumo-android · Report issues or contribute code</string>
     <string name="support_msync_upstream_note">Komikumo is built on top of the open-source Mihon project. You can also visit the upstream project below:</string>
     <string name="donation_campaign_body">Komikumo is an independent fork of Mihon, maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
     <string name="support_msync_upstream_title">Upstream Project (Mihon)</string>

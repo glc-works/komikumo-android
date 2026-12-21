@@ -24,4 +24,4 @@
 ## Rollback & Landing Page Sync
 
 - **Pulling a bad stable/nightly release**: delete the broken GitHub Release/tag and re-upload the last known good `stable.json` or `nightly.json` to the `update-feed` release (`gh release upload update-feed ... --clobber`).
-- **Landing page fallback**: update `FALLBACK_TAG` in `gh-pages` (`app.js` / `index.html`) and mirror to `glc-works/msync-cloud/apps/landing/`.
+- **Landing page fallback**: update `FALLBACK_TAG` in `gh-pages` (`app.js` / `index.html`) and mirror to `glc-works/komikumo-cloud/apps/web/`.

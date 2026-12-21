@@ -319,7 +319,7 @@ fun WebViewScreenContent(
                                     .clickable {
                                         uriHandler.openUri(
                                             // FORK -->
-                                            "https://glc-works.github.io/mihon-sync/#faq",
+                                            "https://msync.glcode.id/faq",
                                             // <-- FORK
                                         )
                                     },
