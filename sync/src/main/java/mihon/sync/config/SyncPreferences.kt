@@ -77,6 +77,6 @@ class SyncPreferences(
         val DEFAULT_GLC_CLIENT_ID: String = mihon.sync.BuildConfig.GLC_OIDC_CLIENT_ID
         val DEFAULT_GLC_REDIRECT_URI: String = mihon.sync.BuildConfig.GLC_OIDC_REDIRECT_URI
         val IS_CUSTOM_GLC_CLIENT: Boolean = mihon.sync.BuildConfig.GLC_OIDC_IS_CUSTOM_CLIENT
-        const val DEFAULT_MSYNC_CLOUD_URL: String = "https://msync-api.glcode.id"
+        const val DEFAULT_MSYNC_CLOUD_URL: String = "https://api.komikumo.com"
     }
 }

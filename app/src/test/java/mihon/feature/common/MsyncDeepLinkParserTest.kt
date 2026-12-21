@@ -91,5 +91,17 @@ class MsyncDeepLinkParserTest {
             MsyncDeepLinkAction.OpenSyncSettings,
             MsyncDeepLinkParser.parse("komikumo://sync"),
         )
+        assertEquals(
+            MsyncDeepLinkAction.ImportList("sports-terbaik-a1b2c3"),
+            MsyncDeepLinkParser.parse("https://komikumo.com/l/sports-terbaik-a1b2c3"),
+        )
+        assertEquals(
+            MsyncDeepLinkAction.SearchTitle("Solo Leveling"),
+            MsyncDeepLinkParser.parse("https://komikumo.com/title/solo-leveling-a1b2c3d4"),
+        )
+        assertEquals(
+            MsyncDeepLinkAction.AddRepo("https://example.com/index.json"),
+            MsyncDeepLinkParser.parse("https://komikumo.com/add-repo?url=https%3A%2F%2Fexample.com%2Findex.json"),
+        )
     }
 }

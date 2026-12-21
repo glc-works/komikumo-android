@@ -63,7 +63,7 @@ object ReadingWrappedFormatter {
             lines += "• Chapter completion: $pct%"
         }
 
-        lines += "msync.glcode.id"
+        lines += "komikumo.com"
         return lines.joinToString("\n")
     }
 

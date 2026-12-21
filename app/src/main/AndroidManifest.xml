@@ -105,6 +105,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
+                <data android:scheme="https" android:host="komikumo.com" android:pathPrefix="/work" />
+                <data android:scheme="https" android:host="komikumo.com" android:pathPrefix="/works" />
+                <data android:scheme="https" android:host="komikumo.com" android:pathPrefix="/title" />
+                <data android:scheme="https" android:host="komikumo.com" android:pathPrefix="/titles" />
+                <data android:scheme="https" android:host="komikumo.com" android:pathPrefix="/series" />
+                <data android:scheme="https" android:host="komikumo.com" android:pathPrefix="/manga" />
+                <data android:scheme="https" android:host="komikumo.com" android:pathPrefix="/add-repo" />
+                <data android:scheme="https" android:host="komikumo.com" android:pathPrefix="/l/" />
+                <data android:scheme="https" android:host="komikumo.com" android:pathPrefix="/lists/" />
                 <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/work" />
                 <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/works" />
                 <data android:scheme="https" android:host="msync.glcode.id" android:pathPrefix="/title" />
@@ -267,6 +276,10 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
+                <data
+                    android:scheme="https"
+                    android:host="komikumo.com"
+                    android:path="/oauth/callback" />
                 <data
                     android:scheme="https"
                     android:host="msync.glcode.id"

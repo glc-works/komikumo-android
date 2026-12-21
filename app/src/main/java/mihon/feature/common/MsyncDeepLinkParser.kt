@@ -18,7 +18,13 @@ sealed interface MsyncDeepLinkAction {
  */
 object MsyncDeepLinkParser {
 
-    private val CATALOG_HOSTS = setOf("msync.glcode.id", "www.msync.glcode.id")
+    private val CATALOG_HOSTS = setOf(
+        "komikumo.com",
+        "www.komikumo.com",
+        "komikumo.glcode.id",
+        "msync.glcode.id",
+        "www.msync.glcode.id",
+    )
     private val TITLE_SEGMENTS = setOf("title", "titles", "series", "manga", "work", "works")
     private val LIST_SEGMENTS = setOf("l", "list", "lists")
     private val TRAILING_ID_REGEX = Regex("-[0-9a-f]{6,}$", RegexOption.IGNORE_CASE)

@@ -78,7 +78,7 @@ data object SettingsDataScreen : SearchableSettings {
     val restorePreferenceKeyString = MR.strings.label_backup
 
     // FORK -->
-    const val HELP_URL = "https://msync.glcode.id/docs#migrate"
+    const val HELP_URL = "https://komikumo.com/docs#migrate"
     // <-- FORK
 
     @ReadOnlyComposable

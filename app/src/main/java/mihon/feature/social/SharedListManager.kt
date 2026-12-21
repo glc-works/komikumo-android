@@ -124,7 +124,7 @@ data class FollowedListRefreshTarget(
 )
 
 object SharedListMapper {
-    const val HUB_ORIGIN: String = "https://msync.glcode.id"
+    const val HUB_ORIGIN: String = "https://komikumo.com"
     private val NON_ALNUM_REGEX = Regex("[^a-z0-9\\p{L}]+")
     private val BARE_SLUG_REGEX = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{1,100}$")
 

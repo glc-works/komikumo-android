@@ -113,11 +113,11 @@ class OnboardingStorageHelperTest {
     }
 
     @Test
-    fun `StorageStep is immediately completable and onboarding help links point to msync glcode id`() {
+    fun `StorageStep is immediately completable and onboarding help links point to komikumo com`() {
         assertTrue(StorageStep().isComplete)
-        assertEquals("https://msync.glcode.id/docs#guide", GETTING_STARTED_URL)
-        assertEquals("https://msync.glcode.id/creators", CREATORS_URL)
-        assertEquals("https://msync.glcode.id/docs#migrate", SettingsDataScreen.HELP_URL)
+        assertEquals("https://komikumo.com/docs#guide", GETTING_STARTED_URL)
+        assertEquals("https://komikumo.com/creators", CREATORS_URL)
+        assertEquals("https://komikumo.com/docs#migrate", SettingsDataScreen.HELP_URL)
     }
 
     @Test

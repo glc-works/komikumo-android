@@ -20,8 +20,11 @@ class MsyncCloudClientTest {
     @Test
     fun `normalizeBaseUrl auto-migrates legacy cloud glcode url and preserves custom hosts`() {
         MsyncCloudClient.normalizeBaseUrl("") shouldBe SyncPreferences.DEFAULT_MSYNC_CLOUD_URL
-        MsyncCloudClient.normalizeBaseUrl("https://cloud.glcode.id") shouldBe "https://msync-api.glcode.id"
-        MsyncCloudClient.normalizeBaseUrl("https://cloud.glcode.id/") shouldBe "https://msync-api.glcode.id"
+        MsyncCloudClient.normalizeBaseUrl("https://cloud.glcode.id") shouldBe "https://api.komikumo.com"
+        MsyncCloudClient.normalizeBaseUrl("https://cloud.glcode.id/") shouldBe "https://api.komikumo.com"
+        MsyncCloudClient.normalizeBaseUrl("https://msync-api.glcode.id") shouldBe "https://api.komikumo.com"
+        MsyncCloudClient.normalizeBaseUrl("https://msync-api.glcode.id/") shouldBe "https://api.komikumo.com"
+        MsyncCloudClient.normalizeBaseUrl("https://komikumo-api.glcode.id") shouldBe "https://api.komikumo.com"
         MsyncCloudClient.normalizeBaseUrl("https://my-selfhost.example/api/") shouldBe "https://my-selfhost.example/api"
         MsyncCloudClient.normalizeBaseUrl("http://10.0.2.2:8080") shouldBe "http://10.0.2.2:8080"
         // Plain HTTP non-local hosts are rejected

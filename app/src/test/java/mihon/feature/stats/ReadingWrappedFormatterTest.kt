@@ -66,7 +66,7 @@ class ReadingWrappedFormatterTest {
         assertTrue(card.contains("Last 14 days: 84 chapters"))
         assertTrue(card.contains("Mean score: 8.5 / 10"))
         assertTrue(card.contains("Top genres: Action, Fantasy"))
-        assertTrue(card.contains("msync.glcode.id"))
+        assertTrue(card.contains("komikumo.com"))
     }
 
     @Test

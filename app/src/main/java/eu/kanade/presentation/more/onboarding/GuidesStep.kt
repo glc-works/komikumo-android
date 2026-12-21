@@ -336,8 +336,8 @@ internal class GuidesStep(
 }
 
 // FORK -->
-const val GETTING_STARTED_URL = "https://msync.glcode.id/docs#guide"
-const val CREATORS_URL = "https://msync.glcode.id/creators"
+const val GETTING_STARTED_URL = "https://komikumo.com/docs#guide"
+const val CREATORS_URL = "https://komikumo.com/creators"
 // <-- FORK
 
 @PreviewLightDark

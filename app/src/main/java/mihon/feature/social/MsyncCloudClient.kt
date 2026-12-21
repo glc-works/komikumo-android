@@ -1021,14 +1021,19 @@ class MsyncCloudClient(
 
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
-        private const val LEGACY_DEFAULT_URL = "https://cloud.glcode.id"
+        private val LEGACY_DEFAULT_URLS = setOf(
+            "https://cloud.glcode.id",
+            "https://msync-api.glcode.id",
+            "https://komikumo-api.glcode.id",
+        )
         private const val FALLBACK_ITEM_DELAY_MS = 220L
 
         internal fun normalizeBaseUrl(rawUrl: String): String? {
             val trimmed = rawUrl.trim().trimEnd('/')
             val resolved = when {
                 trimmed.isEmpty() -> SyncPreferences.DEFAULT_MSYNC_CLOUD_URL
-                trimmed.equals(LEGACY_DEFAULT_URL, ignoreCase = true) -> SyncPreferences.DEFAULT_MSYNC_CLOUD_URL
+                LEGACY_DEFAULT_URLS.any { trimmed.equals(it, ignoreCase = true) } ->
+                    SyncPreferences.DEFAULT_MSYNC_CLOUD_URL
                 else -> trimmed
             }
             return resolved.takeIf {
