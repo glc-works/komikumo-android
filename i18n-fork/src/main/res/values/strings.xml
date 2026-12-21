@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="fork_app_name" translatable="false">MSync</string>
+    <string name="fork_app_name" translatable="false">Komikumo</string>
     <string name="pref_category_sync">Cloud Sync</string>
     <string name="pref_sync_summary">Multi-device reading history, library &amp; repos</string>
     <string name="sync_status_title">Sync status</string>
@@ -48,7 +48,7 @@
     <string name="sync_error_client_id_missing">Set a GLC OIDC Client ID first (create a public PKCE app at account.glcode.id/developer)</string>
     <string name="sync_migrate_mihon_title">Migrate from Mihon (.tachibk)</string>
     <string name="sync_migrate_mihon_summary">Pick a Mihon backup (.tachibk) to import library, history, categories &amp; repos — then auto-sync to your cloud</string>
-    <string name="sync_onboarding_cloud_title">Already using MSync on another device?</string>
+    <string name="sync_onboarding_cloud_title">Already using Komikumo on another device?</string>
     <string name="sync_onboarding_cloud_action">Sign in with Cloud Sync</string>
     <string name="sync_reauth_banner">Session expired or revoked on server. Sign in again to resume syncing (local data is kept).</string>
     <string name="sync_action_sign_in_again">Sign in again</string>
@@ -68,9 +68,9 @@
     <string name="sync_copy_diagnostics_title">Copy sync diagnostics</string>
     <string name="sync_copy_diagnostics_summary">Copy non-sensitive sync status, device cursors, and last error to clipboard</string>
     <string name="sync_diagnostics_copied_toast">Sync diagnostics copied to clipboard</string>
-    <string name="update_notif_downloading_title">Downloading MSync %1$s</string>
+    <string name="update_notif_downloading_title">Downloading Komikumo %1$s</string>
     <string name="update_notif_downloading_text">You can keep reading — download continues in background</string>
-    <string name="update_notif_ready_title">MSync %1$s ready to install</string>
+    <string name="update_notif_ready_title">Komikumo %1$s ready to install</string>
     <string name="update_notif_ready_text">Tap to install the update</string>
     <string name="update_notif_failed_title">Update download failed</string>
     <string name="search_recommended_tags">Recommended tags</string>
@@ -141,7 +141,7 @@
     <string name="profile_isolation_info">Categories assigned to a custom profile are completely hidden from Library, History, and Updates whenever that profile is inactive.</string>
     <string name="profile_field_e2e_passphrase">E2E sync passphrase (optional)</string>
     <string name="profile_field_e2e_passphrase_keep">New E2E passphrase (leave blank to keep current)</string>
-    <string name="profile_field_e2e_hint">Encrypts this profile\'s cloud snapshots (AES-256-GCM .mse2). Use the same passphrase on MSync Web or other devices.</string>
+    <string name="profile_field_e2e_hint">Encrypts this profile\'s cloud snapshots (AES-256-GCM .mse2). Use the same passphrase on Komikumo Web or other devices.</string>
     <string name="profile_e2e_badge">E2E .mse2</string>
     <string name="sync_active_profile_namespace">Profile: %1$s (%2$s/)</string>
     <string name="sync_active_profile_e2e">Profile: %1$s (%2$s/ · E2E .mse2 encrypted)</string>
@@ -149,7 +149,7 @@
     <string name="profile_copy_sync_id">Copy ID</string>
     <string name="profile_sync_id_copied">Copied Sync ID: %1$s</string>
     <string name="profile_field_sync_id">Sync Namespace ID (optional)</string>
-    <string name="profile_field_sync_id_hint">Leave blank to auto-generate, or paste the Sync ID from another device or MSync Web to pair this private vault.</string>
+    <string name="profile_field_sync_id_hint">Leave blank to auto-generate, or paste the Sync ID from another device or Komikumo Web to pair this private vault.</string>
     <string name="profile_field_e2e_clear">Remove saved E2E passphrase (disable encryption)</string>
     <string name="pref_compact_downloads_cbz">Compact loose downloads to .cbz</string>
     <string name="pref_compact_downloads_cbz_summary">Crash-safe background archive compaction with ComicInfo.xml &amp; msync.json (keeps loose folders unless delete is enabled)</string>
@@ -364,7 +364,7 @@
     <string name="portable_pref_mirror_url_summary">Override the default site domain (https://…). Leave blank to use default (%1$s).</string>
     <string name="portable_pref_hide_locked_title">Hide locked / premium chapters</string>
     <string name="portable_pref_hide_locked_summary">Filter out chapters marked as locked, premium, or coin-only</string>
-    <string name="tracker_sync_group_title">Sync &amp; Auto-Track (MSync)</string>
+    <string name="tracker_sync_group_title">Sync &amp; Auto-Track (Komikumo)</string>
     <string name="tracker_sync_all_title">Sync all trackers now</string>
     <string name="tracker_sync_in_progress">Syncing trackers…</string>
     <string name="tracker_sync_none_logged_in">Sign in to a tracker below to enable 2-way sync</string>
@@ -648,7 +648,7 @@
     <string name="update_error_timeout">Download timed out. Tap Retry to resume.</string>
     <string name="update_notif_retrying_text">Connection interrupted · Resuming download (%1$d/%2$d)…</string>
     <string name="empty_library_quickstart_title">Ready to start reading?</string>
-    <string name="empty_library_quickstart_subtitle">MSync doesn\'t pre-install manga sites. Follow 3 quick steps to add your sources:</string>
+    <string name="empty_library_quickstart_subtitle">Komikumo doesn\'t pre-install manga sites. Follow 3 quick steps to add your sources:</string>
     <string name="empty_library_step_1">1. Add a repo URL (APK extension or Non-APK / WASM)</string>
     <string name="empty_library_step_2">2. Install your favorite sources in Browse → Install &amp; updates</string>
     <string name="empty_library_step_3">3. Open a source, search a title, and add it to Library</string>
@@ -676,15 +676,15 @@
     <string name="sync_fork_guard_title">Self-built / fork APK detected</string>
     <string name="sync_fork_guard_body">This APK is not signed by GLC Works and still uses the default OIDC client. Register your own free OIDC app at account.glcode.id/developer (see docs/FORKING.md) or use Custom WebDAV / S3 below.</string>
     <string name="sync_fork_guard_action">Open GLC Developer Portal</string>
-    <string name="support_msync_intro">MSync is independently maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
+    <string name="support_msync_intro">Komikumo is independently maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
     <string name="support_msync_donate_title">Support us</string>
     <string name="support_msync_donate_subtitle">msync.glcode.id/support</string>
-    <string name="support_msync_website_title">MSync Website &amp; Community Hub</string>
+    <string name="support_msync_website_title">Komikumo Website &amp; Community Hub</string>
     <string name="support_msync_website_subtitle">Browse catalog, chapter index, creators &amp; web reader at msync.glcode.id</string>
     <string name="support_msync_github_title">Star &amp; Contribute on GitHub</string>
     <string name="support_msync_github_subtitle">glc-works/mihon-sync · Report issues or contribute code</string>
-    <string name="support_msync_upstream_note">MSync is built on top of the open-source Mihon project. You can also visit the upstream project below:</string>
-    <string name="donation_campaign_body">MSync is an independent fork of Mihon, maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
+    <string name="support_msync_upstream_note">Komikumo is built on top of the open-source Mihon project. You can also visit the upstream project below:</string>
+    <string name="donation_campaign_body">Komikumo is an independent fork of Mihon, maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
     <string name="support_msync_upstream_title">Upstream Project (Mihon)</string>
     <string name="library_sync_banner_reauth_title">Cloud sync session expired</string>
     <string name="library_sync_banner_reauth_subtitle">Sign in again to resume automatic sync across devices.</string>
@@ -763,7 +763,7 @@
     <string name="onboarding_step_get_started">Sync &amp; Sources</string>
     <string name="onboarding_action_back">Back</string>
     <string name="onboarding_storage_optional_title">Where should downloads &amp; backups live?</string>
-    <string name="onboarding_storage_optional_body">You can use the automatic app folder right away with zero setup, or pick a custom folder (e.g. Documents/MSync) if you want downloads to remain even if the app is uninstalled.</string>
+    <string name="onboarding_storage_optional_body">You can use the automatic app folder right away with zero setup, or pick a custom folder (e.g. Documents/Komikumo) if you want downloads to remain even if the app is uninstalled.</string>
     <string name="onboarding_storage_auto_action">Use automatic folder (Recommended)</string>
     <string name="onboarding_storage_custom_action">Choose custom folder</string>
     <string name="onboarding_storage_auto_ready">Automatic app folder ready</string>
@@ -772,10 +772,10 @@
     <string name="onboarding_permissions_optional_hint">All permissions below are optional — tap Next anytime and adjust them later in Settings.</string>
     <string name="onboarding_account_sign_in_short">Sign in</string>
     <string name="category_share_list_action">Share as List</string>
-    <string name="category_share_list_title">Share “%1$s” as MSync List</string>
+    <string name="category_share_list_title">Share “%1$s” as Komikumo List</string>
     <string name="category_share_list_subtitle">Friends can load and save every title immediately without installing sources.</string>
     <string name="category_share_visibility_unlisted">Unlisted — anyone with the link</string>
-    <string name="category_share_visibility_public">Public — visible on MSync Community Lists</string>
+    <string name="category_share_visibility_public">Public — visible on Komikumo Community Lists</string>
     <string name="category_share_visibility_private">Private — synced to your GLC Account only</string>
     <string name="category_share_nsfw_checkbox">Mark as 18+ / NSFW (hidden from default explore)</string>
     <string name="category_share_private_profile_warning">This category belongs to a Hidden or NSFW Vault profile. Sharing is optional — confirm if you want to publish it.</string>
@@ -785,8 +785,8 @@
     <string name="category_share_copied_toast">List link copied: %1$s</string>
     <string name="category_share_failed_toast">Could not share list: %1$s</string>
     <string name="category_import_list_action">Import List</string>
-    <string name="category_import_list_title">Import Shared MSync List</string>
-    <string name="category_import_list_hint">Paste an MSync List link (https://msync.glcode.id/l/…) or slug. Titles load immediately without installing sources.</string>
+    <string name="category_import_list_title">Import Shared Komikumo List</string>
+    <string name="category_import_list_hint">Paste a Komikumo List link (https://msync.glcode.id/l/…) or slug. Titles load immediately without installing sources.</string>
     <string name="category_import_list_label">List link or slug</string>
     <string name="category_import_list_confirm">Import</string>
     <string name="category_import_nsfw_title">18+ Mature List</string>
@@ -794,7 +794,7 @@
     <string name="category_import_nsfw_confirm">Continue (18+)</string>
     <string name="category_import_done_toast">Loaded “%1$s” (%2$d added, %3$d tagged) — no source setup needed</string>
     <string name="category_import_not_found_toast">List not found or is private.</string>
-    <string name="category_import_invalid_toast">Invalid MSync List link or slug.</string>
+    <string name="category_import_invalid_toast">Invalid Komikumo List link or slug.</string>
     <string name="category_import_failed_toast">Failed to import list: %1$s</string>
     <string name="category_import_follow_live_checkbox">Follow list (auto-update when creator adds new titles)</string>
     <string name="category_import_following_done_toast">Following “%1$s” (@%2$s · %3$d followers) · %4$d new — updates automatically</string>
@@ -810,7 +810,7 @@
     <string name="category_followed_synced_uptodate_toast">Followed lists &amp; follower counts are up to date</string>
     <string name="onboarding_language_title">Language</string>
     <string name="onboarding_action_quick_start">Quick start</string>
-    <string name="onboarding_path_new_title">New to MSync? Start reading</string>
+    <string name="onboarding_path_new_title">New to Komikumo? Start reading</string>
     <string name="onboarding_path_new_subtitle">Add your first reading source, or try free original comics right away with zero setup.</string>
     <string name="onboarding_try_originals_cta">Read free originals (No setup)</string>
     <string name="onboarding_advanced_toggle">Advanced setup (Folder, WebDAV/S3, Permissions)</string>

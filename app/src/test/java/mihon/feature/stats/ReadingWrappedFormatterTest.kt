@@ -58,7 +58,7 @@ class ReadingWrappedFormatterTest {
         )
 
         val card = ReadingWrappedFormatter.format(state)
-        assertTrue(card.contains("Reading Wrapped · MSync"))
+        assertTrue(card.contains("Reading Wrapped · Komikumo"))
         assertTrue(card.contains("128 titles (34 completed)"))
         assertTrue(card.contains("Chapters read: 2410"))
         assertTrue(card.contains("Reading time: 14h 20m"))

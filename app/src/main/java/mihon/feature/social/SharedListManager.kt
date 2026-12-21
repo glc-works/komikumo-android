@@ -157,7 +157,8 @@ object SharedListMapper {
 
         if (trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true) ||
-            trimmed.startsWith("msync://", ignoreCase = true)
+            trimmed.startsWith("msync://", ignoreCase = true) ||
+            trimmed.startsWith("komikumo://", ignoreCase = true)
         ) {
             val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
             val querySlug = parseQueryParam(uri.rawQuery, "importList")
@@ -165,7 +166,9 @@ object SharedListMapper {
             val segments = uri.rawPath.orEmpty()
                 .split('/')
                 .mapNotNull { decodeSegment(it).trim().takeIf { s -> s.isNotEmpty() } }
-            if (uri.scheme.equals("msync", ignoreCase = true)) {
+            if (uri.scheme.equals("msync", ignoreCase = true) ||
+                uri.scheme.equals("komikumo", ignoreCase = true)
+            ) {
                 val host = uri.host?.lowercase().orEmpty()
                 return when (host) {
                     "l", "list", "lists" -> segments.firstOrNull()
@@ -587,7 +590,7 @@ class SharedListManager(
                 )
                 val synced = msyncCloudClient.syncCategoryLists(listOf(input))
                     ?.firstOrNull()
-                    ?: return@withContext ShareCategoryResult.Failure("Failed to publish list to MSync Cloud.")
+                    ?: return@withContext ShareCategoryResult.Failure("Failed to publish list to Komikumo Cloud.")
 
                 mergeOwnedMetaCache(listOf(synced))
 

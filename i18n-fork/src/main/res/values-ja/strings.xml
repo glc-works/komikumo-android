@@ -47,7 +47,7 @@
     <string name="sync_error_client_id_missing">先に GLC OIDC Client ID を設定してください（account.glcode.id/developer で公開 PKCE アプリを作成）</string>
     <string name="sync_migrate_mihon_title">Mihon バックアップ（.tachibk）から移行</string>
     <string name="sync_migrate_mihon_summary">Mihon バックアップ（.tachibk）からライブラリ・履歴・カテゴリー・リポジトリを取り込み、自動でクラウド同期します</string>
-    <string name="sync_onboarding_cloud_title">別のデバイスで MSync をお使いですか？</string>
+    <string name="sync_onboarding_cloud_title">別のデバイスで Komikumo をお使いですか？</string>
     <string name="sync_onboarding_cloud_action">クラウド同期でサインイン</string>
     <string name="sync_reauth_banner">セッションの有効期限が切れたか、サーバー側で取り消されました。同期を再開するには再度サインインしてください（ローカルデータは保持されます）。</string>
     <string name="sync_action_sign_in_again">再サインイン</string>
@@ -67,9 +67,9 @@
     <string name="sync_copy_diagnostics_title">同期診断情報をコピー</string>
     <string name="sync_copy_diagnostics_summary">機密情報を含まない同期ステータス、デバイスカーソル、最新のエラーをクリップボードにコピーします</string>
     <string name="sync_diagnostics_copied_toast">同期診断情報をクリップボードにコピーしました</string>
-    <string name="update_notif_downloading_title">MSync %1$s をダウンロード中</string>
+    <string name="update_notif_downloading_title">Komikumo %1$s をダウンロード中</string>
     <string name="update_notif_downloading_text">バックグラウンドでダウンロードを続行します。そのまま読書を続けられます</string>
-    <string name="update_notif_ready_title">MSync %1$s のインストール準備が完了</string>
+    <string name="update_notif_ready_title">Komikumo %1$s のインストール準備が完了</string>
     <string name="update_notif_ready_text">タップしてアップデートをインストール</string>
     <string name="update_notif_failed_title">アップデートのダウンロードに失敗しました</string>
     <string name="search_recommended_tags">おすすめタグ</string>
@@ -140,7 +140,7 @@
     <string name="profile_isolation_info">カスタムプロファイルに割り当てたカテゴリーは、そのプロファイルが非アクティブの間、ライブラリ・履歴・新着から完全に隠されます。</string>
     <string name="profile_field_e2e_passphrase">E2E 同期パスフレーズ（任意）</string>
     <string name="profile_field_e2e_passphrase_keep">新しい E2E パスフレーズ（変更しない場合は空欄）</string>
-    <string name="profile_field_e2e_hint">このプロファイルのクラウドスナップショットを暗号化します（AES-256-GCM .mse2）。MSync Web や他のデバイスでも同じパスフレーズを使用してください。</string>
+    <string name="profile_field_e2e_hint">このプロファイルのクラウドスナップショットを暗号化します（AES-256-GCM .mse2）。Komikumo Web や他のデバイスでも同じパスフレーズを使用してください。</string>
     <string name="profile_e2e_badge">E2E .mse2</string>
     <string name="sync_active_profile_namespace">プロファイル: %1$s（%2$s/）</string>
     <string name="sync_active_profile_e2e">プロファイル: %1$s（%2$s/ · E2E .mse2 暗号化済み）</string>
@@ -148,7 +148,7 @@
     <string name="profile_copy_sync_id">ID をコピー</string>
     <string name="profile_sync_id_copied">同期 ID をコピーしました: %1$s</string>
     <string name="profile_field_sync_id">同期名前空間 ID（任意）</string>
-    <string name="profile_field_sync_id_hint">空欄のままにすると自動生成されます。別のデバイスや MSync Web とこのプライベートボールトを連携する場合は同期 ID を貼り付けてください。</string>
+    <string name="profile_field_sync_id_hint">空欄のままにすると自動生成されます。別のデバイスや Komikumo Web とこのプライベートボールトを連携する場合は同期 ID を貼り付けてください。</string>
     <string name="profile_field_e2e_clear">保存済みの E2E パスフレーズを削除（暗号化を無効化）</string>
     <string name="pref_compact_downloads_cbz">個別ダウンロードを .cbz に圧縮</string>
     <string name="pref_compact_downloads_cbz_summary">ComicInfo.xml と msync.json を含め、クラッシュ耐性のあるバックグラウンド圧縮を行います（削除設定がオンでない限り元のフォルダーは保持されます）</string>
@@ -363,7 +363,7 @@
     <string name="portable_pref_mirror_url_summary">デフォルトのサイトドメイン（https://…）を上書きします。空欄の場合はデフォルト（%1$s）を使用します。</string>
     <string name="portable_pref_hide_locked_title">ロック済み / 有料チャプターを非表示</string>
     <string name="portable_pref_hide_locked_summary">ロック・プレミアム・コイン限定としてマークされたチャプターを除外します</string>
-    <string name="tracker_sync_group_title">同期 &amp; 自動トラッキング（MSync）</string>
+    <string name="tracker_sync_group_title">同期 &amp; 自動トラッキング（Komikumo）</string>
     <string name="tracker_sync_all_title">すべてのトラッカーを今すぐ同期</string>
     <string name="tracker_sync_in_progress">トラッカーを同期中…</string>
     <string name="tracker_sync_none_logged_in">双方向同期を有効にするには、下のトラッカーにサインインしてください</string>
@@ -647,7 +647,7 @@
     <string name="update_error_timeout">ダウンロードがタイムアウトしました。「再試行」をタップして再開してください。</string>
     <string name="update_notif_retrying_text">接続が中断されました · ダウンロードを再開中（%1$d/%2$d）…</string>
     <string name="empty_library_quickstart_title">読み始める準備はできましたか？</string>
-    <string name="empty_library_quickstart_subtitle">MSync にはマンガサイトが事前収録されていません。次の 3 ステップでソースを追加しましょう:</string>
+    <string name="empty_library_quickstart_subtitle">Komikumo にはマンガサイトが事前収録されていません。次の 3 ステップでソースを追加しましょう:</string>
     <string name="empty_library_step_1">1. リポジトリ URL（APK 拡張機能または非APK / WASM）を追加</string>
     <string name="empty_library_step_2">2. 「ブラウズ」→「導入と更新」からお好みのソースをインストール</string>
     <string name="empty_library_step_3">3. ソースを開いて作品を検索し、ライブラリに追加</string>
@@ -675,15 +675,15 @@
     <string name="sync_fork_guard_title">独自ビルド / フォーク APK を検出しました</string>
     <string name="sync_fork_guard_body">この APK は GLC Works による署名がなく、デフォルトの OIDC クライアントのままになっています。account.glcode.id/developer で独自の無料 OIDC アプリを登録する（docs/FORKING.md を参照）か、下のカスタム WebDAV / S3 をご利用ください。</string>
     <string name="sync_fork_guard_action">GLC 開発者ポータルを開く</string>
-    <string name="support_msync_intro">MSync は GLC Works によって独自に開発・保守されています。皆さまのご支援は、コミュニティカタログサーバー、デバイス間同期インフラ、自動ビルドの維持に役立てられます。</string>
+    <string name="support_msync_intro">Komikumo は GLC Works によって独自に開発・保守されています。皆さまのご支援は、コミュニティカタログサーバー、デバイス間同期インフラ、自動ビルドの維持に役立てられます。</string>
     <string name="support_msync_donate_title">プロジェクトを支援する</string>
     <string name="support_msync_donate_subtitle">msync.glcode.id/support</string>
-    <string name="support_msync_website_title">MSync 公式サイト &amp; コミュニティハブ</string>
+    <string name="support_msync_website_title">Komikumo 公式サイト &amp; コミュニティハブ</string>
     <string name="support_msync_website_subtitle">msync.glcode.id でカタログ・チャプター索引・クリエイター・Web リーダーを閲覧</string>
     <string name="support_msync_github_title">GitHub でスター &amp; コントリビュート</string>
     <string name="support_msync_github_subtitle">glc-works/mihon-sync · 不具合の報告やコードの貢献</string>
-    <string name="support_msync_upstream_note">MSync はオープンソースプロジェクト Mihon を基盤に構築されています。開発元のプロジェクトも以下からご覧いただけます:</string>
-    <string name="donation_campaign_body">MSync は GLC Works が保守する Mihon の独立フォークです。皆さまのご支援は、コミュニティカタログサーバー、デバイス間同期インフラ、自動ビルドの維持に役立てられます。</string>
+    <string name="support_msync_upstream_note">Komikumo はオープンソースプロジェクト Mihon を基盤に構築されています。開発元のプロジェクトも以下からご覧いただけます:</string>
+    <string name="donation_campaign_body">Komikumo は GLC Works が保守する Mihon の独立フォークです。皆さまのご支援は、コミュニティカタログサーバー、デバイス間同期インフラ、自動ビルドの維持に役立てられます。</string>
     <string name="support_msync_upstream_title">開発元プロジェクト（Mihon）</string>
     <string name="library_sync_banner_reauth_title">クラウド同期のセッションが切れました</string>
     <string name="library_sync_banner_reauth_subtitle">デバイス間の自動同期を再開するには、再度サインインしてください。</string>
@@ -762,7 +762,7 @@
     <string name="onboarding_step_get_started">同期とソース</string>
     <string name="onboarding_action_back">戻る</string>
     <string name="onboarding_storage_optional_title">ダウンロードとバックアップの保存先は？</string>
-    <string name="onboarding_storage_optional_body">設定不要でそのまま使える自動アプリフォルダーを利用するか、アプリをアンインストールしてもダウンロードデータを残せるカスタムフォルダー（例: Documents/MSync）を選択できます。</string>
+    <string name="onboarding_storage_optional_body">設定不要でそのまま使える自動アプリフォルダーを利用するか、アプリをアンインストールしてもダウンロードデータを残せるカスタムフォルダー（例: Documents/Komikumo）を選択できます。</string>
     <string name="onboarding_storage_auto_action">自動フォルダーを使用（おすすめ）</string>
     <string name="onboarding_storage_custom_action">カスタムフォルダーを選択</string>
     <string name="onboarding_storage_auto_ready">自動アプリフォルダーの準備完了</string>
@@ -772,7 +772,7 @@
     <string name="onboarding_account_sign_in_short">サインイン</string>
     <string name="onboarding_language_title">言語</string>
     <string name="onboarding_action_quick_start">すぐ始める</string>
-    <string name="onboarding_path_new_title">MSync が初めてですか？</string>
+    <string name="onboarding_path_new_title">Komikumo が初めてですか？</string>
     <string name="onboarding_path_new_subtitle">最初のソースを追加するか、設定不要で無料のオリジナル作品を今すぐ試し読みできます。</string>
     <string name="onboarding_try_originals_cta">無料オリジナルを読む（設定不要）</string>
     <string name="onboarding_advanced_toggle">詳細設定（フォルダ・WebDAV/S3・権限）</string>

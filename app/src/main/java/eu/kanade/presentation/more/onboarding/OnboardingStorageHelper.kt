@@ -20,9 +20,10 @@ internal data class OnboardingLanguageOption(
  */
 internal object OnboardingStorageHelper {
 
-    private const val APP_STORAGE_DIR_NAME = "MSync"
+    private const val APP_STORAGE_DIR_NAME = "Komikumo"
+    private const val LEGACY_APP_STORAGE_DIR_NAME = "MSync"
     private val URL_REGEX = Regex(
-        pattern = """\b(?:https?|opds|webdav|tachiyomi|msync)://[^\s<>"'`]+""",
+        pattern = """\b(?:https?|opds|webdav|tachiyomi|msync|komikumo)://[^\s<>"'`]+""",
         option = RegexOption.IGNORE_CASE,
     )
     private val TRAILING_PUNCTUATION = charArrayOf(')', ',', '.', ';', '!', '?')
@@ -39,7 +40,7 @@ internal object OnboardingStorageHelper {
 
     /**
      * Extracts a safe reading-source URL from pasted clipboard text (plain URL, URL inside a shared
-     * message, or a `tachiyomi://` / `msync://` add-repo deep link). Returns `null` if invalid.
+     * message, or a `tachiyomi://` / `msync://` / `komikumo://` add-repo deep link). Returns `null` if invalid.
      */
     fun extractSourceUrl(rawText: String?): String? {
         val text = rawText?.trim().orEmpty()
@@ -47,7 +48,10 @@ internal object OnboardingStorageHelper {
         val match = URL_REGEX.find(text)?.value ?: return null
         val candidate = match.trimEnd(*TRAILING_PUNCTUATION)
         val lower = candidate.lowercase()
-        if (lower.startsWith("tachiyomi://") || lower.startsWith("msync://")) {
+        if (lower.startsWith("tachiyomi://") ||
+            lower.startsWith("msync://") ||
+            lower.startsWith("komikumo://")
+        ) {
             val query = runCatching { URI(candidate).rawQuery }.getOrNull() ?: return null
             val urlParam = query
                 .split('&')
@@ -89,12 +93,14 @@ internal object OnboardingStorageHelper {
         internalFilesDir: File,
     ): Boolean {
         if (currentUri.isBlank()) return false
-        val targetPath = resolveDefaultAppStorageDir(externalFilesDir, internalFilesDir).absolutePath
+        val parent = externalFilesDir ?: internalFilesDir
+        val currentTargetPath = File(parent, APP_STORAGE_DIR_NAME).absolutePath.trimEnd('/')
+        val legacyTargetPath = File(parent, LEGACY_APP_STORAGE_DIR_NAME).absolutePath.trimEnd('/')
         val normalized = currentUri
             .removePrefix("file://")
             .removePrefix("file:")
             .trimEnd('/')
-        return normalized == targetPath.trimEnd('/')
+        return normalized == currentTargetPath || normalized == legacyTargetPath
     }
 
     fun isUsingDefaultAppStorage(context: Context, currentUri: String): Boolean {

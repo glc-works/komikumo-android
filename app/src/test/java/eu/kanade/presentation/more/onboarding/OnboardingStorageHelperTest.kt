@@ -45,14 +45,14 @@ class OnboardingStorageHelperTest {
     }
 
     @Test
-    fun `provisionDefaultAppStorage creates automatic MSync folder and respects existing custom folder`() {
-        val tempRoot = Files.createTempDirectory("msync_onboard_test").toFile()
+    fun `provisionDefaultAppStorage creates Komikumo folder and keeps legacy MSync compatibility`() {
+        val tempRoot = Files.createTempDirectory("komikumo_onboard_test").toFile()
         try {
             val externalDir = File(tempRoot, "ext")
             val internalDir = File(tempRoot, "int")
             val pref = FakeStringPreference("file:///storage/emulated/0/Mihon")
 
-            // 1. Fresh user -> automatically creates externalFilesDir/MSync
+            // 1. Fresh user -> automatically creates externalFilesDir/Komikumo
             val created = OnboardingStorageHelper.provisionDefaultAppStorage(
                 externalFilesDir = externalDir,
                 internalFilesDir = internalDir,
@@ -61,13 +61,17 @@ class OnboardingStorageHelperTest {
             )
             assertNotNull(created)
             assertTrue(created!!.exists() && created.isDirectory)
-            assertEquals(File(externalDir, "MSync").absolutePath, created.absolutePath)
+            assertEquals(File(externalDir, "Komikumo").absolutePath, created.absolutePath)
             assertTrue(pref.isSet())
             assertEquals("file://${created.absolutePath}", pref.get())
             assertTrue(OnboardingStorageHelper.isUsingDefaultAppStorage(pref.get(), externalDir, internalDir))
 
+            // 1b. Legacy MSync default folder URI from existing installs is still recognized as default storage
+            val legacyDefaultUri = "file://${File(externalDir, "MSync").absolutePath}"
+            assertTrue(OnboardingStorageHelper.isUsingDefaultAppStorage(legacyDefaultUri, externalDir, internalDir))
+
             // 2. Existing custom SAF folder is preserved when force = false
-            val customSafUri = "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FMSync"
+            val customSafUri = "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FKomikumo"
             pref.set(customSafUri)
             assertFalse(OnboardingStorageHelper.isUsingDefaultAppStorage(pref.get(), externalDir, internalDir))
             val skipped = OnboardingStorageHelper.provisionDefaultAppStorage(
@@ -95,14 +99,14 @@ class OnboardingStorageHelperTest {
 
     @Test
     fun `resolveDefaultAppStorageDir falls back to internal files dir when external storage is unavailable`() {
-        val tempRoot = Files.createTempDirectory("msync_onboard_fallback").toFile()
+        val tempRoot = Files.createTempDirectory("komikumo_onboard_fallback").toFile()
         try {
             val internalDir = File(tempRoot, "int")
             val resolved = OnboardingStorageHelper.resolveDefaultAppStorageDir(
                 externalFilesDir = null,
                 internalFilesDir = internalDir,
             )
-            assertEquals(File(internalDir, "MSync").absolutePath, resolved.absolutePath)
+            assertEquals(File(internalDir, "Komikumo").absolutePath, resolved.absolutePath)
         } finally {
             tempRoot.deleteRecursively()
         }
@@ -136,6 +140,12 @@ class OnboardingStorageHelperTest {
             "https://example.org/feed.xml",
             OnboardingStorageHelper.extractSourceUrl(
                 "msync://add-repo?url=https%3A%2F%2Fexample.org%2Ffeed.xml",
+            ),
+        )
+        assertEquals(
+            "https://example.org/komikumo-feed.xml",
+            OnboardingStorageHelper.extractSourceUrl(
+                "komikumo://add-repo?url=https%3A%2F%2Fexample.org%2Fkomikumo-feed.xml",
             ),
         )
         assertNull(OnboardingStorageHelper.extractSourceUrl("javascript:alert(1)"))

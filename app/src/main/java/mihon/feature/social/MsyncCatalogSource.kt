@@ -48,6 +48,6 @@ class MsyncCatalogSource : Source {
 
     companion object {
         const val ID: Long = 777_000_001L
-        const val NAME: String = "MSync Catalog"
+        const val NAME: String = "Komikumo Catalog"
     }
 }

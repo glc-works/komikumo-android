@@ -47,7 +47,7 @@
     <string name="sync_error_client_id_missing">اضبط معرّف عميل GLC OIDC أولًا (أنشئ تطبيق PKCE عامًا في account.glcode.id/developer)</string>
     <string name="sync_migrate_mihon_title">الانتقال من Mihon (.tachibk)</string>
     <string name="sync_migrate_mihon_summary">اختر نسخة احتياطية من Mihon (.tachibk) لاستيراد المكتبة والسجل والفئات والمستودعات — ثم مزامنتها تلقائيًا مع السحابة</string>
-    <string name="sync_onboarding_cloud_title">هل تستخدم MSync بالفعل على جهاز آخر؟</string>
+    <string name="sync_onboarding_cloud_title">هل تستخدم Komikumo بالفعل على جهاز آخر؟</string>
     <string name="sync_onboarding_cloud_action">تسجيل الدخول بالمزامنة السحابية</string>
     <string name="sync_reauth_banner">انتهت صلاحية الجلسة أو أُلغيت على الخادم. سجّل الدخول مجددًا لاستئناف المزامنة (ستبقى البيانات المحلية محفوظة).</string>
     <string name="sync_action_sign_in_again">تسجيل الدخول مجددًا</string>
@@ -67,9 +67,9 @@
     <string name="sync_copy_diagnostics_title">نسخ تشخيصات المزامنة</string>
     <string name="sync_copy_diagnostics_summary">نسخ حالة المزامنة غير الحساسة ومؤشرات الأجهزة وآخر خطأ إلى الحافظة</string>
     <string name="sync_diagnostics_copied_toast">تم نسخ تشخيصات المزامنة إلى الحافظة</string>
-    <string name="update_notif_downloading_title">جارٍ تنزيل MSync %1$s</string>
+    <string name="update_notif_downloading_title">جارٍ تنزيل Komikumo %1$s</string>
     <string name="update_notif_downloading_text">يمكنك مواصلة القراءة — سيستمر التنزيل في الخلفية</string>
-    <string name="update_notif_ready_title">إصدار MSync %1$s جاهز للتثبيت</string>
+    <string name="update_notif_ready_title">إصدار Komikumo %1$s جاهز للتثبيت</string>
     <string name="update_notif_ready_text">انقر لتثبيت التحديث</string>
     <string name="update_notif_failed_title">فشل تنزيل التحديث</string>
     <string name="search_recommended_tags">وسوم مقترحة</string>
@@ -140,7 +140,7 @@
     <string name="profile_isolation_info">الفئات المعيّنة لملف شخصي مخصص تُخفى تمامًا من المكتبة والسجل والتحديثات عندما يكون ذلك الملف غير نشط.</string>
     <string name="profile_field_e2e_passphrase">عبارة مرور المزامنة بتشفير E2E (اختياري)</string>
     <string name="profile_field_e2e_passphrase_keep">عبارة مرور E2E جديدة (اتركها فارغة للإبقاء على الحالية)</string>
-    <string name="profile_field_e2e_hint">تُشفّر اللقطات السحابية لهذا الملف الشخصي (AES-256-GCM .mse2). استخدم العبارة نفسها على MSync Web أو أجهزتك الأخرى.</string>
+    <string name="profile_field_e2e_hint">تُشفّر اللقطات السحابية لهذا الملف الشخصي (AES-256-GCM .mse2). استخدم العبارة نفسها على Komikumo Web أو أجهزتك الأخرى.</string>
     <string name="profile_e2e_badge">تشفير E2E .mse2</string>
     <string name="sync_active_profile_namespace">الملف الشخصي: %1$s (%2$s/)</string>
     <string name="sync_active_profile_e2e">الملف الشخصي: %1$s (%2$s/ · مشفّر بـ E2E .mse2)</string>
@@ -148,7 +148,7 @@
     <string name="profile_copy_sync_id">نسخ المعرّف</string>
     <string name="profile_sync_id_copied">تم نسخ معرّف المزامنة: %1$s</string>
     <string name="profile_field_sync_id">معرّف مساحة المزامنة (اختياري)</string>
-    <string name="profile_field_sync_id_hint">اتركه فارغًا للتوليد التلقائي، أو الصق معرّف المزامنة من جهاز آخر أو MSync Web لربط هذه الخزنة الخاصة.</string>
+    <string name="profile_field_sync_id_hint">اتركه فارغًا للتوليد التلقائي، أو الصق معرّف المزامنة من جهاز آخر أو Komikumo Web لربط هذه الخزنة الخاصة.</string>
     <string name="profile_field_e2e_clear">إزالة عبارة مرور E2E المحفوظة (تعطيل التشفير)</string>
     <string name="pref_compact_downloads_cbz">ضغط التنزيلات المفككة إلى .cbz</string>
     <string name="pref_compact_downloads_cbz_summary">ضغط آمن ضد الأعطال في الخلفية مع تضمين ComicInfo.xml وmsync.json (يحافظ على المجلدات المفككة ما لم يُفعّل الحذف)</string>
@@ -363,7 +363,7 @@
     <string name="portable_pref_mirror_url_summary">تجاوز نطاق الموقع الافتراضي (https://…). اتركه فارغًا لاستخدام الافتراضي (%1$s).</string>
     <string name="portable_pref_hide_locked_title">إخفاء الفصول المقفلة / المدفوعة</string>
     <string name="portable_pref_hide_locked_summary">استبعاد الفصول الموسومة كمقفلة أو مميزة أو تتطلب عملات</string>
-    <string name="tracker_sync_group_title">المزامنة والتتبع التلقائي (MSync)</string>
+    <string name="tracker_sync_group_title">المزامنة والتتبع التلقائي (Komikumo)</string>
     <string name="tracker_sync_all_title">مزامنة جميع المتتبّعات الآن</string>
     <string name="tracker_sync_in_progress">جارٍ مزامنة المتتبّعات…</string>
     <string name="tracker_sync_none_logged_in">سجّل الدخول إلى متتبّع أدناه لتفعيل المزامنة ثنائية الاتجاه</string>
@@ -647,7 +647,7 @@
     <string name="update_error_timeout">انتهت مهلة التنزيل. انقر على إعادة المحاولة للاستئناف.</string>
     <string name="update_notif_retrying_text">انقطع الاتصال · جارٍ استئناف التنزيل (%1$d/%2$d)…</string>
     <string name="empty_library_quickstart_title">هل أنت مستعد لبدء القراءة؟</string>
-    <string name="empty_library_quickstart_subtitle">لا يأتي MSync بمواقع مانجا مثبّتة مسبقًا. اتبع 3 خطوات سريعة لإضافة مصادرك:</string>
+    <string name="empty_library_quickstart_subtitle">لا يأتي Komikumo بمواقع مانجا مثبّتة مسبقًا. اتبع 3 خطوات سريعة لإضافة مصادرك:</string>
     <string name="empty_library_step_1">1. أضف رابط URL لمستودع (إضافات APK أو بدون APK / WASM)</string>
     <string name="empty_library_step_2">2. ثبّت مصادرك المفضلة من تصفّح ← التثبيت والتحديثات</string>
     <string name="empty_library_step_3">3. افتح مصدرًا وابحث عن عمل وأضفه إلى المكتبة</string>
@@ -675,15 +675,15 @@
     <string name="sync_fork_guard_title">تم اكتشاف APK مبني ذاتيًا / من فرع</string>
     <string name="sync_fork_guard_body">ملف APK هذا غير موقّع من GLC Works ولا يزال يستخدم عميل OIDC الافتراضي. سجّل تطبيق OIDC المجاني الخاص بك في account.glcode.id/developer (راجع docs/FORKING.md) أو استخدم WebDAV / S3 مخصص أدناه.</string>
     <string name="sync_fork_guard_action">فتح بوابة مطوّري GLC</string>
-    <string name="support_msync_intro">تتولى GLC Works صيانة MSync بشكل مستقل. دعمك يساعد في تمويل خادم فهرس المجتمع وبنية المزامنة بين الأجهزة والبناءات الآلية.</string>
+    <string name="support_msync_intro">تتولى GLC Works صيانة Komikumo بشكل مستقل. دعمك يساعد في تمويل خادم فهرس المجتمع وبنية المزامنة بين الأجهزة والبناءات الآلية.</string>
     <string name="support_msync_donate_title">ادعمنا</string>
     <string name="support_msync_donate_subtitle">msync.glcode.id/support</string>
-    <string name="support_msync_website_title">موقع MSync ومركز المجتمع</string>
+    <string name="support_msync_website_title">موقع Komikumo ومركز المجتمع</string>
     <string name="support_msync_website_subtitle">تصفّح الفهرس وفهرس الفصول والمبدعين وقارئ الويب عبر msync.glcode.id</string>
     <string name="support_msync_github_title">أعطِ نجمة وساهم على GitHub</string>
     <string name="support_msync_github_subtitle">glc-works/mihon-sync · أبلغ عن المشكلات أو ساهم بالكود</string>
-    <string name="support_msync_upstream_note">بُني MSync استنادًا إلى مشروع Mihon مفتوح المصدر. يمكنك أيضًا زيارة المشروع الأصلي أدناه:</string>
-    <string name="donation_campaign_body">MSync هو فرع مستقل من Mihon، وتتولى GLC Works صيانته. دعمك يساعد في تمويل خادم فهرس المجتمع وبنية المزامنة بين الأجهزة والبناءات الآلية.</string>
+    <string name="support_msync_upstream_note">بُني Komikumo استنادًا إلى مشروع Mihon مفتوح المصدر. يمكنك أيضًا زيارة المشروع الأصلي أدناه:</string>
+    <string name="donation_campaign_body">Komikumo هو فرع مستقل من Mihon، وتتولى GLC Works صيانته. دعمك يساعد في تمويل خادم فهرس المجتمع وبنية المزامنة بين الأجهزة والبناءات الآلية.</string>
     <string name="support_msync_upstream_title">المشروع الأصلي (Mihon)</string>
     <string name="library_sync_banner_reauth_title">انتهت جلسة المزامنة السحابية</string>
     <string name="library_sync_banner_reauth_subtitle">سجّل الدخول مجددًا لاستئناف المزامنة التلقائية عبر الأجهزة.</string>
@@ -762,7 +762,7 @@
     <string name="onboarding_step_get_started">المزامنة والمصادر</string>
     <string name="onboarding_action_back">رجوع</string>
     <string name="onboarding_storage_optional_title">أين يجب حفظ التنزيلات والنسخ الاحتياطية؟</string>
-    <string name="onboarding_storage_optional_body">يمكنك استخدام مجلد التطبيق التلقائي فورًا دون أي إعداد، أو اختيار مجلد مخصص (مثل Documents/MSync) إذا كنت تريد بقاء التنزيلات حتى بعد إلغاء تثبيت التطبيق.</string>
+    <string name="onboarding_storage_optional_body">يمكنك استخدام مجلد التطبيق التلقائي فورًا دون أي إعداد، أو اختيار مجلد مخصص (مثل Documents/Komikumo) إذا كنت تريد بقاء التنزيلات حتى بعد إلغاء تثبيت التطبيق.</string>
     <string name="onboarding_storage_auto_action">استخدام المجلد التلقائي (مُوصى به)</string>
     <string name="onboarding_storage_custom_action">اختيار مجلد مخصص</string>
     <string name="onboarding_storage_auto_ready">مجلد التطبيق التلقائي جاهز</string>
@@ -772,7 +772,7 @@
     <string name="onboarding_account_sign_in_short">تسجيل الدخول</string>
     <string name="onboarding_language_title">اللغة</string>
     <string name="onboarding_action_quick_start">بدء سريع</string>
-    <string name="onboarding_path_new_title">جديد في MSync؟ ابدأ القراءة</string>
+    <string name="onboarding_path_new_title">جديد في Komikumo؟ ابدأ القراءة</string>
     <string name="onboarding_path_new_subtitle">أضف مصدر القراءة الأول أو جرّب الأعمال الأصلية المجانية فوراً بدون أي إعداد.</string>
     <string name="onboarding_try_originals_cta">اقرأ أعمالاً أصلية مجاناً (بدون إعداد)</string>
     <string name="onboarding_advanced_toggle">إعدادات متقدمة (المجلد، WebDAV/S3، الأذونات)</string>

@@ -51,7 +51,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:preserveLegacyExternalStorage="true"
         android:requestLegacyExternalStorage="true"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Tachiyomi">
 
@@ -88,13 +88,14 @@
                 <data android:host="extension-store" />
             </intent-filter>
 
-            <!-- FORK: MSync ecosystem & Web Hub deep links -->
+            <!-- FORK: Komikumo / legacy MSync ecosystem & Web Hub deep links -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
+                <data android:scheme="komikumo" />
                 <data android:scheme="msync" />
             </intent-filter>
 

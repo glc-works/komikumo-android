@@ -475,6 +475,7 @@ class MsyncCloudClientTest {
         SharedListMapper.parseListSlug("https://msync.glcode.id/l/sports-terbaik-a1b2c3") shouldBe
             "sports-terbaik-a1b2c3"
         SharedListMapper.parseListSlug("msync://list/peak-fiction-99") shouldBe "peak-fiction-99"
+        SharedListMapper.parseListSlug("komikumo://list/peak-fiction-88") shouldBe "peak-fiction-88"
         SharedListMapper.parseListSlug("bare-slug-123") shouldBe "bare-slug-123"
         SharedListMapper.buildSourceCategoryKey("default", "Manhwa Action!") shouldBe "default:manhwa-action"
 

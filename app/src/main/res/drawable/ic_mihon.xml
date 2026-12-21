@@ -1,37 +1,20 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="240dp"
     android:height="240dp"
-    android:viewportWidth="220"
-    android:viewportHeight="220">
-    <!-- Left manga page -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M22,52 C22,39 32,29 45,29 H82 C96,29 105,39 105,54 V168 C105,160 98,154 89,154 H37 C29,154 22,147 22,139 Z" />
-    <!-- Right manga page -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M115,54 C115,39 124,29 138,29 H175 C188,29 198,39 198,52 V106 A54,54 0 0,0 120,160 V168 H115 Z" />
-    <!-- Sync emblem -->
-    <path
-        android:pathData="M153,155 A22,22 0 0,1 191,146"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="9.5" />
-    <path
-        android:pathData="M179,147 L193,147 L193,133"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="9.5" />
-    <path
-        android:pathData="M195,163 A22,22 0 0,1 157,172"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="9.5" />
-    <path
-        android:pathData="M169,171 L155,171 L155,185"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="9.5" />
+    android:viewportWidth="240"
+    android:viewportHeight="240">
+    <!-- Locked Komikumo モ mark geometry from Komikumo Brand Kit v2.2 -->
+    <group
+        android:translateX="20"
+        android:translateY="12">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M22,24 L42,5 Q48,-2 57,4 L70,14 Q75,18 84,18 H124 Q132,18 137,13 L150,3 Q159,-3 166,5 L181,23 Q188,31 183,39 Q179,46 168,46 H34 Q22,46 18,38 Q15,31 22,24 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M18,67 H182 C193,67 200,74 200,85 C200,96 193,103 182,103 H18 C7,103 0,96 0,85 C0,74 7,67 18,67 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M80,40 H121 L94,127 C85,154 96,171 120,176 C147,181 164,156 176,141 C186,129 199,134 199,147 C200,163 190,183 175,195 C155,212 129,217 103,214 C52,208 25,178 31,135 Z" />
+    </group>
 </vector>

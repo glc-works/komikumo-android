@@ -58,7 +58,7 @@ class MsyncDeepLinkParserTest {
     }
 
     @Test
-    fun `parses shared list deep links for web hub and msync scheme`() {
+    fun `parses shared list deep links for web hub, komikumo, and msync schemes`() {
         assertEquals(
             MsyncDeepLinkAction.ImportList("sports-terbaik-a1b2c3"),
             MsyncDeepLinkParser.parse("https://msync.glcode.id/l/sports-terbaik-a1b2c3"),
@@ -74,6 +74,22 @@ class MsyncDeepLinkParserTest {
         assertEquals(
             MsyncDeepLinkAction.ImportList("night-picks-77"),
             MsyncDeepLinkParser.parse("msync://list/night-picks-77"),
+        )
+        assertEquals(
+            MsyncDeepLinkAction.ImportList("night-picks-88"),
+            MsyncDeepLinkParser.parse("komikumo://list/night-picks-88"),
+        )
+        assertEquals(
+            MsyncDeepLinkAction.AddRepo("https://example.com/komikumo.json"),
+            MsyncDeepLinkParser.parse("komikumo://add-repo?url=https%3A%2F%2Fexample.com%2Fkomikumo.json"),
+        )
+        assertEquals(
+            MsyncDeepLinkAction.SearchTitle("Frieren"),
+            MsyncDeepLinkParser.parse("komikumo://search?q=Frieren"),
+        )
+        assertEquals(
+            MsyncDeepLinkAction.OpenSyncSettings,
+            MsyncDeepLinkParser.parse("komikumo://sync"),
         )
     }
 }

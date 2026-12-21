@@ -13,8 +13,8 @@ sealed interface MsyncDeepLinkAction {
 }
 
 /**
- * Parses `msync://` and `https://msync.glcode.id/...` deep links so Web Hub links open directly
- * in MSync (catalog search, shared list import, repo install, or sync settings).
+ * Parses `komikumo://`, `msync://`, and `https://msync.glcode.id/...` deep links so Web Hub links
+ * open directly in Komikumo (catalog search, shared list import, repo install, or sync settings).
  */
 object MsyncDeepLinkParser {
 
@@ -36,7 +36,7 @@ object MsyncDeepLinkParser {
             .mapNotNull { seg -> decode(seg).trim().takeIf { it.isNotEmpty() } }
 
         return when (scheme) {
-            "msync" -> parseMsyncScheme(host, segments, queryParams)
+            "msync", "komikumo" -> parseMsyncScheme(host, segments, queryParams)
             "https", "http" -> if (host in CATALOG_HOSTS) {
                 parseWebHubPath(segments, queryParams)
             } else {
