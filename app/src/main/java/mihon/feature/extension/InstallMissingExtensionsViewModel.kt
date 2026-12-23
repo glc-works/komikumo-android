@@ -80,6 +80,8 @@ class InstallMissingExtensionsViewModel(
 
     private var job: Job? = null
 
+    private val installedPkgs = MutableStateFlow(emptySet<String>())
+
     private val skipRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     init {
@@ -97,8 +99,17 @@ class InstallMissingExtensionsViewModel(
             combine(
                 extensionManager.loadedExtensionsFlow,
                 extensionManager.notLoadedExtensionsFlow,
-            ) { loaded, notLoaded -> (loaded + notLoaded).mapTo(HashSet()) { it.pkgName } }
-                .collect(::settleLateInstalls)
+            ) { loaded, notLoaded -> (loaded + notLoaded).map { it.pkgName }.toSet() }
+                .collect { pkgs ->
+                    installedPkgs.value = pkgs
+                    state.update { current ->
+                        when (current) {
+                            is State.Installing -> State.Installing(current.report.settled())
+                            is State.Done -> State.Done(current.report.settled())
+                            else -> current
+                        }
+                    }
+                }
         }
     }
 
@@ -132,7 +143,7 @@ class InstallMissingExtensionsViewModel(
                 val items = current.report.items.map { item ->
                     if (item.step.isCompleted()) item else item.copy(step = InstallStep.Idle)
                 }
-                State.Done(current.report.copy(items = items))
+                State.Done(current.report.copy(items = items).settled())
             } else {
                 State.Closed
             }
@@ -180,8 +191,8 @@ class InstallMissingExtensionsViewModel(
     }
 
     private fun installOrSkip(extension: Extension.Available): Flow<InstallStep> = flow {
-        if (basePreferences.extensionInstaller.get().requiresSystemPermission) {
-            // Android silently drops the install prompt of an app that isn't on screen
+        if (basePreferences.extensionInstaller.get() != BasePreferences.ExtensionInstaller.PRIVATE) {
+            // Android blocks the prompts and services that an app starts while it isn't on screen
             ProcessLifecycleOwner.get().lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
         }
         val skipped = skipRequests
@@ -193,22 +204,16 @@ class InstallMissingExtensionsViewModel(
         emitAll(merge(extensionManager.installExtension(extension), skipped))
     }
 
-    /** A prompt can outlive a skip or a stop, so what got approved after that still counts as installed. */
-    private fun settleLateInstalls(installedPkgs: Set<String>) {
-        fun Report.settled() = copy(
-            items = items.map { item ->
-                val wasGivenUp = item.step == InstallStep.Idle || item.step == InstallStep.Error
-                if (wasGivenUp && item.pkgName in installedPkgs) item.copy(step = InstallStep.Installed) else item
-            },
-        )
-        state.update { current ->
-            when (current) {
-                is State.Installing -> State.Installing(current.report.settled())
-                is State.Done -> State.Done(current.report.settled())
-                else -> current
-            }
-        }
-    }
+    /**
+     * What is on the device decides: some installers report a finished install as canceled, and a prompt can still be
+     * approved after a skip or a stop.
+     */
+    private fun Report.settled() = copy(
+        items = items.map { item ->
+            val gaveUp = item.step == InstallStep.Idle || item.step == InstallStep.Error
+            if (gaveUp && item.pkgName in installedPkgs.value) item.copy(step = InstallStep.Installed) else item
+        },
+    )
 
     /**
      * On the same phone the other variant's extensions are already here, untrusted until their store's key is known.
@@ -231,7 +236,7 @@ class InstallMissingExtensionsViewModel(
             val items = current.report.items.map { item ->
                 if (item.pkgName == extension.pkgName) item.copy(step = step) else item
             }
-            State.Installing(current.report.copy(items = items))
+            State.Installing(current.report.copy(items = items).settled())
         }
     }
 
