@@ -847,4 +847,7 @@
     <string name="install_missing_unavailable">Not offered by any repo that could be read: %1$s</string>
     <string name="install_missing_hidden">Left out by your content warning settings: %1$d</string>
     <string name="install_missing_unreadable_repos">Repos that could not be read: %1$s</string>
+    <string name="install_missing_skip_action">Skip this one</string>
+    <string name="install_missing_none_installable">None of the missing extensions can be installed right now.</string>
+    <string name="install_missing_outdated">Need an update first. Update them in the extension list: %1$s</string>
 </resources>

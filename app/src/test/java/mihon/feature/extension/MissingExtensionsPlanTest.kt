@@ -103,6 +103,31 @@ class MissingExtensionsPlanTest {
     }
 
     @Test
+    fun `reports a working extension whose installed version lacks the source as outdated`() {
+        val plan = plan(
+            missingSources = listOf(missingSource(1)),
+            installed = listOf(loaded("ext.one")),
+            listings = listOf(available("ext.one", storeA, versionCode = 2, sourceIds = listOf(1))),
+        )
+
+        plan.toInstall.shouldBeEmpty()
+        plan.inactive.shouldBeEmpty()
+        plan.outdated shouldContainExactly listOf("ext.one")
+    }
+
+    @Test
+    fun `does not call an extension unavailable when another store's build of it gets installed`() {
+        val plan = plan(
+            missingSources = listOf(missingSource(1)),
+            peerExtensions = listOf(synced("ext.one", storeB)),
+            listings = listOf(available("ext.one", storeA, sourceIds = listOf(1))),
+        )
+
+        plan.toInstall.map { it.store } shouldContainExactly listOf(storeA)
+        plan.unavailable.shouldBeEmpty()
+    }
+
+    @Test
     fun `only counts what the content warning setting keeps out`() {
         val plan = plan(
             missingSources = listOf(missingSource(1)),
@@ -118,6 +143,7 @@ class MissingExtensionsPlanTest {
         plan shouldBe MissingExtensionsPlan(
             toInstall = emptyList(),
             inactive = emptyList(),
+            outdated = emptyList(),
             unavailable = emptyList(),
             hiddenCount = 2,
         )

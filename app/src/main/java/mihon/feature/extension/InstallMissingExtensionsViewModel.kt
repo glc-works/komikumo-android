@@ -1,6 +1,8 @@
 package mihon.feature.extension
 
 import android.content.Context
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
@@ -17,15 +19,22 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -71,6 +80,28 @@ class InstallMissingExtensionsViewModel(
 
     private var job: Job? = null
 
+    private val skipRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    init {
+        viewModelScope.launch {
+            profileManager.state.map { it.activeProfileId }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    // The report names what the previous profile's library uses
+                    job?.cancel()
+                    state.value = State.Closed
+                }
+        }
+        viewModelScope.launch {
+            combine(
+                extensionManager.loadedExtensionsFlow,
+                extensionManager.notLoadedExtensionsFlow,
+            ) { loaded, notLoaded -> (loaded + notLoaded).mapTo(HashSet()) { it.pkgName } }
+                .collect(::settleLateInstalls)
+        }
+    }
+
     fun start() {
         if (job?.isActive == true) return
         val needsPermission = basePreferences.extensionInstaller.get().requiresSystemPermission &&
@@ -108,6 +139,12 @@ class InstallMissingExtensionsViewModel(
         }
     }
 
+    /** Moves on from the running install. Android sometimes never answers, such as when its prompt was blocked. */
+    fun skipCurrent() {
+        val report = (state.value as? State.Installing)?.report ?: return
+        report.items.firstOrNull { !it.step.isCompleted() }?.let { skipRequests.tryEmit(it.pkgName) }
+    }
+
     fun close() {
         if (job?.isActive == true) return
         state.value = State.Closed
@@ -126,6 +163,7 @@ class InstallMissingExtensionsViewModel(
         val report = Report(
             items = plan.toInstall.map { Item(it.pkgName, it.name, InstallStep.Pending) },
             inactive = plan.inactive,
+            outdated = plan.outdated,
             unavailable = plan.unavailable,
             hiddenCount = plan.hiddenCount,
             unreadableStores = stores.filterNot { it.indexUrl in listedStores }.map { it.name },
@@ -134,11 +172,42 @@ class InstallMissingExtensionsViewModel(
         state.value = State.Installing(report)
         installSequentially(
             extensions = plan.toInstall,
-            install = extensionManager::installExtension,
+            install = ::installOrSkip,
             cancelInstall = extensionManager::cancelInstallUpdateExtension,
             onStep = ::setStep,
         )
         state.update { current -> if (current is State.Installing) State.Done(current.report) else current }
+    }
+
+    private fun installOrSkip(extension: Extension.Available): Flow<InstallStep> = flow {
+        if (basePreferences.extensionInstaller.get().requiresSystemPermission) {
+            // Android silently drops the install prompt of an app that isn't on screen
+            ProcessLifecycleOwner.get().lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
+        }
+        val skipped = skipRequests
+            .filter { it == extension.pkgName }
+            .map {
+                extensionManager.cancelInstallUpdateExtension(extension)
+                InstallStep.Idle
+            }
+        emitAll(merge(extensionManager.installExtension(extension), skipped))
+    }
+
+    /** A prompt can outlive a skip or a stop, so what got approved after that still counts as installed. */
+    private fun settleLateInstalls(installedPkgs: Set<String>) {
+        fun Report.settled() = copy(
+            items = items.map { item ->
+                val wasGivenUp = item.step == InstallStep.Idle || item.step == InstallStep.Error
+                if (wasGivenUp && item.pkgName in installedPkgs) item.copy(step = InstallStep.Installed) else item
+            },
+        )
+        state.update { current ->
+            when (current) {
+                is State.Installing -> State.Installing(current.report.settled())
+                is State.Done -> State.Done(current.report.settled())
+                else -> current
+            }
+        }
     }
 
     /**
@@ -220,10 +289,15 @@ class InstallMissingExtensionsViewModel(
     data class Report(
         val items: List<Item>,
         val inactive: List<String>,
+        val outdated: List<String>,
         val unavailable: List<String>,
         val hiddenCount: Int,
         val unreadableStores: List<String>,
-    )
+    ) {
+        val isEmpty: Boolean
+            get() = items.isEmpty() && inactive.isEmpty() && outdated.isEmpty() && unavailable.isEmpty() &&
+                hiddenCount == 0 && unreadableStores.isEmpty()
+    }
 
     sealed interface State {
         data object Closed : State

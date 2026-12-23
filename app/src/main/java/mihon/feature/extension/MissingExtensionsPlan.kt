@@ -14,12 +14,14 @@ import tachiyomi.core.common.util.system.logcat
 
 /**
  * @property inactive names of extensions that are on the device but provide no source, which installing can't fix.
+ * @property outdated names of working extensions whose installed version lacks a source the library uses.
  * @property unavailable names no readable repo offers.
  * @property hiddenCount extensions kept out by the content warnings the user chose. Only counted, never named.
  */
 data class MissingExtensionsPlan(
     val toInstall: List<Extension.Available>,
     val inactive: List<String>,
+    val outdated: List<String>,
     val unavailable: List<String>,
     val hiddenCount: Int,
 )
@@ -40,11 +42,12 @@ fun planMissingExtensions(
     val installedByPkg = installed.associateBy { it.pkgName }
     val toInstall = LinkedHashMap<String, Extension.Available>()
     val inactive = sortedSetOf(String.CASE_INSENSITIVE_ORDER)
+    val outdated = sortedSetOf(String.CASE_INSENSITIVE_ORDER)
     val unavailable = sortedSetOf(String.CASE_INSENSITIVE_ORDER)
     val hiddenPkgs = HashSet<String>()
 
-    fun reportInstalled(extension: Extension.Installed) {
-        if (extension is Extension.NotLoaded && extension.reason == Extension.NotLoaded.Reason.Filtered) {
+    fun reportNotLoaded(extension: Extension.NotLoaded) {
+        if (extension.reason == Extension.NotLoaded.Reason.Filtered) {
             hiddenPkgs += extension.pkgName
         } else {
             inactive += extension.name
@@ -67,10 +70,11 @@ fun planMissingExtensions(
     }
 
     val listingsByPkg = listings.groupBy { it.pkgName }
+    val peerNames = peerExtensions.associate { it.pkgName to it.name }
     peerExtensions.groupBy { it.pkgName }.forEach { (pkgName, reports) ->
         val existing = installedByPkg[pkgName]
         if (existing != null) {
-            if (existing is Extension.NotLoaded) reportInstalled(existing)
+            if (existing is Extension.NotLoaded) reportNotLoaded(existing)
             return@forEach
         }
         val signatures = reports.flatMapTo(HashSet()) { it.signatures }
@@ -83,11 +87,10 @@ fun planMissingExtensions(
     missingSources.forEach { group ->
         val candidates = listings.filter { listing -> listing.sources.any { it.id == group.sourceId } }
         if (toInstall.values.any { chosen -> chosen.sources.any { it.id == group.sourceId } }) return@forEach
-        val existing = candidates.firstNotNullOfOrNull { installedByPkg[it.pkgName] }
-        if (existing != null) {
-            reportInstalled(existing)
-        } else {
-            choose(group.sourceName, candidates)
+        when (val existing = candidates.firstNotNullOfOrNull { installedByPkg[it.pkgName] }) {
+            is Extension.Loaded -> outdated += existing.name
+            is Extension.NotLoaded -> reportNotLoaded(existing)
+            null -> choose(group.sourceName, candidates)
         }
     }
 
@@ -96,7 +99,9 @@ fun planMissingExtensions(
             compareBy<Extension.Available, String>(String.CASE_INSENSITIVE_ORDER) { it.name },
         ),
         inactive = inactive.toList(),
-        unavailable = unavailable.toList(),
+        outdated = outdated.toList(),
+        // A library source can be served by another repo's build of an extension a peer has
+        unavailable = (unavailable - toInstall.keys.mapNotNullTo(HashSet()) { peerNames[it] }).toList(),
         hiddenCount = hiddenPkgs.size,
     )
 }

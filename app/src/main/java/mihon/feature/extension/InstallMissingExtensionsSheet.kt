@@ -105,7 +105,7 @@ fun InstallMissingExtensionsSheet(viewModel: InstallMissingExtensionsViewModel) 
                 State.Checking -> {
                     Text(text = stringResource(ForkR.string.install_missing_checking))
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    StopButton(onClick = viewModel::stop)
+                    StopButton(onClick = viewModel::stop, modifier = Modifier.fillMaxWidth())
                 }
                 is State.Installing -> {
                     val finished = current.report.items.count { it.step.isCompleted() }
@@ -116,16 +116,21 @@ fun InstallMissingExtensionsSheet(viewModel: InstallMissingExtensionsViewModel) 
                         modifier = Modifier.fillMaxWidth(),
                     )
                     ReportList(report = current.report, modifier = Modifier.weight(1f, fill = false))
-                    StopButton(onClick = viewModel::stop)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StopButton(onClick = viewModel::stop, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = viewModel::skipCurrent, modifier = Modifier.weight(1f)) {
+                            Text(text = stringResource(ForkR.string.install_missing_skip_action))
+                        }
+                    }
                 }
                 is State.Done -> {
                     val installed = current.report.items.count { it.step == InstallStep.Installed }
                     val total = current.report.items.size
                     Text(
-                        text = if (total == 0) {
-                            stringResource(ForkR.string.install_missing_nothing)
-                        } else {
-                            stringResource(ForkR.string.install_missing_summary, installed, total)
+                        text = when {
+                            current.report.isEmpty -> stringResource(ForkR.string.install_missing_nothing)
+                            total == 0 -> stringResource(ForkR.string.install_missing_none_installable)
+                            else -> stringResource(ForkR.string.install_missing_summary, installed, total)
                         },
                     )
                     ReportList(report = current.report, modifier = Modifier.weight(1f, fill = false))
@@ -170,8 +175,11 @@ private fun PermissionContent(
 }
 
 @Composable
-private fun StopButton(onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+private fun StopButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(onClick = onClick, modifier = modifier) {
         Text(text = stringResource(ForkR.string.install_missing_stop_action))
     }
 }
@@ -206,6 +214,7 @@ private fun ReportList(
         namesNote(ForkR.string.install_missing_unreadable_repos, report.unreadableStores),
         namesNote(ForkR.string.install_missing_unavailable, report.unavailable),
         namesNote(ForkR.string.install_missing_inactive, report.inactive),
+        namesNote(ForkR.string.install_missing_outdated, report.outdated),
         if (report.hiddenCount > 0) {
             stringResource(ForkR.string.install_missing_hidden, report.hiddenCount)
         } else {

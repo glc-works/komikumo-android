@@ -44,6 +44,7 @@ import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.SourcesFilterRoute
 import mihon.core.navigation.WebViewRoute
+import mihon.feature.extension.InstallMissingExtensionsBanner
 import mihon.feature.extension.InstallMissingExtensionsSheet
 import mihon.feature.extension.InstallMissingExtensionsViewModel
 import mihon.feature.search.SourceGroupManagerDialog
@@ -218,6 +219,13 @@ fun unifiedSourcesTab(
                         extensionsViewModel.search(null)
                     }
 
+                    if (missingCount > 0 && extState.searchQuery.isNullOrEmpty()) {
+                        InstallMissingExtensionsBanner(
+                            count = missingCount,
+                            onInstall = { installMissingViewModel?.start() },
+                        )
+                    }
+
                     ExtensionScreen(
                         state = extState,
                         contentPadding = innerPadding,
@@ -266,8 +274,6 @@ fun unifiedSourcesTab(
                         onUninstallExtension = { extensionsViewModel.uninstallExtension(it) },
                         onUpdateExtension = extensionsViewModel::updateExtension,
                         onRefresh = extensionsViewModel::findAvailableExtensions,
-                        missingCount = missingCount,
-                        onInstallMissing = { installMissingViewModel?.start() },
                     )
                 }
             }

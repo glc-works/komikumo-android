@@ -846,4 +846,7 @@
     <string name="install_missing_unavailable">Tidak ada di repo mana pun yang bisa dibaca: %1$s</string>
     <string name="install_missing_hidden">Dilewati oleh setelan peringatan konten kamu: %1$d</string>
     <string name="install_missing_unreadable_repos">Repo yang tidak bisa dibaca: %1$s</string>
+    <string name="install_missing_skip_action">Lewati yang ini</string>
+    <string name="install_missing_none_installable">Belum ada ekstensi yang kurang yang bisa dipasang sekarang.</string>
+    <string name="install_missing_outdated">Perlu diperbarui dulu. Perbarui di daftar ekstensi: %1$s</string>
 </resources>
