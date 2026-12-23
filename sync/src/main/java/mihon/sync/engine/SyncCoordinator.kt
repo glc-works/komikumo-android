@@ -274,7 +274,9 @@ class SyncCoordinator(
             result.onFailure { e ->
                 logcat(LogPriority.WARN, e) { "Sync cycle failed" }
             }
-            result.getOrNull()?.progressedMangaIds?.takeIf { it.isNotEmpty() }?.let { progressed ->
+            val progressedMangaIds = result.getOrNull()?.progressedMangaIds
+                ?: (result.exceptionOrNull() as? SyncIncompleteException)?.progressedMangaIds
+            progressedMangaIds?.takeIf { it.isNotEmpty() }?.let { progressed ->
                 _pulledProgressedMangaIds.tryEmit(progressed)
             }
             val pendingCount = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
