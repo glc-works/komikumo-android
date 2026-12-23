@@ -3,9 +3,8 @@ package mihon.feature.extension
 import eu.kanade.tachiyomi.extension.model.Extension
 import io.kotest.matchers.collections.shouldContainExactly
 import mihon.domain.extension.model.ContentWarning
+import mihon.feature.profile.ProfileAuthPolicy
 import mihon.feature.profile.ProfileConfig
-import mihon.feature.profile.ProfileRegistry
-import mihon.feature.profile.ProfileState
 import org.junit.jupiter.api.Test
 
 class InstalledExtensionsReporterTest {
@@ -17,14 +16,19 @@ class InstalledExtensionsReporterTest {
             loaded("ext.mixed", ContentWarning.MIXED),
             loaded("ext.nsfw", ContentWarning.NSFW),
         )
-        fun report(vararg profiles: ProfileConfig) = extensions
-            .toSyncReport(ProfileState(registry = ProfileRegistry(profiles = profiles.toList())))
+        fun report(vararg custom: ProfileConfig) = extensions
+            .toSyncReport(listOf(ProfileConfig.defaultProfile()) + custom) { it == "encrypted" }
             .map { it.pkgName }
 
-        val default = ProfileConfig.defaultProfile()
-        report(default) shouldContainExactly listOf("ext.safe", "ext.mixed", "ext.nsfw")
-        report(default, ProfileConfig("p-1", "Vault", isNsfwVault = true)) shouldContainExactly listOf("ext.safe")
-        report(default, ProfileConfig("p-1", "Stealth", isHidden = true)) shouldContainExactly listOf("ext.safe")
+        val everything = listOf("ext.safe", "ext.mixed", "ext.nsfw")
+        report() shouldContainExactly everything
+        report(ProfileConfig("open", "Open")) shouldContainExactly everything
+
+        val safeOnly = listOf("ext.safe")
+        report(ProfileConfig("vault", "Vault", isNsfwVault = true)) shouldContainExactly safeOnly
+        report(ProfileConfig("hidden", "Hidden", isHidden = true)) shouldContainExactly safeOnly
+        report(ProfileConfig("locked", "Locked", authPolicy = ProfileAuthPolicy.APP_PIN)) shouldContainExactly safeOnly
+        report(ProfileConfig("encrypted", "Encrypted")) shouldContainExactly safeOnly
     }
 
     private fun loaded(pkgName: String, contentWarning: ContentWarning) = Extension.Loaded(
