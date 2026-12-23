@@ -762,8 +762,8 @@
     <string name="onboarding_normalize_title">Help us normalize titles?</string>
     <string name="onboarding_normalize_why">The same series often has a different name in every source and language. Smart Library Normalization matches them up, and the details you send help us build that service.</string>
     <string name="onboarding_normalize_what">If you say yes, we get details of the titles in your library, such as the title, author, description, cover link, tags, chapter list, and IDs from your sources and trackers.</string>
-    <string name="onboarding_normalize_stored">They\'re stored without your name or account, and titles can appear in our public catalog. Titles tagged as adult, and vault, hidden and locked profiles, are left out. If you sign in, your category lists are also saved privately to your account.</string>
-    <string name="onboarding_normalize_freedom">We don\'t care what you read. It\'s your freedom. If you say no, this feature sends nothing. You can change your answer anytime in the Cloud Sync settings.</string>
+    <string name="onboarding_normalize_stored">They\'re stored without your name or account, and titles can appear in our public catalog. Titles tagged as adult, and vault, hidden and locked profiles, are left out unless you share a list from them yourself. If you sign in, your category lists are also saved privately to your account.</string>
+    <string name="onboarding_normalize_freedom">We don\'t care what you read. It\'s your freedom. If you say no, this feature sends nothing, and ratings, comments and shared lists stay off too. You can change your answer anytime in the Cloud Sync settings.</string>
     <string name="onboarding_normalize_yes">Yes, I\'ll help</string>
     <string name="onboarding_normalize_no">No, thanks</string>
     <string name="onboarding_normalize_privacy">Privacy policy</string>
@@ -787,8 +787,9 @@
     <string name="category_share_visibility_public">Public — visible on Komikumo Community Lists</string>
     <string name="category_share_visibility_private">Private — synced to your GLC Account only</string>
     <string name="category_share_nsfw_checkbox">Mark as 18+ / NSFW (hidden from default explore)</string>
-    <string name="category_share_private_profile_warning">This category belongs to a Hidden or NSFW Vault profile. Sharing is optional — confirm if you want to publish it.</string>
+    <string name="category_share_private_profile_warning">This category belongs to a hidden, locked or NSFW Vault profile. Sharing is optional — confirm if you want to publish it.</string>
     <string name="category_share_confirm">Share List</string>
+    <string name="category_lists_feature_off_toast">Shared lists are off. Turn on Smart normalization in the Cloud Sync settings to use them.</string>
     <string name="category_share_need_glc_toast">Sign in with your GLC Account in Sync settings to share categories as lists.</string>
     <string name="category_share_empty_toast">Add at least one title to this category before sharing.</string>
     <string name="category_share_copied_toast">List link copied: %1$s</string>
