@@ -47,4 +47,19 @@ class SmartMigrationRankerTest {
 
         assertEquals(installed, SmartMigrationRanker.rankSourceIds(installed, availability, excludeSourceId = 10L))
     }
+
+    @Test
+    fun `reportedSourceIds keeps the order of the installed sources`() {
+        val availability = listOf(
+            CloudSourceAvailabilityRecord(sourceKey = "mihon:30", latestChapter = 50.0),
+            CloudSourceAvailabilityRecord(sourceKey = "mihon:20", latestChapter = 40.0),
+            CloudSourceAvailabilityRecord(sourceKey = "mihon:10", latestChapter = 60.0),
+            CloudSourceAvailabilityRecord(sourceKey = "mihon:999", latestChapter = 70.0),
+        )
+
+        assertEquals(
+            listOf(20L, 30L),
+            SmartMigrationRanker.reportedSourceIds(listOf(10L, 20L, 30L, 40L), availability, excludeSourceId = 10L),
+        )
+    }
 }
