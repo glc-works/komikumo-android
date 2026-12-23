@@ -505,6 +505,7 @@ class NotificationReceiver : BroadcastReceiver() {
         }
 
         // FORK -->
+
         /**
          * Returns [PendingIntent] that cancels the background migration.
          */

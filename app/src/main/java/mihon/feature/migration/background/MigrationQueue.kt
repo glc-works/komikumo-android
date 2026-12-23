@@ -62,6 +62,22 @@ class MigrationQueue(
     }
 
     /**
+     * Searches again for [mangaIds] that some source gave no answer for.
+     */
+    suspend fun retry(mangaIds: Collection<Long>) {
+        val ids = mangaIds.toSet()
+        update { session ->
+            session.mapEntries {
+                if (it.mangaId in ids && it.state == State.NOT_FOUND && it.incomplete) {
+                    it.copy(state = State.SEARCHING, incomplete = false)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+    /**
      * Drops [mangaIds] that aren't confirmed.
      */
     suspend fun remove(mangaIds: Collection<Long>) {

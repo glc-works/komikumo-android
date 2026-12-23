@@ -175,6 +175,19 @@ class MigrationQueueTest {
     }
 
     @Test
+    fun `searches again only for titles a source gave no answer for`() = runTest {
+        val queue = queue()
+        queue.add(listOf(1L, 2L), "main", MigrationSearch(listOf(10L)))
+        queue.finishSearch(queue.current()[1L]!!, target = null, incomplete = true, hide = false)
+        queue.finishSearch(queue.current()[2L]!!, target = null, incomplete = false, hide = false)
+
+        queue.retry(listOf(1L, 2L))
+
+        assertEquals(State.SEARCHING, queue.current()[1L]?.state)
+        assertEquals(State.NOT_FOUND, queue.current()[2L]?.state)
+    }
+
+    @Test
     fun `a title open in the reader has to wait`() = runTest {
         val queue = queue()
         queue.add(listOf(1L), "main", search)

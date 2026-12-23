@@ -24,12 +24,14 @@ import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.feature.migration.background.MigrationEntry.State
+import mihon.feature.migration.background.MigrationSourceGate.OfflineException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
 import tachiyomi.domain.chapter.model.ChapterSummary
@@ -38,6 +40,7 @@ import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import java.io.File
+import java.net.UnknownHostException
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
@@ -55,12 +58,23 @@ class MigrationRunnerTest {
     private val chapterFetches = Collections.synchronizedList(mutableListOf<Long>())
     private val migrations = Collections.synchronizedList(mutableListOf<Pair<Long, Long>>())
     private val sources = ConcurrentHashMap<Long, Source>()
-    private var migrate: suspend () -> Boolean = { true }
+    private val finished = Collections.synchronizedList(mutableListOf<Pair<Long, Long>>())
+    private val deletedDownloads = Collections.synchronizedList(mutableListOf<Long>())
+    private var onMigrate: suspend () -> Boolean = { true }
+    private var onDeleteDownloads: suspend () -> Unit = {}
+    private var remoteFailure: Throwable? = null
 
     private val readers = OpenReaderTracker()
     private val migrateManga = mockk<MigrateMangaUseCase> {
         coEvery { this@mockk.invoke(any(), any(), any(), any(), any()) } coAnswers {
-            migrate().also { if (it) migrations += firstArg<Manga>().id to secondArg<Manga>().id }
+            onMigrate().also { if (it) migrations += firstArg<Manga>().id to secondArg<Manga>().id }
+        }
+        coEvery { finish(any(), any(), any()) } answers {
+            finished += firstArg<Manga>().id to secondArg<Manga>().id
+        }
+        coEvery { deleteDownloads(any()) } coAnswers {
+            onDeleteDownloads()
+            deletedDownloads += firstArg<Manga>().id
         }
     }
 
@@ -116,9 +130,49 @@ class MigrationRunnerTest {
         val restored = queue()
         runner(restored).run()
 
-        assertEquals(listOf(1L to TARGET), migrations)
+        // Copying again could overwrite what was read in the meantime
+        assertEquals(listOf(1L to TARGET), finished)
+        assertTrue(migrations.isEmpty())
         assertTrue(chapterFetches.isEmpty())
         assertNull(restored.current()[1L])
+        assertEquals(1, restored.current().movedCount)
+    }
+
+    @Test
+    fun `starts over a migration that was interrupted before the switch`() = test {
+        val queue = queue()
+        queue.confirmedMatch(fetchedAt = Clock.System.now())
+        queue.startMigration(queue.current()[1L]!!)
+
+        val restored = queue()
+        runner(restored).run()
+
+        assertEquals(listOf(1L to TARGET), migrations)
+        assertTrue(finished.isEmpty())
+        assertNull(restored.current()[1L])
+    }
+
+    @Test
+    fun `is done with a title only once its downloads are deleted`() = test {
+        val queue = queue()
+        queue.confirmedMatch(fetchedAt = Clock.System.now(), flags = setOf(MigrationFlag.REMOVE_DOWNLOAD))
+        val deleting = CompletableDeferred<Unit>()
+        val delete = CompletableDeferred<Unit>()
+        onDeleteDownloads = {
+            deleting.complete(Unit)
+            delete.await()
+        }
+
+        val run = launch { runner(queue).run() }
+        deleting.await()
+
+        assertEquals(State.MIGRATING, queue().current()[1L]?.state)
+        // The reader doesn't wait for it
+        readers.onOpened(reader = "reader", mangaId = 1L)
+        delete.complete(Unit)
+        run.join()
+        assertEquals(listOf(1L), deletedDownloads)
+        assertNull(queue.current()[1L])
     }
 
     @Test
@@ -131,7 +185,7 @@ class MigrationRunnerTest {
         queue.confirm(listOf(2L), replace = true, flags = emptySet())
         val started = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()
-        migrate = {
+        onMigrate = {
             started.complete(Unit)
             finish.await()
             true
@@ -153,7 +207,7 @@ class MigrationRunnerTest {
     fun `a failed migration is reported and not tried again by itself`() = test {
         val queue = queue()
         queue.confirmedMatch(fetchedAt = Clock.System.now())
-        migrate = { false }
+        onMigrate = { false }
 
         runner(queue).run()
 
@@ -216,6 +270,53 @@ class MigrationRunnerTest {
 
         assertEquals(State.NOT_FOUND, queue.current()[1L]?.state)
         assertTrue(queue.current()[1L]!!.incomplete)
+    }
+
+    @Test
+    fun `goes on without an extension that doesn't fit the app`() = test {
+        sources[SOURCE] = source(SOURCE) { throw NoSuchMethodError("getSearchManga") }
+        library[OTHER_TARGET] = manga(OTHER_TARGET, source = OTHER_SOURCE, favoriteAt = null, url = TARGET_URL)
+        chapterCounts[OTHER_TARGET] = 10
+        sources[OTHER_SOURCE] = source(OTHER_SOURCE) { listOf(result()) }
+        val queue = queue()
+        queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE)))
+
+        runner(queue).run()
+
+        assertEquals(OTHER_TARGET, queue.current()[1L]?.target?.mangaId)
+        assertTrue(queue.current()[1L]!!.incomplete)
+    }
+
+    @Test
+    fun `leaves everything in the queue when the network is gone`() = test {
+        sources[SOURCE] = source(SOURCE) { throw UnknownHostException() }
+        remoteFailure = UnknownHostException()
+        library[2L] = manga(2L, source = OLD_SOURCE)
+        val queue = queue()
+        queue.confirmedMatch(fetchedAt = Clock.System.now() - 2.hours)
+        queue.add(listOf(2L), "main", MigrationSearch(listOf(SOURCE), hideUnmatched = true))
+
+        assertThrows<OfflineException> { runner(queue).run(MigrationSourceGate(isOnline = { false })) }
+
+        assertEquals(State.QUEUED, queue.current()[1L]?.state)
+        assertEquals(State.SEARCHING, queue.current()[2L]?.state)
+        assertEquals(0, queue.current().failedCount)
+    }
+
+    @Test
+    fun `leaves a source alone that blocks only the chapters`() = test {
+        chapterCounts[TARGET] = 0
+        remoteFailure = HttpException(403)
+        val ids = (1L..9L).toList()
+        ids.forEach { library[it] = manga(it, source = OLD_SOURCE) }
+        val queue = queue()
+        queue.add(ids, "main", MigrationSearch(listOf(SOURCE)))
+
+        runner(queue).run()
+
+        // Three in a row, next to at most two that were already on their way
+        assertTrue(chapterFetches.size in 3..5)
+        assertEquals(ids.size, queue.current().incompleteCount)
     }
 
     @Test
@@ -309,10 +410,13 @@ class MigrationRunnerTest {
         withTimeout(30.seconds) { block() }
     }
 
-    private suspend fun MigrationQueue.confirmedMatch(fetchedAt: Instant) {
+    private suspend fun MigrationQueue.confirmedMatch(
+        fetchedAt: Instant,
+        flags: Set<MigrationFlag> = setOf(MigrationFlag.CHAPTER),
+    ) {
         add(listOf(1L), "main", MigrationSearch(listOf(SOURCE)))
         finishSearch(current()[1L]!!, target(fetchedAt), incomplete = false, hide = false)
-        confirm(listOf(1L), replace = true, flags = setOf(MigrationFlag.CHAPTER))
+        confirm(listOf(1L), replace = true, flags = flags)
     }
 
     private fun target(fetchedAt: Instant) =
@@ -345,7 +449,7 @@ class MigrationRunnerTest {
         val updateMangaFromRemote = mockk<UpdateMangaFromRemote> {
             coEvery { this@mockk.invoke(any<Manga>(), any(), any(), any(), any()) } answers {
                 if (thirdArg()) chapterFetches += firstArg<Manga>().id
-                Result.success(mockk())
+                remoteFailure?.let { Result.failure(it) } ?: Result.success(mockk())
             }
         }
         return MigrationRunner(
@@ -390,6 +494,7 @@ class MigrationRunnerTest {
         private const val SOURCE = 10L
         private const val OTHER_SOURCE = 20L
         private const val TARGET = 100L
+        private const val OTHER_TARGET = 200L
         private const val TARGET_URL = "/target"
     }
 }

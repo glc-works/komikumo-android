@@ -24,6 +24,7 @@ import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.feature.library.UpdateErrorClassifier
 import mihon.feature.library.UpdateFailureCategory
 import mihon.feature.migration.background.MigrationSourceGate.Answer
+import mihon.feature.migration.background.MigrationSourceGate.OfflineException
 import mihon.feature.migration.list.search.SmartSourceSearchEngine
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
@@ -59,6 +60,8 @@ class MigrationRunner(
 
     /**
      * Returns once there's nothing left to do but wait for the user.
+     *
+     * @throws OfflineException if the network is gone, with the titles it was needed for still in the queue.
      */
     suspend fun run(gate: MigrationSourceGate = MigrationSourceGate()) = coroutineScope {
         repeat(SEARCH_CONCURRENCY) {
@@ -117,7 +120,9 @@ class MigrationRunner(
                 } else {
                     findMatch(manga, search, gate).also { hide = shouldHide(mangaId, it, search) }
                 }
-            } catch (e: Exception) {
+            } catch (e: OfflineException) {
+                throw e
+            } catch (e: Throwable) {
                 currentCoroutineContext().ensureActive()
                 logcat(LogPriority.ERROR, e) { "Migration search failed for ${manga.title}" }
                 hide = false
@@ -174,7 +179,7 @@ class MigrationRunner(
             }
             SearchResult(match, incomplete)
         }
-        result.match?.let { fetchMissingCover(it.target.mangaId) }
+        result.match?.let { fetchMissingCover(it.target.mangaId, gate) }
         return result
     }
 
@@ -204,12 +209,9 @@ class MigrationRunner(
                 if (failure != null && category == UpdateFailureCategory.HTTP_429) throw failure
                 // Chapters known from before are good enough to compare, but not to migrate with
                 val match = target.toMatch(chaptersFetched = failure == null)
-                if (match.chapters.chapterCount > 0) {
-                    SearchResult(match)
-                } else {
-                    val isEmpty = failure == null || category == UpdateFailureCategory.NO_CHAPTERS
-                    SearchResult(match = null, incomplete = !isEmpty)
-                }
+                if (match.chapters.chapterCount > 0) return@withTimeout SearchResult(match)
+                if (failure != null && category != UpdateFailureCategory.NO_CHAPTERS) throw failure
+                SearchResult(match = null)
             }
         }
         return when (answer) {
@@ -219,7 +221,9 @@ class MigrationRunner(
     }
 
     private suspend fun fetchPicked(mangaId: Long, gate: MigrationSourceGate): SearchResult {
-        val target = getManga.await(mangaId) ?: return SearchResult(match = null)
+        val target = getManga.await(mangaId)
+        currentCoroutineContext().ensureActive()
+        if (target == null) return SearchResult(match = null)
         return when (fetchChapters(target, gate)) {
             is Answer.Success -> SearchResult(target.toMatch(chaptersFetched = true))
             Answer.Failed -> SearchResult(match = null)
@@ -233,16 +237,14 @@ class MigrationRunner(
         }
     }
 
-    private suspend fun fetchMissingCover(mangaId: Long) {
+    private suspend fun fetchMissingCover(mangaId: Long, gate: MigrationSourceGate) {
         val target = getManga.await(mangaId) ?: return
         if (target.thumbnailUrl != null) return
-        try {
+        gate.query(target.source) {
             withTimeout(SOURCE_TIMEOUT) {
                 updateMangaFromRemote(target, fetchDetails = true, manualFetch = true).getOrThrow()
             }
-        } catch (e: Exception) {
-            currentCoroutineContext().ensureActive()
-            logcat(LogPriority.WARN, e) { "Failed to fetch the cover of ${target.title}" }
+            Unit
         }
     }
 
@@ -271,12 +273,18 @@ class MigrationRunner(
             return queue.finishMigration(entry.mangaId, MigrationOutcome.FAILED)
         }
 
-        openReaders.runIfClosed(setOf(entry.mangaId, target.mangaId)) {
-            // Cancelling takes effect before or after this title, never halfway
-            withContext(NonCancellable) {
-                if (!queue.startMigration(entry)) return@withContext
-                queue.finishMigration(entry.mangaId, migrate(entry, target, wasInterrupted))
+        // Cancelling takes effect before or after this title, never halfway
+        withContext(NonCancellable) {
+            var outcome: MigrationOutcome? = null
+            openReaders.runIfClosed(setOf(entry.mangaId, target.mangaId)) {
+                if (queue.startMigration(entry)) outcome = migrate(entry, target, wasInterrupted)
             }
+            // The reader doesn't have to wait for the storage
+            val removeDownloads = MigrationFlag.REMOVE_DOWNLOAD in MigrationFlag.fromBit(entry.flags)
+            if (removeDownloads && outcome == MigrationOutcome.MOVED) {
+                getManga.await(entry.mangaId)?.let { migrateManga.deleteDownloads(it) }
+            }
+            outcome?.let { queue.finishMigration(entry.mangaId, it) }
         }
     }
 
@@ -287,14 +295,20 @@ class MigrationRunner(
     ): MigrationOutcome {
         val current = getManga.await(entry.mangaId) ?: return MigrationOutcome.DROPPED
         val targetManga = getManga.await(target.mangaId) ?: return MigrationOutcome.TARGET_GONE
-        // Out of the library halfway means it was already switched, and only the rest is missing
-        if (entry.replace && !current.favorite && !wasInterrupted) return MigrationOutcome.DROPPED
+        // The downloads are deleted by the caller
+        val flags = MigrationFlag.fromBit(entry.flags) - MigrationFlag.REMOVE_DOWNLOAD
+        if (entry.replace && !current.favorite) {
+            if (!wasInterrupted) return MigrationOutcome.DROPPED
+            // Out of the library halfway means it was already switched
+            migrateManga.finish(current, targetManga, flags)
+            return MigrationOutcome.MOVED
+        }
 
         val isMigrated = migrateManga(
             current = current,
             target = targetManga,
             replace = entry.replace,
-            flags = MigrationFlag.fromBit(entry.flags),
+            flags = flags,
             fetchChapters = false,
         )
         return if (isMigrated) MigrationOutcome.MOVED else MigrationOutcome.FAILED

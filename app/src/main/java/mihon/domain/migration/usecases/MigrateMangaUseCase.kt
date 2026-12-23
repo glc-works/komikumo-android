@@ -25,6 +25,7 @@ import mihon.sync.migration.ChapterMigrationMatcher
 import mihon.sync.model.MigratedChapterState
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.history.model.HistoryUpdate
@@ -36,6 +37,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 @Inject
 class MigrateMangaUseCase(
@@ -61,6 +63,7 @@ class MigrateMangaUseCase(
     private val enhancedServices by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
 
     // FORK -->
+
     /**
      * Copies everything to [target] first and switches the library entry last, in one transaction, so a failure leaves
      * [current] as it was. Running it again after an interrupted run finishes the same migration.
@@ -85,6 +88,10 @@ class MigrateMangaUseCase(
             withContext(NonCancellable) {
                 migrate(current, currentSource, target, targetSource, replace, flags)
             }
+            if (MigrationFlag.REMOVE_DOWNLOAD in flags) {
+                // Not awaited, so a slow storage delete doesn't hold up the migration
+                scope.launch { deleteDownloads(current) }
+            }
             true
         } catch (e: CancellationException) {
             throw e
@@ -96,6 +103,31 @@ class MigrateMangaUseCase(
         }
     }
 
+    /**
+     * Does what an interrupted run had left to do after it switched the library entry. Nothing is copied again, as
+     * [target] may have been read since.
+     */
+    suspend fun finish(current: Manga, target: Manga, flags: Set<MigrationFlag>) = withContext(NonCancellable) {
+        // Taken out of the library again since
+        val favoriteAt = target.favoriteAt ?: return@withContext
+        afterSwitch(current, target, replace = true, flags, favoriteAt) {
+            val categories = if (MigrationFlag.CATEGORY in flags) getCategories.await(current.id) else emptyList()
+            val chapters = if (MigrationFlag.CHAPTER in flags) planChapters(current, target).states else emptyList()
+            Copied(categories.names(), chapters)
+        }
+    }
+
+    suspend fun deleteDownloads(manga: Manga) {
+        try {
+            val source = sourceManager.get(manga.source) ?: return
+            downloadManager.deleteManga(manga, source)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Failed to delete the downloads of ${manga.title}" }
+        }
+    }
+
     private suspend fun migrate(
         current: Manga,
         currentSource: Source?,
@@ -104,23 +136,21 @@ class MigrateMangaUseCase(
         replace: Boolean,
         flags: Set<MigrationFlag>,
     ) {
-        val migratedChapterStates = mutableListOf<MigratedChapterState>()
+        var migratedChapterStates: List<MigratedChapterState> = emptyList()
         var migratedCategoryNames: List<String> = emptyList()
-        // The current entry has already left the library when an interrupted migration is finished
-        val libraryFavoriteAt = if (replace) current.favoriteAt ?: target.favoriteAt else null
-        val targetFavoriteAt = libraryFavoriteAt ?: Clock.System.now()
+        val targetFavoriteAt = current.favoriteAt?.takeIf { replace } ?: Clock.System.now()
 
         // Suppress individual repository outbox ops so migration publishes one atomic MANGA_MIGRATED event.
         SyncApplyContext.suppress {
             // Update chapters read, lastPageRead, bookmark, dateFetch, and reading history
             if (MigrationFlag.CHAPTER in flags) {
-                migratedChapterStates += migrateChapters(current, target)
+                migratedChapterStates = migrateChapters(current, target)
             }
 
             // Update categories
             if (MigrationFlag.CATEGORY in flags) {
                 val categories = getCategories.await(current.id)
-                migratedCategoryNames = categories.filterNot { it.isSystemCategory }.map { it.name }
+                migratedCategoryNames = categories.names()
                 mangaRepository.setMangaCategories(target.id, categories.map { it.id })
             }
 
@@ -174,27 +204,57 @@ class MigrateMangaUseCase(
             }
         }
 
-        syncEventRecorder.recordMangaMigrated(
-            oldManga = current,
-            newManga = target,
-            replaceOld = replace,
-            categoryNames = migratedCategoryNames,
-            migratedChapters = migratedChapterStates,
-            favoriteAtMs = targetFavoriteAt.toEpochMilliseconds(),
-        )
-
-        if (replace && MigrationFlag.CHAPTER in flags) {
-            SyncApplyContext.suppress { historyRepository.resetHistoryByMangaId(current.id) }
-        }
-
-        // Delete downloaded
-        if (MigrationFlag.REMOVE_DOWNLOAD in flags && currentSource != null) {
-            // Not awaited, so a slow storage delete doesn't hold up the migration
-            scope.launch { downloadManager.deleteManga(current, currentSource) }
+        afterSwitch(current, target, replace, flags, targetFavoriteAt) {
+            Copied(migratedCategoryNames, migratedChapterStates)
         }
     }
 
+    /**
+     * The title has moved by now, so a failure in here is only logged. Must not be cancellable.
+     */
+    private suspend fun afterSwitch(
+        current: Manga,
+        target: Manga,
+        replace: Boolean,
+        flags: Set<MigrationFlag>,
+        favoriteAt: Instant,
+        copied: suspend () -> Copied,
+    ) {
+        try {
+            val (categoryNames, chapters) = copied()
+            syncEventRecorder.recordMangaMigrated(
+                oldManga = current,
+                newManga = target,
+                replaceOld = replace,
+                categoryNames = categoryNames,
+                migratedChapters = chapters,
+                favoriteAtMs = favoriteAt.toEpochMilliseconds(),
+            )
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Failed to sync the migration of ${current.title}" }
+        }
+
+        if (replace && MigrationFlag.CHAPTER in flags) {
+            try {
+                SyncApplyContext.suppress { historyRepository.resetHistoryByMangaId(current.id) }
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to reset the history of ${current.title}" }
+            }
+        }
+    }
+
+    private fun List<Category>.names() = filterNot { it.isSystemCategory }.map { it.name }
+
     private suspend fun migrateChapters(current: Manga, target: Manga): List<MigratedChapterState> {
+        val plan = planChapters(current, target)
+        if (plan.chapterUpdates.isNotEmpty()) {
+            chapterRepository.updateAll(plan.chapterUpdates)
+        }
+        migrateHistory(target.id, plan.historyUpdates)
+        return plan.states
+    }
+
+    private suspend fun planChapters(current: Manga, target: Manga): ChapterPlan {
         val prevMangaChapters = chapterRepository.getChapterByMangaId(current.id)
         val mangaChapters = chapterRepository.getChapterByMangaId(target.id)
         val prevHistoryByChapterId = historyRepository.getHistoryByMangaId(current.id)
@@ -252,11 +312,7 @@ class MigrateMangaUseCase(
             }
         }
 
-        if (chapterUpdates.isNotEmpty()) {
-            chapterRepository.updateAll(chapterUpdates)
-        }
-        migrateHistory(target.id, historyUpdates)
-        return migratedChapterStates
+        return ChapterPlan(chapterUpdates, historyUpdates, migratedChapterStates)
     }
 
     private suspend fun migrateHistory(targetId: Long, historyUpdates: List<HistoryUpdate>) {
@@ -275,5 +331,13 @@ class MigrateMangaUseCase(
             history != null && history.readAt == it.readAt && history.readDuration >= it.sessionReadDuration
         }
     }
+
+    private data class Copied(val categoryNames: List<String>, val chapters: List<MigratedChapterState>)
+
+    private class ChapterPlan(
+        val chapterUpdates: List<ChapterUpdate>,
+        val historyUpdates: List<HistoryUpdate>,
+        val states: List<MigratedChapterState>,
+    )
     // <-- FORK
 }

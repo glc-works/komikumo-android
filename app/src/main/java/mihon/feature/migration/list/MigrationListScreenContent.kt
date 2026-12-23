@@ -88,6 +88,8 @@ fun MigrationListScreenContent(
     onItemClick: (Manga) -> Unit,
     onSearchManually: (MigratingManga) -> Unit,
     onSkip: (Long) -> Unit,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
     onSkipAllNotFound: () -> Unit,
     onMigrate: (Long) -> Unit,
     onCopy: (Long) -> Unit,
@@ -159,7 +161,7 @@ fun MigrationListScreenContent(
         },
     ) { contentPadding ->
         FastScrollLazyColumn(contentPadding = contentPadding + topSmallPaddingValues) {
-            if (items.size > 1) {
+            if (items.size > 1 || canRetry) {
                 item(key = "migration_filter_strip") {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -226,6 +228,14 @@ fun MigrationListScreenContent(
                                             ),
                                         )
                                     },
+                                )
+                            }
+                        }
+                        if (canRetry) {
+                            item(key = "retry_incomplete") {
+                                AssistChip(
+                                    onClick = onRetry,
+                                    label = { Text(stringResource(MR.strings.action_retry)) },
                                 )
                             }
                         }

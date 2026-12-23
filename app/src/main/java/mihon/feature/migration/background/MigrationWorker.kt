@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
+import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +57,7 @@ class MigrationWorker(private val context: Context, workerParams: WorkerParamete
                             delay(PROGRESS_INTERVAL)
                         }
                     }
-                    runner.run()
+                    runner.run(MigrationSourceGate(isOnline = context::isOnline))
                     progress.cancel()
                 }
                 notifier.showFinished(queue.current())
@@ -65,6 +66,9 @@ class MigrationWorker(private val context: Context, workerParams: WorkerParamete
             Result.success()
         } catch (e: CancellationException) {
             throw e
+        } catch (_: MigrationSourceGate.OfflineException) {
+            // Goes on where it was once the network is back
+            Result.retry()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             Result.failure()

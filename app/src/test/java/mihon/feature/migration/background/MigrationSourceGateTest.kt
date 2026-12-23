@@ -11,15 +11,19 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
 import kotlinx.coroutines.yield
 import mihon.feature.migration.background.MigrationSourceGate.Answer
+import mihon.feature.migration.background.MigrationSourceGate.OfflineException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MigrationSourceGateTest {
 
     private var requests = 0
+    private var isOnline = true
 
     @Test
     fun `rests after a 429 and then asks again`() = runTest {
@@ -100,9 +104,27 @@ class MigrationSourceGateTest {
         assertEquals(1, requests)
     }
 
-    private fun TestScope.gate() = MigrationSourceGate(testTimeSource)
+    @Test
+    fun `an extension that doesn't fit the app counts as a failed request`() = runTest {
+        assertEquals(Answer.Failed, gate().fail(SOURCE, NoSuchMethodError("getSearchManga")))
+    }
 
-    private suspend fun MigrationSourceGate.fail(sourceId: Long, error: Exception): Answer<String> {
+    @Test
+    fun `doesn't blame the source while the network is gone`() = runTest {
+        val gate = gate()
+        isOnline = false
+        repeat(10) {
+            assertThrows<OfflineException> { gate.fail(SOURCE, UnknownHostException()) }
+        }
+
+        isOnline = true
+
+        assertEquals(Answer.Success("found"), gate.query(SOURCE) { "found" })
+    }
+
+    private fun TestScope.gate() = MigrationSourceGate(isOnline = { isOnline }, timeSource = testTimeSource)
+
+    private suspend fun MigrationSourceGate.fail(sourceId: Long, error: Throwable): Answer<String> {
         return query(sourceId) {
             requests++
             throw error

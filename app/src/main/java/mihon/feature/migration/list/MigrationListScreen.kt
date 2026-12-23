@@ -54,6 +54,8 @@ fun MigrationListScreen() {
             navigator.push(MigrateSearchRoute(migrationItem.manga.id))
         },
         onSkip = { viewModel.removeManga(it) },
+        canRetry = state.canRetry,
+        onRetry = viewModel::retryIncomplete,
         onSkipAllNotFound = viewModel::skipAllNotFound,
         onMigrate = { viewModel.migrateNow(mangaId = it, replace = true) },
         onCopy = { viewModel.migrateNow(mangaId = it, replace = false) },

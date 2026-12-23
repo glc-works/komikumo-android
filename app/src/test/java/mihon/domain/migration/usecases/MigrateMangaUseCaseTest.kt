@@ -70,6 +70,7 @@ class MigrateMangaUseCaseTest {
         }
         coEvery { resetHistoryByMangaId(current.id) } answers { steps += "reset history" }
     }
+    private val syncEventRecorder = mockk<SyncEventRecorder>(relaxed = true)
     private val downloadManager = mockk<DownloadManager> {
         coEvery { deleteManga(any(), any()) } answers { steps += "delete downloads" }
     }
@@ -124,6 +125,38 @@ class MigrateMangaUseCaseTest {
     }
 
     @Test
+    fun `has moved the title even if something after the switch fails`() = runTest {
+        coEvery { syncEventRecorder.recordMangaMigrated(any(), any(), any(), any(), any(), any()) } throws Exception()
+
+        assertTrue(migrate())
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("chapters", "history", "categories", "switch", "reset history", "delete downloads"),
+            steps,
+        )
+    }
+
+    @Test
+    fun `finishing an interrupted migration copies nothing again`() = runTest {
+        val switched = target.copy(favoriteAt = current.favoriteAt)
+
+        useCase().finish(current.copy(favoriteAt = null), switched, FLAGS)
+
+        assertEquals(listOf("reset history"), steps)
+        coVerify(exactly = 1) {
+            syncEventRecorder.recordMangaMigrated(
+                oldManga = any(),
+                newManga = switched,
+                replaceOld = true,
+                categoryNames = any(),
+                migratedChapters = match { it.single().read },
+                favoriteAtMs = 1_000,
+            )
+        }
+    }
+
+    @Test
     fun `copying keeps the original with its history and downloads`() = runTest {
         assertTrue(migrate(replace = false, flags = FLAGS - MigrationFlag.REMOVE_DOWNLOAD))
         advanceUntilIdle()
@@ -142,9 +175,11 @@ class MigrateMangaUseCaseTest {
     private suspend fun TestScope.migrate(
         replace: Boolean = true,
         flags: Set<MigrationFlag> = FLAGS,
-    ): Boolean {
+    ): Boolean = useCase().invoke(current, target, replace, flags, fetchChapters = false)
+
+    private fun TestScope.useCase(): MigrateMangaUseCase {
         val source = mockk<Source>()
-        val migrateManga = MigrateMangaUseCase(
+        return MigrateMangaUseCase(
             scope = this,
             sourcePreferences = mockk(),
             trackerManager = mockk<TrackerManager> { every { trackers } returns emptyList() },
@@ -159,9 +194,8 @@ class MigrateMangaUseCaseTest {
             chapterRepository = chapterRepository,
             mangaRepository = mangaRepository,
             historyRepository = historyRepository,
-            syncEventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            syncEventRecorder = syncEventRecorder,
         )
-        return migrateManga(current, target, replace, flags, fetchChapters = false)
     }
 
     private fun chapter(id: Long, mangaId: Long, read: Boolean) = Chapter.create().copy(

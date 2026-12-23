@@ -96,6 +96,7 @@ class MigrationListViewModel(
                 MigrationEntry.State.MIGRATING -> Status.MIGRATING
                 else -> if (failed) Status.FAILED else Status.IDLE
             },
+            incomplete = state == MigrationEntry.State.NOT_FOUND && incomplete,
         )
     }
 
@@ -128,6 +129,13 @@ class MigrationListViewModel(
     fun skipAllNotFound() {
         viewModelScope.launch {
             queue.remove(state.value.items.filter { it.searchResult == SearchResult.NotFound }.map { it.manga.id })
+        }
+    }
+
+    fun retryIncomplete() {
+        viewModelScope.launch {
+            queue.retry(state.value.items.filter { it.incomplete }.map { it.manga.id })
+            MigrationWorker.start(context.workManager)
         }
     }
 
@@ -207,6 +215,7 @@ class MigrationListViewModel(
         val matchedCount: Int = items.count { it.searchResult is SearchResult.Success }
         val notFoundCount: Int = items.count { it.searchResult == SearchResult.NotFound }
         val searchingCount: Int = items.count { it.searchResult == SearchResult.Searching }
+        val canRetry: Boolean = searchingCount == 0 && items.any { it.incomplete }
         val finishedCount: Int = items.size - searchingCount
         val canMigrate: Boolean = items.any { !it.isConfirmed && it.searchResult is SearchResult.Success }
     }

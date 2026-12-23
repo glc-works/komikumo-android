@@ -11,6 +11,8 @@ data class MigratingManga(
     val source: String,
     val searchResult: SearchResult,
     val status: Status,
+    /** Some source gave no answer, so searching again may help. */
+    val incomplete: Boolean,
 ) {
     /** Confirmed, so the background migration takes care of it. */
     val isConfirmed: Boolean

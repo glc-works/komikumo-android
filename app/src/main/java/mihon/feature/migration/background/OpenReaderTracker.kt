@@ -26,7 +26,7 @@ class OpenReaderTracker {
         get() = readers.value.values.toSet()
 
     /**
-     * Waits for a running migration of [mangaId], then registers [reader] until [onClosed].
+     * Waits for the title being migrated right now, then registers [reader] until [onClosed].
      */
     suspend fun onOpened(reader: Any, mangaId: Long) = mutex.withLock {
         // A reader that was closed while waiting has already unregistered

@@ -16,8 +16,12 @@ import kotlin.time.TimeSource
 /**
  * Backs off from sources that push back during one run of the migration. A source that answers 429 rests, longer each
  * time, and one that keeps refusing or doesn't answer is left alone until the next run.
+ *
+ * @param isOnline a failure while this is false says nothing about the source, and ends the run with an
+ * [OfflineException].
  */
 class MigrationSourceGate(
+    private val isOnline: () -> Boolean = { true },
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val sources = ConcurrentHashMap<Long, SourceState>()
@@ -35,9 +39,11 @@ class MigrationSourceGate(
                 val result = request()
                 source.onSuccess(startedAt)
                 return Answer.Success(result)
-            } catch (e: Exception) {
-                // Still active, so a cancellation came from the source itself
+            } catch (e: Throwable) {
+                // Still active, so a cancellation came from the source itself. An extension that doesn't fit this app
+                // version throws an Error.
                 currentCoroutineContext().ensureActive()
+                if (!isOnline()) throw OfflineException(e)
                 logcat(LogPriority.WARN, e) { "Migration request to source $sourceId failed" }
                 val category = if (e is TimeoutCancellationException) {
                     UpdateFailureCategory.TIMEOUT
@@ -106,6 +112,8 @@ class MigrationSourceGate(
         data class Success<T : Any>(val value: T) : Answer<T>
         data object Failed : Answer<Nothing>
     }
+
+    class OfflineException(cause: Throwable) : Exception(cause)
 
     companion object {
         private val RESTS = listOf(1.minutes, 5.minutes)
