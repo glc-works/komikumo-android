@@ -358,7 +358,7 @@ class SharedListManager(
         if (!msyncCloudClient.isEnabled() || !msyncCloudClient.hasAuthToken()) return
         val profileState = profileManager.state.value
         val activeProfile = profileState.activeProfile
-        if (activeProfile.isHidden || activeProfile.isNsfwVault) return
+        if (!activeProfile.allowsCommunityCatalog) return
         if (!isSyncingStandard.compareAndSet(false, true)) return
 
         try {

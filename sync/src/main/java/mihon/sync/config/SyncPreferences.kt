@@ -41,7 +41,8 @@ class SyncPreferences(
 
     val syncPortableRepos = preferenceStore.getBoolean("sync_portable_repos", true)
 
-    val communityCatalogEnabled = preferenceStore.getBoolean("sync_community_catalog_enabled", true)
+    /** Off until the person says yes in onboarding or settings. See [keepCommunityCatalogForExistingInstall]. */
+    val communityCatalogEnabled = preferenceStore.getBoolean(COMMUNITY_CATALOG_ENABLED_KEY, false)
 
     val msyncCloudBaseUrl = preferenceStore.getString("sync_msync_cloud_base_url", DEFAULT_MSYNC_CLOUD_URL)
 
@@ -70,7 +71,13 @@ class SyncPreferences(
     val pendingOidcState = preferenceStore.getString("sync_oidc_pending_state", "")
     val pendingOidcVerifier = preferenceStore.getString("sync_oidc_pending_verifier", "")
 
+    /** Installs that finished onboarding before the question existed keep the default they had, which was on. */
+    fun keepCommunityCatalogForExistingInstall(onboardingFinished: Boolean) {
+        if (onboardingFinished && !communityCatalogEnabled.isSet()) communityCatalogEnabled.set(true)
+    }
+
     companion object {
+        const val COMMUNITY_CATALOG_ENABLED_KEY = "sync_community_catalog_enabled"
         val DEFAULT_PREFIX: String = mihon.sync.BuildConfig.GLC_REMOTE_PREFIX
         val DEFAULT_GLC_ISSUER: String = mihon.sync.BuildConfig.GLC_OIDC_ISSUER
         val DEFAULT_GLC_PANEL_URL: String = mihon.sync.BuildConfig.GLC_PANEL_URL

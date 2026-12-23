@@ -308,7 +308,7 @@
     <string name="sync_portable_repos_title">مزامنة مستودعات الإضافات المحمولة وWASM</string>
     <string name="sync_portable_repos_summary">إبقاء مستودعات إضافات بدون APK وWASM (.aix) المشترك بها متزامنة عبر أجهزتك</string>
     <string name="sync_community_catalog_title">التوحيد الذكي وفهرس المجتمع (msync-cloud)</string>
-    <string name="sync_community_catalog_summary">توحيد ثنائي الاتجاه للعناوين، وربط التكرارات عبر المصادر، والتقييمات، ونقاشات الفصول مع وسم الحرق (تبقى الخزنة ومحتوى NSFW محليًا بنسبة 100%)</string>
+    <string name="sync_community_catalog_summary">يطابق السلسلة نفسها بين المصادر ويعرض التقييمات وتعليقات الفصول. يرسل تفاصيل العناوين في مكتبتك إلى خادمنا. لا تُرسل العناوين الموسومة للبالغين ولا الملفات الشخصية المخفية أو المقفلة أو الخزنة.</string>
     <string name="manga_fallback_sources_title">المصدر البديل (%1$s)</string>
     <string name="manga_fallback_sources_action">فتح المصدر البديل</string>
     <string name="community_section_title">المجتمع</string>
@@ -327,7 +327,7 @@
     <string name="community_filter_chapter_action">تصفية الفصل</string>
     <string name="community_clear_action">مسح</string>
     <string name="community_optin_title">تقييمات المجتمع ونقاشات الفصول</string>
-    <string name="community_optin_summary">اعرض التعليقات الآمنة من الحرق والتقييمات عبر المصادر (لا يتم استضافة أي فصول، ومُعطّل في الخزنة الخاصة).</string>
+    <string name="community_optin_summary">اعرض التعليقات الآمنة من الحرق والتقييمات من كل المصادر. يؤدي هذا أيضاً إلى تشغيل Smart Library Normalization، التي ترسل تفاصيل العناوين في مكتبتك إلى خادمنا.</string>
     <string name="community_optin_enable">تفعيل المجتمع</string>
     <string name="community_sort_new">الأحدث</string>
     <string name="community_sort_top">الأفضل</string>
@@ -757,6 +757,15 @@
     <string name="stats_most_read_progress">%1$d / %2$d فصل</string>
     <string name="onboarding_step_progress">الخطوة %1$d من %2$d · %3$s</string>
     <string name="onboarding_step_theme">المظهر</string>
+    <string name="onboarding_step_normalize">مطابقة العناوين</string>
+    <string name="onboarding_normalize_title">هل تساعدنا في توحيد العناوين؟</string>
+    <string name="onboarding_normalize_why">كثيراً ما يختلف اسم السلسلة نفسها بين المصادر واللغات. تطابق ميزة Smart Library Normalization بينها، والتفاصيل التي ترسلها تساعدنا في بناء هذه الخدمة.</string>
+    <string name="onboarding_normalize_what">إذا وافقت، تصلنا تفاصيل العناوين في مكتبتك، مثل العنوان والمؤلف والوصف ورابط الغلاف والوسوم وقائمة الفصول ومعرّفات المصادر وخدمات التتبع.</string>
+    <string name="onboarding_normalize_stored">تُحفظ هذه التفاصيل بدون اسمك أو حسابك، وقد تظهر العناوين في فهرسنا العام. لا تُرسل العناوين الموسومة للبالغين ولا الملفات الشخصية المخفية أو المقفلة أو الخزنة. إذا سجّلت الدخول، تُحفظ قوائم فئاتك أيضاً في حسابك بشكل خاص.</string>
+    <string name="onboarding_normalize_freedom">لا يهمنا ما تقرؤه، فهذه حريتك. إذا رفضت، فلن ترسل هذه الميزة أي شيء. يمكنك تغيير إجابتك في أي وقت من إعدادات المزامنة السحابية.</string>
+    <string name="onboarding_normalize_yes">نعم، سأساعد</string>
+    <string name="onboarding_normalize_no">لا، شكراً</string>
+    <string name="onboarding_normalize_privacy">سياسة الخصوصية</string>
     <string name="onboarding_step_storage">التخزين (اختياري)</string>
     <string name="onboarding_step_permissions">الأذونات (اختياري)</string>
     <string name="onboarding_step_get_started">المزامنة والمصادر</string>

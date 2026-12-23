@@ -308,7 +308,7 @@
     <string name="sync_portable_repos_title">同步可攜式與 WASM 外掛來源庫</string>
     <string name="sync_portable_repos_summary">跨裝置保持已訂閱的非 APK 與 WASM（.aix）外掛來源庫同步</string>
     <string name="sync_community_catalog_title">智慧正規化與社群目錄（msync-cloud）</string>
-    <string name="sync_community_catalog_summary">雙向標準名稱正規化、跨來源重複作品錨點、評分與防劇透章節討論（保險庫 / NSFW 維持 100% 本機儲存）</string>
+    <string name="sync_community_catalog_summary">將不同來源中的同一作品對應起來，並顯示評分和章節留言。會將你書庫中作品的資訊傳送到我們的伺服器。標記為成人的作品，以及保險庫、隱藏和已鎖定的個人檔案不會傳送。</string>
     <string name="manga_fallback_sources_title">備用來源（%1$s）</string>
     <string name="manga_fallback_sources_action">開啟備用來源</string>
     <string name="community_section_title">社群</string>
@@ -327,7 +327,7 @@
     <string name="community_filter_chapter_action">篩選話數</string>
     <string name="community_clear_action">清除</string>
     <string name="community_optin_title">社群評分與章節討論</string>
-    <string name="community_optin_summary">查看跨來源的防劇透留言與評分（不託管任何章節內容，且在私密保險庫中停用）。</string>
+    <string name="community_optin_summary">查看各來源的防劇透留言與評分。這也會開啟 Smart Library Normalization，它會將你書庫中作品的資訊傳送到我們的伺服器。</string>
     <string name="community_optin_enable">啟用社群功能</string>
     <string name="community_sort_new">最新</string>
     <string name="community_sort_top">熱門</string>
@@ -757,6 +757,15 @@
     <string name="stats_most_read_progress">%1$d / %2$d 話</string>
     <string name="onboarding_step_progress">步驟 %1$d / %2$d · %3$s</string>
     <string name="onboarding_step_theme">外觀</string>
+    <string name="onboarding_step_normalize">比對作品名稱</string>
+    <string name="onboarding_normalize_title">願意協助我們統一作品名稱嗎？</string>
+    <string name="onboarding_normalize_why">同一部作品在不同來源和語言中往往名稱不同。Smart Library Normalization 會將它們對應起來，你傳送的資訊能協助我們建立這項服務。</string>
+    <string name="onboarding_normalize_what">如果你同意，我們會收到你書庫中作品的資訊，例如標題、作者、簡介、封面連結、標籤、章節列表，以及來源和追蹤服務的 ID。</string>
+    <string name="onboarding_normalize_stored">這些資訊在儲存時不包含你的姓名或帳號，作品可能會出現在我們的公開目錄中。標記為成人的作品，以及保險庫、隱藏和已鎖定的個人檔案不會傳送。如果你登入，你的分類清單也會以私人方式儲存到你的帳號。</string>
+    <string name="onboarding_normalize_freedom">我們不在意你讀什麼，那是你的自由。如果你拒絕，此功能不會傳送任何內容。你可以隨時在雲端同步設定中變更。</string>
+    <string name="onboarding_normalize_yes">好，我來幫忙</string>
+    <string name="onboarding_normalize_no">不用了，謝謝</string>
+    <string name="onboarding_normalize_privacy">隱私權政策</string>
     <string name="onboarding_step_storage">儲存空間（選填）</string>
     <string name="onboarding_step_permissions">權限（選填）</string>
     <string name="onboarding_step_get_started">同步與來源</string>

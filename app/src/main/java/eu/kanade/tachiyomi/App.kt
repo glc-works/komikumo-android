@@ -236,6 +236,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         initializeMigrator()
 
         // FORK -->
+        graph.syncPreferences.keepCommunityCatalogForExistingInstall(
+            onboardingFinished = basePreferences.shownOnboardingFlow.get(),
+        )
         syncProfileScopeHolder.setProvider {
             val profileState = profileManager.state.value
             val active = profileState.activeProfile
