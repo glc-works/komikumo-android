@@ -50,6 +50,7 @@ Read manga, manhwa, manhua, webtoons, and comics across your Android phone, tabl
   - Reading history (`read_at`, `read_duration`) + delete & clear-all tombstones (anti-zombie)
   - Chapter progress (`read`, debounced mid-chapter `last_page_read`, `bookmark`) + LWW conflict protection + lightweight metadata stubs so history renders immediately on new devices
   - Library favorites (+ un-favorite tombstones), Categories, Extension Stores, Portable WASM repos, and Tracker bindings
+  - Which extensions each device has installed, so **Install all missing** (Sources → extension list) can bring them over from the synced repos
 
 ### 2. Smooth Source Migration (`MigrateMangaUseCase`)
 - Migrates **reading history** and mid-chapter **`last_page_read`** alongside read/bookmark flags and fetch dates.

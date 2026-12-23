@@ -56,6 +56,7 @@ import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
 import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.extension.model.ExtensionStore
+import mihon.feature.extension.InstallMissingExtensionsBanner
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Download
@@ -90,6 +91,10 @@ fun ExtensionScreen(
     onOpenExtension: (Extension.Loaded) -> Unit,
     onClickUpdateAll: () -> Unit,
     onRefresh: () -> Unit,
+    // FORK -->
+    missingCount: Int = 0,
+    onInstallMissing: () -> Unit = {},
+    // <-- FORK
 ) {
     val navigator = LocalNavigator.current
 
@@ -138,6 +143,8 @@ fun ExtensionScreen(
                     onTrustExtension = onTrustExtension,
                     onOpenExtension = onOpenExtension,
                     onClickUpdateAll = onClickUpdateAll,
+                    missingCount = missingCount,
+                    onInstallMissing = onInstallMissing,
                 )
             }
         }
@@ -157,6 +164,8 @@ private fun ExtensionContent(
     onTrustExtension: (Extension.NotLoaded) -> Unit,
     onOpenExtension: (Extension.Loaded) -> Unit,
     onClickUpdateAll: () -> Unit,
+    missingCount: Int,
+    onInstallMissing: () -> Unit,
 ) {
     val context = LocalContext.current
     var notLoadedState by remember { mutableStateOf<Extension.NotLoaded?>(null) }
@@ -165,6 +174,13 @@ private fun ExtensionContent(
     FastScrollLazyColumn(
         contentPadding = contentPadding + topSmallPaddingValues,
     ) {
+        // FORK -->
+        if (missingCount > 0 && state.searchQuery.isNullOrEmpty()) {
+            item(key = "extension-install-missing") {
+                InstallMissingExtensionsBanner(count = missingCount, onInstall = onInstallMissing)
+            }
+        }
+        // <-- FORK
         if (!installGranted && state.installer?.requiresSystemPermission == true) {
             item(key = "extension-permissions-warning") {
                 WarningBanner(

@@ -167,6 +167,7 @@ fun SourceAssistantSheet(
     onDismiss: () -> Unit,
     onOpenRepos: () -> Unit,
     onMigrateMangaIds: (List<Long>) -> Unit,
+    onInstallMissing: (() -> Unit)? = null,
 ) {
     AdaptiveSheet(onDismissRequest = onDismiss) {
         Column(
@@ -249,6 +250,18 @@ fun SourceAssistantSheet(
             }
 
             HorizontalDivider()
+
+            if (onInstallMissing != null) {
+                Button(
+                    onClick = {
+                        onDismiss()
+                        onInstallMissing()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(ForkR.string.install_missing_action))
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
