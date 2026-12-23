@@ -535,6 +535,7 @@
     <string name="migration_item_queued">대기 중</string>
     <string name="migration_item_migrating">이전 중…</string>
     <string name="migration_item_failed">실패, 아무것도 이전되지 않음</string>
+    <string name="reader_title_moved">이 작품은 더 이상 서재에 없습니다. 방금 이전되었다면 서재에서 다시 여세요</string>
     <string name="library_duplicates_title">중복 작품 찾기</string>
     <string name="library_duplicates_group_count">중복 그룹 %1$d개</string>
     <string name="library_duplicates_rescan">다시 스캔</string>

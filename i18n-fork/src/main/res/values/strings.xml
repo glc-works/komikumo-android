@@ -536,6 +536,7 @@
     <string name="migration_item_queued">Queued</string>
     <string name="migration_item_migrating">Migrating…</string>
     <string name="migration_item_failed">Failed, nothing was moved</string>
+    <string name="reader_title_moved">This title is no longer in your library. If it was just migrated, open it from there</string>
     <string name="library_duplicates_title">Find duplicates</string>
     <string name="library_duplicates_group_count">%1$d duplicate groups</string>
     <string name="library_duplicates_rescan">Rescan</string>

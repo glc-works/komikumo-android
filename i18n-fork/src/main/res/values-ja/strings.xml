@@ -535,6 +535,7 @@
     <string name="migration_item_queued">待機中</string>
     <string name="migration_item_migrating">移行中…</string>
     <string name="migration_item_failed">失敗しました。何も移行されていません</string>
+    <string name="reader_title_moved">この作品はライブラリにありません。移行した直後の場合は、ライブラリから開き直してください</string>
     <string name="library_duplicates_title">重複を検索</string>
     <string name="library_duplicates_group_count">%1$d 件の重複グループ</string>
     <string name="library_duplicates_rescan">再スキャン</string>

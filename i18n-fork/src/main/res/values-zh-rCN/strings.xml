@@ -535,6 +535,7 @@
     <string name="migration_item_queued">排队中</string>
     <string name="migration_item_migrating">正在迁移…</string>
     <string name="migration_item_failed">失败，未移动任何内容</string>
+    <string name="reader_title_moved">该作品已不在书架中。如果刚刚迁移，请从书架重新打开</string>
     <string name="library_duplicates_title">查找重复作品</string>
     <string name="library_duplicates_group_count">发现 %1$d 组重复作品</string>
     <string name="library_duplicates_rescan">重新扫描</string>

@@ -535,6 +535,7 @@
     <string name="migration_item_queued">Dalam antrean</string>
     <string name="migration_item_migrating">Memigrasikan…</string>
     <string name="migration_item_failed">Gagal, tidak ada yang dipindahkan</string>
+    <string name="reader_title_moved">Judul ini sudah tidak ada di perpustakaan. Kalau baru dimigrasi, buka lagi dari sana</string>
     <string name="library_duplicates_title">Cari duplikat</string>
     <string name="library_duplicates_group_count">%1$d grup duplikat</string>
     <string name="library_duplicates_rescan">Pindai ulang</string>

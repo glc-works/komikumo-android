@@ -74,6 +74,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
@@ -213,6 +214,7 @@ class ReaderViewModel(
 
     // FORK -->
     private var historyWrite: Job? = null
+    private var trackUpdate: Job? = null
     // <-- FORK
 
     private var chapterToDownload: Download? = null
@@ -350,6 +352,7 @@ class ReaderViewModel(
             // The title may be migrated once its history and progress have been saved
             historyWrite?.join()
             progressWrites.withLock {}
+            withTimeoutOrNull(10.seconds) { trackUpdate?.join() }
             openReaderTracker.onClosed(this@ReaderViewModel)
         }
         // <-- FORK
@@ -372,9 +375,17 @@ class ReaderViewModel(
         withContext(Dispatchers.IO) {
             try {
                 // FORK -->
+                val wasInLibrary = savedState.get<Boolean>("in_library") ?: getManga.await(mangaId)?.favorite
                 openReaderTracker.onOpened(this@ReaderViewModel, mangaId)
                 // <-- FORK
                 var manga = getManga.await(mangaId) ?: error("Requested manga of id $mangaId not found")
+                // FORK -->
+                // Migrated while waiting for it or while the app was closed, so progress made here would be lost
+                if (wasInLibrary == true && !manga.favorite) {
+                    error(context.getString(mihon.i18n.fork.R.string.reader_title_moved))
+                }
+                savedState["in_library"] = manga.favorite
+                // <-- FORK
                 val source = sourceManager.getOrStub(manga.source)
                 incognitoMode = getIncognitoState.await(manga.source)
                 manga = maybeAutoSwitchWebtoonFromMetadata(manga)
@@ -1227,7 +1238,7 @@ class ReaderViewModel(
         val manga = manga ?: return
 
         // Reading the last page and leaving right away is common, so it outlives the reader
-        appScope.launch {
+        trackUpdate = appScope.launch {
             trackChapter.await(context, manga.id, readerChapter.chapter.chapterNumber)
         }
     }
