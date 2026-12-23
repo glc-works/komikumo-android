@@ -9,6 +9,7 @@ import mihon.feature.library.UpdateErrorClassifier
 import mihon.feature.library.UpdateFailureCategory
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -28,10 +29,13 @@ class MigrationSourceGate(
 
     /**
      * Runs [request] once the source isn't resting, and again after a rest if it was rate limited.
+     *
+     * @param canWait false to give up instead of waiting for a rest to end.
      */
-    suspend fun <T : Any> query(sourceId: Long, request: suspend () -> T): Answer<T> {
+    suspend fun <T : Any> query(sourceId: Long, canWait: Boolean = true, request: suspend () -> T): Answer<T> {
         val source = sources.getOrPut(sourceId) { SourceState() }
         repeat(MAX_ATTEMPTS) {
+            if (!canWait && source.remainingRest().isPositive()) return Answer.Failed
             source.awaitRest()
             if (source.isSkipped) return Answer.Failed
             val startedAt = timeSource.markNow()
@@ -51,7 +55,7 @@ class MigrationSourceGate(
                     UpdateErrorClassifier.classify(e)
                 }
                 source.onFailure(category, startedAt)
-                if (category != UpdateFailureCategory.HTTP_429) return Answer.Failed
+                if (category != UpdateFailureCategory.HTTP_429 || !canWait) return Answer.Failed
             }
         }
         return Answer.Failed
@@ -68,9 +72,12 @@ class MigrationSourceGate(
         var isSkipped = false
             private set
 
+        @Synchronized
+        fun remainingRest(): Duration = restUntil?.elapsedNow()?.unaryMinus() ?: Duration.ZERO
+
         suspend fun awaitRest() {
             while (true) {
-                val remaining = synchronized(this) { restUntil?.elapsedNow()?.unaryMinus() } ?: return
+                val remaining = remainingRest()
                 if (!remaining.isPositive()) return
                 delay(remaining)
             }

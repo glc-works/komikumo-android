@@ -164,6 +164,11 @@ class MigrationQueue(
         return updateEntry(entry.mangaId) { if (it == entry) started else it }[entry.mangaId] == started
     }
 
+    /**
+     * Makes sure that nothing but the downloads is left to do for [mangaId] if the app is closed now.
+     */
+    suspend fun markMoved(mangaId: Long) = updateEntry(mangaId) { it.copy(moved = true) }
+
     suspend fun finishMigration(mangaId: Long, outcome: MigrationOutcome) {
         update { session ->
             // Taken back or dropped by the user before it was started

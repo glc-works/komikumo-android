@@ -49,6 +49,20 @@ class MigrationSourceGateTest {
     }
 
     @Test
+    fun `doesn't wait for a rest to end when the request can be skipped`() = runTest {
+        val gate = gate()
+        val request: suspend () -> String = {
+            requests++
+            throw HttpException(429)
+        }
+
+        repeat(2) { assertEquals(Answer.Failed, gate.query(SOURCE, canWait = false, request)) }
+
+        assertEquals(1, requests)
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
     fun `requests made at the same time count as one 429`() = runTest {
         val gate = gate()
 

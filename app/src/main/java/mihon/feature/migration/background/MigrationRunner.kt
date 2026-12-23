@@ -240,7 +240,8 @@ class MigrationRunner(
     private suspend fun fetchMissingCover(mangaId: Long, gate: MigrationSourceGate) {
         val target = getManga.await(mangaId) ?: return
         if (target.thumbnailUrl != null) return
-        gate.query(target.source) {
+        // The match shouldn't have to wait for its cover
+        gate.query(target.source, canWait = false) {
             withTimeout(SOURCE_TIMEOUT) {
                 updateMangaFromRemote(target, fetchDetails = true, manualFetch = true).getOrThrow()
             }
@@ -259,6 +260,7 @@ class MigrationRunner(
     )
 
     private suspend fun migrate(entry: MigrationEntry, gate: MigrationSourceGate) {
+        if (entry.moved) return withContext(NonCancellable) { deleteDownloads(entry) }
         val target = entry.target ?: return queue.finishMigration(entry.mangaId, MigrationOutcome.TARGET_GONE)
         val targetManga = getManga.await(target.mangaId)
         currentCoroutineContext().ensureActive()
@@ -282,10 +284,17 @@ class MigrationRunner(
             // The reader doesn't have to wait for the storage
             val removeDownloads = MigrationFlag.REMOVE_DOWNLOAD in MigrationFlag.fromBit(entry.flags)
             if (removeDownloads && outcome == MigrationOutcome.MOVED) {
-                getManga.await(entry.mangaId)?.let { migrateManga.deleteDownloads(it) }
+                queue.markMoved(entry.mangaId)
+                deleteDownloads(entry)
+            } else {
+                outcome?.let { queue.finishMigration(entry.mangaId, it) }
             }
-            outcome?.let { queue.finishMigration(entry.mangaId, it) }
         }
+    }
+
+    private suspend fun deleteDownloads(entry: MigrationEntry) {
+        getManga.await(entry.mangaId)?.let { migrateManga.deleteDownloads(it) }
+        queue.finishMigration(entry.mangaId, MigrationOutcome.MOVED)
     }
 
     private suspend fun migrate(
@@ -298,8 +307,8 @@ class MigrationRunner(
         // The downloads are deleted by the caller
         val flags = MigrationFlag.fromBit(entry.flags) - MigrationFlag.REMOVE_DOWNLOAD
         if (entry.replace && !current.favorite) {
-            if (!wasInterrupted) return MigrationOutcome.DROPPED
-            // Out of the library halfway means it was already switched
+            // Switching takes one out and puts the other in, otherwise it was the user who took it out
+            if (!wasInterrupted || !targetManga.favorite) return MigrationOutcome.DROPPED
             migrateManga.finish(current, targetManga, flags)
             return MigrationOutcome.MOVED
         }

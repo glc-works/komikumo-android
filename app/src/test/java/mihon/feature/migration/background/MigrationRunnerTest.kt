@@ -126,6 +126,7 @@ class MigrationRunnerTest {
         queue.startMigration(queue.current()[1L]!!)
         // Already switched when the app was closed
         library[1L] = manga(1L, source = OLD_SOURCE, favoriteAt = null)
+        library[TARGET] = manga(TARGET, source = SOURCE, url = TARGET_URL)
 
         val restored = queue()
         runner(restored).run()
@@ -150,6 +151,39 @@ class MigrationRunnerTest {
         assertEquals(listOf(1L to TARGET), migrations)
         assertTrue(finished.isEmpty())
         assertNull(restored.current()[1L])
+    }
+
+    @Test
+    fun `drops a title the user took out of the library before the switch`() = test {
+        val queue = queue()
+        val flags = setOf(MigrationFlag.REMOVE_DOWNLOAD)
+        queue.confirmedMatch(fetchedAt = Clock.System.now(), flags = flags)
+        queue.startMigration(queue.current()[1L]!!)
+        library[1L] = manga(1L, source = OLD_SOURCE, favoriteAt = null)
+
+        val restored = queue()
+        runner(restored).run()
+
+        assertTrue(finished.isEmpty())
+        assertTrue(deletedDownloads.isEmpty())
+        assertNull(restored.current()[1L])
+        assertEquals(0, restored.current().movedCount)
+    }
+
+    @Test
+    fun `only deletes the downloads when the app was closed while doing that`() = test {
+        val queue = queue()
+        queue.confirmedMatch(fetchedAt = Clock.System.now(), flags = setOf(MigrationFlag.REMOVE_DOWNLOAD))
+        queue.startMigration(queue.current()[1L]!!)
+        queue.markMoved(1L)
+
+        val restored = queue()
+        runner(restored).run()
+
+        assertTrue(finished.isEmpty())
+        assertTrue(migrations.isEmpty())
+        assertEquals(listOf(1L), deletedDownloads)
+        assertEquals(1, restored.current().movedCount)
     }
 
     @Test

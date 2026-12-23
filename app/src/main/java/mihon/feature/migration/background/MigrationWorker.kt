@@ -3,6 +3,7 @@ package mihon.feature.migration.background
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -27,6 +28,7 @@ import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.util.system.logcat
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 
 class MigrationWorker(private val context: Context, workerParams: WorkerParameters) :
@@ -101,6 +103,8 @@ class MigrationWorker(private val context: Context, workerParams: WorkerParamete
             val request = OneTimeWorkRequestBuilder<MigrationWorker>()
                 .addTag(TAG)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                // Later work waits for it too, so it shouldn't stay away for long after losing the network a few times
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
                 .build()
             workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }

@@ -48,6 +48,8 @@ data class MigrationEntry(
     val pickedMangaId: Long? = null,
     val replace: Boolean = true,
     val flags: Int = 0,
+    /** Already migrated, only its downloads are still to be deleted. */
+    val moved: Boolean = false,
     /** The last attempt to migrate it failed. */
     val failed: Boolean = false,
     /** Some source gave no answer, so it may still have this title. */
