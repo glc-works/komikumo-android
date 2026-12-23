@@ -143,7 +143,7 @@ class SyncCoordinator(
                 eventRecorder.flushPending(notify = false)
                 if (preferences.autoSyncEnabled.get() &&
                     canRunAutoNetworkWork() &&
-                    syncDb.getPendingOutboxCount() > 0
+                    (syncDb.getPendingOutboxCount() > 0 || engine.hasUnpublishedExtensions())
                 ) {
                     syncNow()
                 }

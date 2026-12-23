@@ -556,15 +556,24 @@ class SyncEngine(
         }
     }
 
+    suspend fun hasUnpublishedExtensions(): Boolean {
+        if (!profileScopeHolder.currentScope().isDefault) return false
+        if (syncDb.getMeta(SyncStateDatabase.META_HEAD_SEQ) == null) return false
+        return isUnpublished(loadInstalledExtensions() ?: return false)
+    }
+
+    private suspend fun isUnpublished(installedExtensions: List<SyncInstalledExtension>): Boolean {
+        val published = syncDb.getMeta(SyncStateDatabase.META_PUBLISHED_EXTENSIONS)
+        return published != json.encodeToString(installedExtensions)
+    }
+
     /** Installing an extension queues no operation, so the push alone would leave the published list stale. */
     private suspend fun publishInstalledExtensionsIfChanged(
         storage: SyncRemoteStorage,
         scope: SyncProfileScope,
         installedExtensions: List<SyncInstalledExtension>?,
     ) {
-        if (installedExtensions == null) return
-        val published = syncDb.getMeta(SyncStateDatabase.META_PUBLISHED_EXTENSIONS)
-        if (published == json.encodeToString(installedExtensions)) return
+        if (installedExtensions == null || !isUnpublished(installedExtensions)) return
         val headSeq = syncDb.getMeta(SyncStateDatabase.META_HEAD_SEQ)?.toLongOrNull() ?: return
 
         writeHead(

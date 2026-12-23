@@ -740,8 +740,11 @@ class SyncEngineEndToEndTest {
             mapOf("dev-a" to listOf(syncedExtension(1), syncedExtension(2)))
 
         val firstHead = remote.head("dev-a")
+        devA.engine.hasUnpublishedExtensions() shouldBe false
         devA.installedExtensions.read = { listOf(syncedExtension(3)) }
+        devA.engine.hasUnpublishedExtensions() shouldBe true
         devA.engine.syncNow(remote).pushedOps shouldBe 0
+        devA.engine.hasUnpublishedExtensions() shouldBe false
         val secondHead = remote.head("dev-a")
         secondHead.copy(updatedAt = 0L, installedExtensions = null) shouldBe
             firstHead.copy(updatedAt = 0L, installedExtensions = null)
