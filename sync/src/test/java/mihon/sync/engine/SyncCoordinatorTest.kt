@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -321,6 +322,75 @@ class SyncCoordinatorTest {
         val result = coordinator.syncNow()
         result.isFailure shouldBe true
         coordinator.status.value.requiresReauth shouldBe true
+        syncDb.close()
+    }
+
+    @Test
+    fun `WebDAV HTTP 403 leads with the status code and does not pair again`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.GLC_DRIVE)
+        }
+        val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
+        val engine = mockk<SyncEngine>()
+        val glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true)
+        coEvery { engine.syncNow(any(), any()) } throws SyncRemoteException("WebDAV PROPFIND failed (403)", 403)
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            syncDb = syncDb,
+            engine = engine,
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = glcAuthClient,
+            scope = backgroundScope,
+        )
+
+        coordinator.syncNow().isFailure shouldBe true
+
+        coordinator.status.value.lastError.orEmpty() shouldStartWith "HTTP 403"
+        coordinator.status.value.requiresReauth shouldBe false
+        coVerify(exactly = 0) { glcAuthClient.pairDriveDevice(any(), any(), any(), any()) }
+
+        syncDb.close()
+    }
+
+    @Test
+    fun `WebDAV HTTP 403 pauses automatic sync until it expires or a manual sync succeeds`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.GLC_DRIVE)
+        }
+        val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
+        val engine = mockk<SyncEngine>()
+        val glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true)
+        coEvery { engine.syncNow(any(), any()) } throws SyncRemoteException("WebDAV PROPFIND failed (403)", 403)
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            syncDb = syncDb,
+            engine = engine,
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = glcAuthClient,
+            scope = backgroundScope,
+        )
+
+        coordinator.syncAutomatically().isFailure shouldBe true
+        coordinator.syncAutomatically().isSuccess shouldBe true
+        coVerify(exactly = 1) { engine.syncNow(any(), any()) }
+        coordinator.status.value.lastError.orEmpty() shouldStartWith "HTTP 403"
+
+        prefs.autoSyncPausedUntilMs.set(System.currentTimeMillis() - 1L)
+        coordinator.syncAutomatically().isFailure shouldBe true
+        coVerify(exactly = 2) { engine.syncNow(any(), any()) }
+
+        coEvery { engine.syncNow(any(), any()) } returns
+            SyncCycleResult(pushedOps = 1, pulledOps = 0, compacted = false)
+        coordinator.syncNow().isSuccess shouldBe true
+        coordinator.syncAutomatically().isSuccess shouldBe true
+        coVerify(exactly = 4) { engine.syncNow(any(), any()) }
+
         syncDb.close()
     }
 }

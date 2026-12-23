@@ -51,6 +51,8 @@ class SyncPreferences(
 
     val lastSyncAtMs = preferenceStore.getLong("sync_last_sync_at_ms", 0L)
 
+    val autoSyncPausedUntilMs = preferenceStore.getLong("sync_auto_paused_until_ms", 0L)
+
     val huaweiBgTipDismissed = preferenceStore.getBoolean("sync_huawei_bg_tip_dismissed", false)
 
     val glcSub = preferenceStore.getString("sync_glc_sub", "")

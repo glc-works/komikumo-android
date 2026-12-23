@@ -133,7 +133,7 @@ class SyncCoordinator(
         val now = System.currentTimeMillis()
         if (now - lastForegroundPullMs < FOREGROUND_PULL_THROTTLE_MS) return
         lastForegroundPullMs = now
-        scope.launch { syncNow() }
+        scope.launch { syncAutomatically() }
     }
 
     fun onAppBackground() {
@@ -145,7 +145,7 @@ class SyncCoordinator(
                     canRunAutoNetworkWork() &&
                     syncDb.getPendingOutboxCount() > 0
                 ) {
-                    syncNow()
+                    syncAutomatically()
                 }
             }.onFailure { e ->
                 logcat(LogPriority.WARN, e) { "Background sync flush failed" }
@@ -173,7 +173,7 @@ class SyncCoordinator(
             delay(PUSH_DEBOUNCE_MS)
             if (canRunAutoNetworkWork()) {
                 // Launch on parent scope so future debounces never cancel an in-flight sync cycle.
-                scope.launch { syncNow() }
+                scope.launch { syncAutomatically() }
             }
         }
     }
@@ -198,6 +198,14 @@ class SyncCoordinator(
     }
 
     suspend fun syncNow(): Result<SyncCycleResult> = runSyncCycle(reseedFirst = false)
+
+    /** Sync that the user didn't ask for right now; does nothing while a refusal by the server is cooling down. */
+    suspend fun syncAutomatically(): Result<SyncCycleResult> {
+        if (isAutoSyncPaused()) {
+            return Result.success(SyncCycleResult(pushedOps = 0, pulledOps = 0, compacted = false))
+        }
+        return syncNow()
+    }
 
     suspend fun forceReseedAndSync(): Result<SyncCycleResult> = runSyncCycle(reseedFirst = true)
 
@@ -281,9 +289,17 @@ class SyncCoordinator(
             val peers = loadPeers()
             val failure = result.exceptionOrNull()
             val needsReauth = isAuthFailure(failure)
+            val refused = !needsReauth && remoteHttpStatus(failure) == 403
+            if (refused) {
+                preferences.autoSyncPausedUntilMs.set(System.currentTimeMillis() + REFUSED_PAUSE_MS)
+            } else if (failure == null) {
+                preferences.autoSyncPausedUntilMs.set(0L)
+            }
             val errorText = failure?.let { e ->
                 if (needsReauth) {
                     "Session expired or revoked (HTTP 401). Sign in again to resume syncing."
+                } else if (refused) {
+                    "HTTP 403: server refused the connection. Automatic sync is paused for up to 1 hour."
                 } else {
                     e.message?.takeIf { it.isNotBlank() }
                         ?: e::class.simpleName?.let { "$it (no details)" }
@@ -527,6 +543,7 @@ class SyncCoordinator(
         preferences.backendType.set(SyncBackendType.NONE)
         preferences.accountLabel.set("")
         preferences.lastSyncAtMs.set(0L)
+        preferences.autoSyncPausedUntilMs.set(0L)
         preferences.glcSub.set("")
         // Preserve custom profile E2E passphrases so reconnecting never uploads private profiles in plaintext.
         credentialStore.clearBackendSecrets()
@@ -655,6 +672,15 @@ class SyncCoordinator(
         return false
     }
 
+    private fun remoteHttpStatus(error: Throwable?): Int? =
+        generateSequence(error) { it.cause }
+            .filterIsInstance<SyncRemoteException>()
+            .firstNotNullOfOrNull { it.httpStatus }
+
+    // The upper bound keeps a clock that was moved back from stretching the pause.
+    private fun isAutoSyncPaused(): Boolean =
+        preferences.autoSyncPausedUntilMs.get() - System.currentTimeMillis() in 1..REFUSED_PAUSE_MS
+
     private fun readBaseStatus(): SyncStatus = SyncStatus(
         backend = preferences.backendType.get(),
         accountLabel = preferences.accountLabel.get(),
@@ -665,5 +691,8 @@ class SyncCoordinator(
         private const val PUSH_DEBOUNCE_MS = 10_000L
         private const val FOREGROUND_PULL_THROTTLE_MS = 120_000L
         private const val SYNC_CYCLE_TIMEOUT_MS = 180_000L
+
+        // SFTPGo answers 403 to a temporarily banned address and lengthens the ban on every further request.
+        private const val REFUSED_PAUSE_MS = 3_600_000L
     }
 }

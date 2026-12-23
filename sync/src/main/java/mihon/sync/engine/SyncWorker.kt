@@ -22,7 +22,7 @@ class SyncWorker(
         val graph = (applicationContext as? GraphProvider<*>)?.graph as? SyncWorkerInjector
             ?: return Result.failure()
         graph.inject(this)
-        return coordinator.syncNow().fold(
+        return coordinator.syncAutomatically().fold(
             onSuccess = { Result.success() },
             onFailure = { Result.retry() },
         )
