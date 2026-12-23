@@ -178,6 +178,16 @@ data class OpFileEntry(
     val count: Int,
 )
 
+/**
+ * An extension loaded on a device. [signatures] ties [pkgName] to its publisher, since any repo can list that name.
+ */
+@Serializable
+data class SyncInstalledExtension(
+    val pkgName: String,
+    val name: String,
+    val signatures: List<String> = emptyList(),
+)
+
 @Serializable
 data class DeviceHead(
     val schemaVersion: Int = SCHEMA_VERSION,
@@ -188,6 +198,8 @@ data class DeviceHead(
     val snapshotFile: String? = null,
     val opFiles: List<OpFileEntry> = emptyList(),
     val updatedAt: Long = 0L,
+    /** Null when the device doesn't report its extensions. Only set on the default profile. */
+    val installedExtensions: List<SyncInstalledExtension>? = null,
 ) {
     companion object {
         const val SCHEMA_VERSION = 1
