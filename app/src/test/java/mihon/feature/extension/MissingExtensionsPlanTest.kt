@@ -116,6 +116,25 @@ class MissingExtensionsPlanTest {
     }
 
     @Test
+    fun `does not wait for an update signed with a key other than the installed extension's`() {
+        val foreignUpdate = available("ext.one", storeB, versionCode = 2, sourceIds = listOf(1))
+        val alternative = available("ext.other", storeB, sourceIds = listOf(1))
+        fun planWith(vararg listings: Extension.Available) = plan(
+            missingSources = listOf(missingSource(1)),
+            installed = listOf(loaded("ext.one")),
+            listings = listings.toList(),
+        )
+
+        val withAlternative = planWith(foreignUpdate, alternative)
+        withAlternative.toInstall shouldContainExactly listOf(alternative)
+        withAlternative.outdated.shouldBeEmpty()
+
+        val withoutAlternative = planWith(foreignUpdate)
+        withoutAlternative.outdated.shouldBeEmpty()
+        withoutAlternative.unavailable shouldContainExactly listOf("Source 1")
+    }
+
+    @Test
     fun `does not call an extension unavailable when another store's build of it gets installed`() {
         val plan = plan(
             missingSources = listOf(missingSource(1)),
