@@ -41,8 +41,11 @@ class SyncPreferences(
 
     val syncPortableRepos = preferenceStore.getBoolean("sync_portable_repos", true)
 
-    /** Off until the person says yes in onboarding or settings. See [keepCommunityCatalogForExistingInstall]. */
-    val communityCatalogEnabled = preferenceStore.getBoolean(COMMUNITY_CATALOG_ENABLED_KEY, false)
+    /** Off until the person says yes, either when asked or in settings. */
+    val communityCatalogEnabled = preferenceStore.getBoolean(COMMUNITY_CATALOG_CONSENT_KEY, false)
+
+    // Used before the question existed, when the feature was on by default and didn't say it sends titles.
+    private val legacyCommunityCatalogEnabled = preferenceStore.getBoolean("sync_community_catalog_enabled", true)
 
     val msyncCloudBaseUrl = preferenceStore.getString("sync_msync_cloud_base_url", DEFAULT_MSYNC_CLOUD_URL)
 
@@ -71,13 +74,12 @@ class SyncPreferences(
     val pendingOidcState = preferenceStore.getString("sync_oidc_pending_state", "")
     val pendingOidcVerifier = preferenceStore.getString("sync_oidc_pending_verifier", "")
 
-    /** Installs that finished onboarding before the question existed keep the default they had, which was on. */
-    fun keepCommunityCatalogForExistingInstall(onboardingFinished: Boolean) {
-        if (onboardingFinished && !communityCatalogEnabled.isSet()) communityCatalogEnabled.set(true)
-    }
+    /** An "off" from before the question existed counts as an answer. An "on" doesn't. */
+    fun needsCommunityCatalogAnswer(): Boolean =
+        !communityCatalogEnabled.isSet() && legacyCommunityCatalogEnabled.get()
 
     companion object {
-        const val COMMUNITY_CATALOG_ENABLED_KEY = "sync_community_catalog_enabled"
+        const val COMMUNITY_CATALOG_CONSENT_KEY = "sync_community_catalog_consent"
         val DEFAULT_PREFIX: String = mihon.sync.BuildConfig.GLC_REMOTE_PREFIX
         val DEFAULT_GLC_ISSUER: String = mihon.sync.BuildConfig.GLC_OIDC_ISSUER
         val DEFAULT_GLC_PANEL_URL: String = mihon.sync.BuildConfig.GLC_PANEL_URL

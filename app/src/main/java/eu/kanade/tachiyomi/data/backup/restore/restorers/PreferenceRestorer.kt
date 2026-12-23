@@ -62,7 +62,7 @@ class PreferenceRestorer(
         val prefs = preferenceStore.getAll()
         toRestore.forEach { (key, value) ->
             // FORK: consent is given on this device, so a backup can't turn it on
-            if (key == SyncPreferences.COMMUNITY_CATALOG_ENABLED_KEY) return@forEach
+            if (key == SyncPreferences.COMMUNITY_CATALOG_CONSENT_KEY) return@forEach
             try {
                 when (value) {
                     is IntPreferenceValue -> {

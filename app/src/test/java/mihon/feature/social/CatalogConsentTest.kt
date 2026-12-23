@@ -19,26 +19,34 @@ import tachiyomi.domain.manga.repository.MangaRepository
 class CatalogConsentTest {
 
     @Test
-    fun `new install stays off until the question is answered`() {
+    fun `without an answer the feature is off and the question is due`() {
         val preferences = SyncPreferences(InMemoryPreferenceStore())
-        preferences.keepCommunityCatalogForExistingInstall(onboardingFinished = false)
-        preferences.communityCatalogEnabled.isSet() shouldBe false
         preferences.communityCatalogEnabled.get() shouldBe false
+        preferences.needsCommunityCatalogAnswer() shouldBe true
     }
 
     @Test
-    fun `existing install stays on without being asked`() {
-        val preferences = SyncPreferences(InMemoryPreferenceStore())
-        preferences.keepCommunityCatalogForExistingInstall(onboardingFinished = true)
-        preferences.communityCatalogEnabled.get() shouldBe true
+    fun `an on from before the question is asked again and sends nothing`() {
+        val preferences = SyncPreferences(storeWithLegacyChoice(true))
+        preferences.communityCatalogEnabled.get() shouldBe false
+        preferences.needsCommunityCatalogAnswer() shouldBe true
     }
 
     @Test
-    fun `a no is never turned back on`() {
-        val preferences = SyncPreferences(InMemoryPreferenceStore())
-        preferences.communityCatalogEnabled.set(false)
-        preferences.keepCommunityCatalogForExistingInstall(onboardingFinished = true)
+    fun `an off from before the question stays off without being asked`() {
+        val preferences = SyncPreferences(storeWithLegacyChoice(false))
         preferences.communityCatalogEnabled.get() shouldBe false
+        preferences.needsCommunityCatalogAnswer() shouldBe false
+    }
+
+    @Test
+    fun `either answer is kept and not asked again`() {
+        for (answer in listOf(true, false)) {
+            val preferences = SyncPreferences(storeWithLegacyChoice(true))
+            preferences.communityCatalogEnabled.set(answer)
+            preferences.communityCatalogEnabled.get() shouldBe answer
+            preferences.needsCommunityCatalogAnswer() shouldBe false
+        }
     }
 
     @Test
@@ -93,6 +101,10 @@ class CatalogConsentTest {
             coVerify(exactly = 0) { client.contributeWorksBatch(any()) }
         }
     }
+
+    private fun storeWithLegacyChoice(enabled: Boolean) = InMemoryPreferenceStore(
+        sequenceOf(InMemoryPreferenceStore.InMemoryPreference("sync_community_catalog_enabled", enabled, true)),
+    )
 
     private fun profile() = ProfileConfig(profileId = "reader", displayName = "Reader")
 }

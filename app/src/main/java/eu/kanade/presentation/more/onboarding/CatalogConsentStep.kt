@@ -22,8 +22,6 @@ internal class CatalogConsentStep : OnboardingStep {
 
     @Composable
     override fun Content() {
-        val uriHandler = LocalUriHandler.current
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -34,21 +32,35 @@ internal class CatalogConsentStep : OnboardingStep {
                 text = stringResource(ForkR.string.onboarding_normalize_title),
                 style = MaterialTheme.typography.titleMedium,
             )
-            listOf(
-                ForkR.string.onboarding_normalize_why,
-                ForkR.string.onboarding_normalize_what,
-                ForkR.string.onboarding_normalize_stored,
-                ForkR.string.onboarding_normalize_freedom,
-            ).forEach { paragraph ->
-                Text(
-                    text = stringResource(paragraph),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            TextButton(onClick = { uriHandler.openUri(Constants.URL_PRIVACY) }) {
-                Text(text = stringResource(ForkR.string.onboarding_normalize_privacy))
-            }
+            Text(
+                text = stringResource(ForkR.string.onboarding_normalize_why),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            CatalogConsentDetails()
+        }
+    }
+}
+
+/** What is sent, how it is stored and how to change the answer. */
+@Composable
+internal fun CatalogConsentDetails() {
+    val uriHandler = LocalUriHandler.current
+
+    Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+        listOf(
+            ForkR.string.onboarding_normalize_what,
+            ForkR.string.onboarding_normalize_stored,
+            ForkR.string.onboarding_normalize_freedom,
+        ).forEach { paragraph ->
+            Text(
+                text = stringResource(paragraph),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = { uriHandler.openUri(Constants.URL_PRIVACY) }) {
+            Text(text = stringResource(ForkR.string.onboarding_normalize_privacy))
         }
     }
 }
