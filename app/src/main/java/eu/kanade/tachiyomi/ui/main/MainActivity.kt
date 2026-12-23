@@ -118,6 +118,7 @@ import mihon.core.navigation.HomeRoute
 import mihon.core.navigation.LocalAssistContentManager
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
+import mihon.core.navigation.MigrationListRoute
 import mihon.core.navigation.Navigator
 import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.NewUpdateRoute
@@ -664,6 +665,13 @@ class MainActivity : BaseActivity() {
                 navigator.popToRoot()
                 TabEvent.More(toDownloads = true)
             }
+            // FORK -->
+            Constants.SHORTCUT_MIGRATION -> {
+                navigator.popToRoot()
+                navigator.push(MigrationListRoute)
+                null
+            }
+            // <-- FORK
             Intent.ACTION_APPLICATION_PREFERENCES -> {
                 navigator.popToRoot()
                 navigator.openSettings(twoPane = resources.configuration.isTabletUi())

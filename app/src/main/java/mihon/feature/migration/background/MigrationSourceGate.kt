@@ -1,0 +1,116 @@
+package mihon.feature.migration.background
+
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import logcat.LogPriority
+import mihon.feature.library.UpdateErrorClassifier
+import mihon.feature.library.UpdateFailureCategory
+import tachiyomi.core.common.util.system.logcat
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+/**
+ * Backs off from sources that push back during one run of the migration. A source that answers 429 rests, longer each
+ * time, and one that keeps refusing or doesn't answer is left alone until the next run.
+ */
+class MigrationSourceGate(
+    private val timeSource: TimeSource = TimeSource.Monotonic,
+) {
+    private val sources = ConcurrentHashMap<Long, SourceState>()
+
+    /**
+     * Runs [request] once the source isn't resting, and again after a rest if it was rate limited.
+     */
+    suspend fun <T : Any> query(sourceId: Long, request: suspend () -> T): Answer<T> {
+        val source = sources.getOrPut(sourceId) { SourceState() }
+        repeat(MAX_ATTEMPTS) {
+            source.awaitRest()
+            if (source.isSkipped) return Answer.Failed
+            val startedAt = timeSource.markNow()
+            try {
+                val result = request()
+                source.onSuccess(startedAt)
+                return Answer.Success(result)
+            } catch (e: Exception) {
+                // Still active, so a cancellation came from the source itself
+                currentCoroutineContext().ensureActive()
+                logcat(LogPriority.WARN, e) { "Migration request to source $sourceId failed" }
+                val category = if (e is TimeoutCancellationException) {
+                    UpdateFailureCategory.TIMEOUT
+                } else {
+                    UpdateErrorClassifier.classify(e)
+                }
+                source.onFailure(category, startedAt)
+                if (category != UpdateFailureCategory.HTTP_429) return Answer.Failed
+            }
+        }
+        return Answer.Failed
+    }
+
+    private inner class SourceState {
+        private var restStartedAt: TimeMark? = null
+        private var restUntil: TimeMark? = null
+        private var rests = 0
+        private var blocks = 0
+        private var timeouts = 0
+
+        @get:Synchronized
+        var isSkipped = false
+            private set
+
+        suspend fun awaitRest() {
+            while (true) {
+                val remaining = synchronized(this) { restUntil?.elapsedNow()?.unaryMinus() } ?: return
+                if (!remaining.isPositive()) return
+                delay(remaining)
+            }
+        }
+
+        @Synchronized
+        fun onSuccess(startedAt: TimeMark) {
+            blocks = 0
+            timeouts = 0
+            if (startedAfterRest(startedAt)) rests = 0
+        }
+
+        @Synchronized
+        fun onFailure(category: UpdateFailureCategory, startedAt: TimeMark) {
+            when (category) {
+                // Requests that were already on their way when the rest began are answered 429 too
+                UpdateFailureCategory.HTTP_429 -> if (startedAfterRest(startedAt)) {
+                    val rest = RESTS.getOrNull(rests++)
+                    if (rest != null) {
+                        restStartedAt = timeSource.markNow()
+                        restUntil = timeSource.markNow() + rest
+                    } else {
+                        isSkipped = true
+                    }
+                }
+                UpdateFailureCategory.CHALLENGE_REQUIRED -> if (++blocks >= MAX_BLOCKS) isSkipped = true
+                UpdateFailureCategory.TIMEOUT -> if (++timeouts >= MAX_TIMEOUTS) isSkipped = true
+                else -> Unit
+            }
+        }
+
+        private fun startedAfterRest(startedAt: TimeMark): Boolean {
+            val restStartedAt = restStartedAt ?: return true
+            return startedAt.elapsedNow() < restStartedAt.elapsedNow()
+        }
+    }
+
+    sealed interface Answer<out T : Any> {
+        data class Success<T : Any>(val value: T) : Answer<T>
+        data object Failed : Answer<Nothing>
+    }
+
+    companion object {
+        private val RESTS = listOf(1.minutes, 5.minutes)
+        private const val MAX_ATTEMPTS = 3
+        private const val MAX_BLOCKS = 3
+        private const val MAX_TIMEOUTS = 6
+    }
+}

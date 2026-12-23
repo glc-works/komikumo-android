@@ -32,12 +32,13 @@ import androidx.work.WorkManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import mihon.app.di.appGraph
+import mihon.feature.migration.background.MigrationWorker
 import mihon.i18n.fork.R as ForkR
 
 private const val SYNC_PILL_REVEAL_DELAY_MS = 1_200L
 
 /**
- * Subtle floating Material 3 status pill shown when Cloud Sync or Library Update is running.
+ * Subtle floating Material 3 status pill shown when Cloud Sync, Library Update or a migration is running.
  */
 @Composable
 fun InAppProgressBanner(
@@ -60,11 +61,18 @@ fun InAppProgressBanner(
             .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING } }
     }
     val isLibraryUpdating by libraryUpdatingFlow.collectAsState(initial = false)
+    val migratingFlow = remember(context) {
+        WorkManager.getInstance(context)
+            .getWorkInfosByTagFlow(MigrationWorker.TAG)
+            .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING } }
+    }
+    val isMigrating by migratingFlow.collectAsState(initial = false)
 
     val message = when {
         showSyncPill && syncStatus.isSyncing -> syncStatus.progressMessage?.takeIf { it.isNotBlank() }
             ?: stringResource(ForkR.string.banner_cloud_syncing)
         isLibraryUpdating -> stringResource(ForkR.string.banner_library_updating)
+        isMigrating -> stringResource(ForkR.string.migration_background_title)
         else -> null
     }
 

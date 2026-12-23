@@ -77,6 +77,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
+import mihon.feature.migration.background.OpenReaderTracker
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -128,6 +129,9 @@ class ReaderViewModel(
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
     private val downloadCache: DownloadCache,
+    // FORK -->
+    private val openReaderTracker: OpenReaderTracker,
+    // <-- FORK
 ) : ViewModel() {
 
     @AssistedFactory
@@ -206,6 +210,10 @@ class ReaderViewModel(
     @Volatile
     private var pendingProgressChapter: ReaderChapter? = null
     private var pendingProgressSave: Job? = null
+
+    // FORK -->
+    private var historyWrite: Job? = null
+    // <-- FORK
 
     private var chapterToDownload: Download? = null
 
@@ -337,6 +345,14 @@ class ReaderViewModel(
                 appScope.launch { downloadManager.addDownloadsToStartOfQueue(listOf(it)) }
             }
         }
+        // FORK -->
+        appScope.launch(Dispatchers.Main.immediate) {
+            // The title may be migrated once its history and progress have been saved
+            historyWrite?.join()
+            progressWrites.withLock {}
+            openReaderTracker.onClosed(this@ReaderViewModel)
+        }
+        // <-- FORK
     }
 
     /**
@@ -355,6 +371,9 @@ class ReaderViewModel(
     private suspend fun init() {
         withContext(Dispatchers.IO) {
             try {
+                // FORK -->
+                openReaderTracker.onOpened(this@ReaderViewModel, mangaId)
+                // <-- FORK
                 var manga = getManga.await(mangaId) ?: error("Requested manga of id $mangaId not found")
                 val source = sourceManager.getOrStub(manga.source)
                 incognitoMode = getIncognitoState.await(manga.source)
@@ -833,7 +852,9 @@ class ReaderViewModel(
      */
     fun saveHistory() {
         // Immediate so the read time is taken when the reader pauses
-        appScope.launch(Dispatchers.Main.immediate) { updateHistory() }
+        // FORK -->
+        historyWrite = appScope.launch(Dispatchers.Main.immediate) { updateHistory() }
+        // <-- FORK
     }
 
     /**
