@@ -818,4 +818,15 @@
     <string name="extension_stores_paste_button">Paste link</string>
     <string name="extension_stores_paste_empty">No valid source link found in clipboard</string>
     <string name="extension_stores_quick_steps">1. Copy a source link\n2. Tap Paste link above\n3. Tap Add to start browsing</string>
+    <string name="pref_app_icon">App icon</string>
+    <string name="pref_app_icon_summary">Choose a Komikumo launcher icon preset</string>
+    <string name="pref_app_icon_applied">App icon updated to %1$s</string>
+    <string name="app_icon_default">Default</string>
+    <string name="app_icon_ink">Ink</string>
+    <string name="app_icon_cream">Cream</string>
+    <string name="app_icon_gold">Gold</string>
+    <string name="app_icon_navy">Navy</string>
+    <string name="app_icon_kumo">Kumo</string>
+    <string name="app_icon_bookworm">Bookworm</string>
+    <string name="app_icon_night">Night</string>
 </resources>

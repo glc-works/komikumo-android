@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import eu.kanade.domain.ui.UiPreferences
@@ -12,9 +14,11 @@ import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.TimeFormat
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.more.settings.widget.AppIconPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
 import eu.kanade.presentation.util.rememberIs24HourSystem
+import eu.kanade.tachiyomi.util.system.AppIconSwitcher
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toJavaLocalDateTime
@@ -42,7 +46,36 @@ data object SettingsAppearanceScreen : SearchableSettings {
 
         return listOf(
             getThemeGroup(uiPreferences = uiPreferences),
+            getAppIconGroup(),
             getDisplayGroup(uiPreferences = uiPreferences),
+        )
+    }
+
+    @Composable
+    private fun getAppIconGroup(): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        var activeIcon by remember { mutableStateOf(AppIconSwitcher.currentPreset(context)) }
+
+        return Preference.PreferenceGroup(
+            title = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.pref_app_icon),
+            preferenceItems = listOf(
+                Preference.PreferenceItem.CustomPreference(
+                    title = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.pref_app_icon),
+                ) {
+                    AppIconPreferenceWidget(
+                        value = activeIcon,
+                        onItemClick = { preset ->
+                            if (preset != activeIcon && AppIconSwitcher.applyPreset(context, preset)) {
+                                activeIcon = preset
+                                val label = context.getString(preset.labelRes)
+                                context.toast(
+                                    context.getString(mihon.i18n.fork.R.string.pref_app_icon_applied, label),
+                                )
+                            }
+                        },
+                    )
+                },
+            ),
         )
     }
 

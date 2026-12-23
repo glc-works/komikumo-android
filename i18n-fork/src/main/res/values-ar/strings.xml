@@ -780,4 +780,15 @@
     <string name="extension_stores_paste_button">لصق الرابط</string>
     <string name="extension_stores_paste_empty">لم يتم العثور على رابط مصدر صالح في الحافظة</string>
     <string name="extension_stores_quick_steps">1. انسخ رابط المصدر\n2. اضغط لصق الرابط بالأعلى\n3. اضغط إضافة للبدء بالتصفح</string>
+    <string name="pref_app_icon">أيقونة التطبيق</string>
+    <string name="pref_app_icon_summary">اختر نمط أيقونة Komikumo على الشاشة الرئيسية</string>
+    <string name="pref_app_icon_applied">تم تغيير أيقونة التطبيق إلى %1$s</string>
+    <string name="app_icon_default">افتراضي</string>
+    <string name="app_icon_ink">حبر</string>
+    <string name="app_icon_cream">كريمي</string>
+    <string name="app_icon_gold">ذهبي</string>
+    <string name="app_icon_navy">كحلي</string>
+    <string name="app_icon_kumo">كومو</string>
+    <string name="app_icon_bookworm">قارئ</string>
+    <string name="app_icon_night">ليلي</string>
 </resources>

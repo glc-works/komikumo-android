@@ -817,4 +817,15 @@
     <string name="extension_stores_paste_button">Tempel tautan</string>
     <string name="extension_stores_paste_empty">Tidak ada tautan sumber valid di clipboard</string>
     <string name="extension_stores_quick_steps">1. Salin tautan sumber bacaan\n2. Ketuk Tempel tautan di atas\n3. Ketuk Tambah untuk mulai menjelajah</string>
+    <string name="pref_app_icon">Ikon aplikasi</string>
+    <string name="pref_app_icon_summary">Pilih preset ikon Komikumo untuk layar utama</string>
+    <string name="pref_app_icon_applied">Ikon aplikasi diganti ke %1$s</string>
+    <string name="app_icon_default">Bawaan</string>
+    <string name="app_icon_ink">Ink</string>
+    <string name="app_icon_cream">Cream</string>
+    <string name="app_icon_gold">Gold</string>
+    <string name="app_icon_navy">Navy</string>
+    <string name="app_icon_kumo">Kumo</string>
+    <string name="app_icon_bookworm">Bookworm</string>
+    <string name="app_icon_night">Night</string>
 </resources>

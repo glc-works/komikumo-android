@@ -780,4 +780,15 @@
     <string name="extension_stores_paste_button">粘贴链接</string>
     <string name="extension_stores_paste_empty">剪贴板中未找到有效的来源链接</string>
     <string name="extension_stores_quick_steps">1. 复制阅读来源链接\n2. 点击上方“粘贴链接”\n3. 点击“添加”即可开始浏览</string>
+    <string name="pref_app_icon">应用图标</string>
+    <string name="pref_app_icon_summary">选择 Komikumo 桌面启动器图标样式</string>
+    <string name="pref_app_icon_applied">应用图标已切换为 %1$s</string>
+    <string name="app_icon_default">默认</string>
+    <string name="app_icon_ink">墨黑</string>
+    <string name="app_icon_cream">暖米</string>
+    <string name="app_icon_gold">鎏金</string>
+    <string name="app_icon_navy">深蓝</string>
+    <string name="app_icon_kumo">Kumo</string>
+    <string name="app_icon_bookworm">书虫</string>
+    <string name="app_icon_night">夜读</string>
 </resources>

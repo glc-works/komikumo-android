@@ -780,4 +780,15 @@
     <string name="extension_stores_paste_button">リンクを貼り付け</string>
     <string name="extension_stores_paste_empty">クリップボードに有効なソースURLが見つかりません</string>
     <string name="extension_stores_quick_steps">1. ソースURLをコピー\n2. 上の「リンクを貼り付け」をタップ\n3. 「追加」を押してブラウズ開始</string>
+    <string name="pref_app_icon">アプリアイコン</string>
+    <string name="pref_app_icon_summary">Komikumo のランチャーアイコンを選択</string>
+    <string name="pref_app_icon_applied">アプリアイコンを「%1$s」に変更しました</string>
+    <string name="app_icon_default">デフォルト</string>
+    <string name="app_icon_ink">インク</string>
+    <string name="app_icon_cream">クリーム</string>
+    <string name="app_icon_gold">ゴールド</string>
+    <string name="app_icon_navy">ネイビー</string>
+    <string name="app_icon_kumo">クモ</string>
+    <string name="app_icon_bookworm">読書家</string>
+    <string name="app_icon_night">ナイト</string>
 </resources>
