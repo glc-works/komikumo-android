@@ -57,7 +57,7 @@ class MigrationRunnerTest {
     private val chapterCounts = ConcurrentHashMap<Long, Long>()
     private val chapterFetches = Collections.synchronizedList(mutableListOf<Long>())
     private val migrations = Collections.synchronizedList(mutableListOf<Pair<Long, Long>>())
-    private val sources = ConcurrentHashMap<Long, Source>()
+    private val sourcesById = ConcurrentHashMap<Long, Source>()
     private val finished = Collections.synchronizedList(mutableListOf<Pair<Long, Long>>())
     private val deletedDownloads = Collections.synchronizedList(mutableListOf<Long>())
     private var onMigrate: suspend () -> Boolean = { true }
@@ -262,7 +262,7 @@ class MigrationRunnerTest {
 
     @Test
     fun `keeps a title in the list when a source failed`() = test {
-        sources[SOURCE] = source(SOURCE) { throw HttpException(500) }
+        sourcesById[SOURCE] = source(SOURCE) { throw HttpException(500) }
         val queue = queue()
         queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE), hideUnmatched = true))
 
@@ -274,10 +274,10 @@ class MigrationRunnerTest {
 
     @Test
     fun `goes on without an extension that doesn't fit the app`() = test {
-        sources[SOURCE] = source(SOURCE) { throw NoSuchMethodError("getSearchManga") }
+        sourcesById[SOURCE] = source(SOURCE) { throw NoSuchMethodError("getSearchManga") }
         library[OTHER_TARGET] = manga(OTHER_TARGET, source = OTHER_SOURCE, favoriteAt = null, url = TARGET_URL)
         chapterCounts[OTHER_TARGET] = 10
-        sources[OTHER_SOURCE] = source(OTHER_SOURCE) { listOf(result()) }
+        sourcesById[OTHER_SOURCE] = source(OTHER_SOURCE) { listOf(result()) }
         val queue = queue()
         queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE)))
 
@@ -289,7 +289,7 @@ class MigrationRunnerTest {
 
     @Test
     fun `leaves everything in the queue when the network is gone`() = test {
-        sources[SOURCE] = source(SOURCE) { throw UnknownHostException() }
+        sourcesById[SOURCE] = source(SOURCE) { throw UnknownHostException() }
         remoteFailure = UnknownHostException()
         library[2L] = manga(2L, source = OLD_SOURCE)
         val queue = queue()
@@ -321,7 +321,7 @@ class MigrationRunnerTest {
 
     @Test
     fun `drops a title no source has if the user wants that`() = test {
-        sources[SOURCE] = source(SOURCE) { emptyList() }
+        sourcesById[SOURCE] = source(SOURCE) { emptyList() }
         val queue = queue()
         queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE), hideUnmatched = true))
 
@@ -332,7 +332,7 @@ class MigrationRunnerTest {
 
     @Test
     fun `stops at the first source with a match`() = test {
-        sources[OTHER_SOURCE] = source(OTHER_SOURCE) { error("Not needed") }
+        sourcesById[OTHER_SOURCE] = source(OTHER_SOURCE) { error("Not needed") }
         val queue = queue()
         queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE)))
 
@@ -348,7 +348,7 @@ class MigrationRunnerTest {
         var running = 0
         var most = 0
         val lock = Any()
-        sources[SOURCE] = source(SOURCE) {
+        sourcesById[SOURCE] = source(SOURCE) {
             synchronized(lock) { most = maxOf(most, ++running) }
             delay(50)
             synchronized(lock) { running-- }
@@ -368,7 +368,7 @@ class MigrationRunnerTest {
     @Test
     fun `stops searching a title once the user skips it`() = test {
         val started = CompletableDeferred<Unit>()
-        sources[SOURCE] = source(SOURCE) {
+        sourcesById[SOURCE] = source(SOURCE) {
             started.complete(Unit)
             CompletableDeferred<List<SManga>>().await()
         }
@@ -386,7 +386,7 @@ class MigrationRunnerTest {
     @Test
     fun `migrates a title that is confirmed while others are searched`() = test {
         val finishSearch = CompletableDeferred<List<SManga>>()
-        sources[SOURCE] = source(SOURCE) { finishSearch.await() }
+        sourcesById[SOURCE] = source(SOURCE) { finishSearch.await() }
         library[2L] = manga(2L, source = OLD_SOURCE)
         val queue = queue()
         queue.confirmedMatch(fetchedAt = Clock.System.now())
@@ -406,7 +406,7 @@ class MigrationRunnerTest {
         library[1L] = manga(1L, source = OLD_SOURCE)
         library[TARGET] = manga(TARGET, source = SOURCE, favoriteAt = null, url = TARGET_URL)
         chapterCounts[TARGET] = 10
-        sources[SOURCE] = source(SOURCE) { listOf(result()) }
+        sourcesById[SOURCE] = source(SOURCE) { listOf(result()) }
         withTimeout(30.seconds) { block() }
     }
 
@@ -429,7 +429,7 @@ class MigrationRunnerTest {
 
     private fun runner(queue: MigrationQueue): MigrationRunner {
         val sourceManager = mockk<SourceManager> {
-            coEvery { get(any()) } answers { sources[firstArg()] }
+            coEvery { this@mockk.get(any()) } answers { sourcesById[firstArg()] }
         }
         val getManga = mockk<GetManga> {
             coEvery { await(any()) } answers { library[firstArg()] }

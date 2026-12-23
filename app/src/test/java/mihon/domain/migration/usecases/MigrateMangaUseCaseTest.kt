@@ -183,7 +183,7 @@ class MigrateMangaUseCaseTest {
             scope = this,
             sourcePreferences = mockk(),
             trackerManager = mockk<TrackerManager> { every { trackers } returns emptyList() },
-            sourceManager = mockk<SourceManager> { coEvery { get(any()) } returns source },
+            sourceManager = mockk<SourceManager> { coEvery { this@mockk.get(any()) } returns source },
             downloadManager = downloadManager,
             updateManga = updateManga,
             getCategories = mockk<GetCategories> { coEvery { await(any()) } returns emptyList() },
