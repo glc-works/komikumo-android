@@ -105,6 +105,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           TAG: ${{ needs.validate.outputs.tag }}
           VARIANT: ${{ matrix.variant }}
+          # Only the standard build reports: clean and nogms promise no telemetry and have no toggle for it.
+          UMAMI_ENDPOINT: ${{ matrix.variant == 'standard' && vars.UMAMI_ENDPOINT || '' }}
+          UMAMI_WEBSITE_ID: ${{ matrix.variant == 'standard' && vars.UMAMI_WEBSITE_ID || '' }}
         run: |
           set -euo pipefail
           if [ -f "$RUNNER_TEMP/release.keystore" ]; then

@@ -16,6 +16,8 @@
 3. **`publish`**:
    - Downloads all 7 signed APKs, creates/updates the GitHub Release, and updates the static `stable.json` asset on the `update-feed` release (bypassing GitHub API rate limits for clients and landing pages).
 
+Set the repository variables `UMAMI_ENDPOINT` and `UMAMI_WEBSITE_ID` to turn on the anonymous app-open count in the `standard` and nightly APKs. Without them no Umami request is sent; `nogms` and `clean` never receive them.
+
 ## Nightly Pipeline (`.github/workflows/sync-nightly.yml`)
 
 - Runs on non-meta pushes to `main` and off-minute daily cron (`23 2 * * *`), unless repository variable `PAUSE_NIGHTLY=true` is set.

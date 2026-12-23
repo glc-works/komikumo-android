@@ -89,6 +89,8 @@ jobs:
           KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           ALIAS: ${{ secrets.ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          UMAMI_ENDPOINT: ${{ vars.UMAMI_ENDPOINT }}
+          UMAMI_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
         run: |
           if [ -f "$RUNNER_TEMP/release.keystore" ]; then
             export MIHON_GITHUB_RELEASE=true
