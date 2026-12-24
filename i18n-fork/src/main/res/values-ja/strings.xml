@@ -761,8 +761,8 @@
     <string name="onboarding_normalize_title">作品名の統一に協力しますか？</string>
     <string name="onboarding_normalize_why">同じ作品でも、ソースや言語によって名前が異なることがよくあります。Smart Library Normalization はそれらを照合する機能で、送信された情報はこのサービスの構築に役立ちます。</string>
     <string name="onboarding_normalize_what">協力する場合、ライブラリ内の作品の情報が送信されます。タイトル、作者、あらすじ、カバー画像のリンク、タグ、話の一覧、ソースとトラッカーの ID などです。</string>
-    <string name="onboarding_normalize_stored">情報は名前やアカウントを含めずに保存され、作品は公開カタログに表示されることがあります。成人向けタグの付いた作品と、ボールト、非表示、ロック中のプロフィールは対象外です。ログインすると、カテゴリーのリストもアカウントに非公開で保存されます。</string>
-    <string name="onboarding_normalize_freedom">何を読むかは私たちには関係ありません。あなたの自由です。協力しない場合、この機能は何も送信しません。回答はクラウド同期の設定でいつでも変更できます。</string>
+    <string name="onboarding_normalize_stored">情報は名前やアカウントを含めずに保存され、作品は公開カタログに表示されることがあります。成人向けタグの付いた作品と、ボールト、非表示、ロック中のプロフィールは、自分でそこからリストを共有した場合を除き、対象外です。ログインすると、カテゴリーのリストもアカウントに非公開で保存されます。</string>
+    <string name="onboarding_normalize_freedom">何を読むかは私たちには関係ありません。あなたの自由です。協力しない場合、この機能は何も送信せず、評価、コメント、共有リストもオフのままになります。回答はクラウド同期の設定でいつでも変更できます。</string>
     <string name="onboarding_normalize_yes">はい、協力します</string>
     <string name="onboarding_normalize_no">いいえ、結構です</string>
     <string name="onboarding_normalize_privacy">プライバシーポリシー</string>

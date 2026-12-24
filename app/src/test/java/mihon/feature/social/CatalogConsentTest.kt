@@ -14,6 +14,7 @@ import mihon.feature.profile.ProfileState
 import mihon.sync.config.SyncPreferences
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.manga.repository.MangaRepository
 
 class CatalogConsentTest {
@@ -101,6 +102,56 @@ class CatalogConsentTest {
             coVerify(exactly = 0) { client.contributeWorksBatch(any()) }
         }
     }
+
+    @Test
+    fun `shared lists say the feature is off instead of failing`() = runTest {
+        val client = mockk<MsyncCloudClient>(relaxed = true) {
+            every { isEnabled() } returns false
+            every { hasAuthToken() } returns true
+        }
+        val manager = sharedListManager(client, profile())
+
+        manager.shareCategory(category(), visibility = "unlisted") shouldBe ShareCategoryResult.FeatureOff
+        manager.importSharedList("my-list") shouldBe ImportListResult.FeatureOff
+
+        coVerify(exactly = 0) { client.syncCategoryLists(any()) }
+        coVerify(exactly = 0) { client.fetchUserList(any()) }
+    }
+
+    @Test
+    fun `sharing from a locked profile needs an explicit confirmation`() = runTest {
+        val client = mockk<MsyncCloudClient>(relaxed = true) {
+            every { isEnabled() } returns true
+            every { hasAuthToken() } returns true
+        }
+        val manager = sharedListManager(client, profile().copy(authPolicy = ProfileAuthPolicy.APP_PIN))
+
+        val result = manager.shareCategory(category(), visibility = "unlisted")
+
+        (result is ShareCategoryResult.Failure) shouldBe true
+        coVerify(exactly = 0) { client.syncCategoryLists(any()) }
+    }
+
+    private fun sharedListManager(client: MsyncCloudClient, active: ProfileConfig) = SharedListManager(
+        msyncCloudClient = client,
+        mangaRepository = mockk(relaxed = true),
+        categoryRepository = mockk(relaxed = true),
+        trackRepository = mockk(relaxed = true),
+        createCategoryWithName = mockk(relaxed = true),
+        setMangaCategories = mockk(relaxed = true),
+        profileManager = mockk(relaxed = true) {
+            every { state } returns MutableStateFlow(
+                ProfileState(
+                    registry = ProfileRegistry(profiles = listOf(ProfileConfig.defaultProfile(), active)),
+                    activeProfileId = active.profileId,
+                ),
+            )
+        },
+        syncProfileScopeHolder = mockk(relaxed = true),
+        preferenceStore = InMemoryPreferenceStore(),
+    )
+
+    private fun category() = Category(id = 1L, name = "Reading", order = 0L, flags = 0L)
 
     private fun storeWithLegacyChoice(enabled: Boolean) = InMemoryPreferenceStore(
         sequenceOf(InMemoryPreferenceStore.InMemoryPreference("sync_community_catalog_enabled", enabled, true)),

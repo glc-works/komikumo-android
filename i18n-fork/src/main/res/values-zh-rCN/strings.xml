@@ -761,8 +761,8 @@
     <string name="onboarding_normalize_title">愿意帮助我们统一作品名称吗？</string>
     <string name="onboarding_normalize_why">同一部作品在不同来源和语言中往往名称不同。Smart Library Normalization 会把它们对应起来，你发送的信息能帮助我们建立这项服务。</string>
     <string name="onboarding_normalize_what">如果你同意，我们会收到你书库中作品的信息，例如标题、作者、简介、封面链接、标签、章节列表，以及来源和追踪服务的 ID。</string>
-    <string name="onboarding_normalize_stored">这些信息在保存时不包含你的姓名或账号，作品可能会出现在我们的公开目录中。标记为成人的作品，以及保险箱、隐藏和已锁定的个人资料不会发送。如果你登录，你的分类列表也会以私密方式保存到你的账号。</string>
-    <string name="onboarding_normalize_freedom">我们不在意你读什么，那是你的自由。如果你拒绝，此功能不会发送任何内容。你可以随时在云同步设置中更改。</string>
+    <string name="onboarding_normalize_stored">这些信息在保存时不包含你的姓名或账号，作品可能会出现在我们的公开目录中。标记为成人的作品，以及保险箱、隐藏和已锁定的个人资料不会发送，除非你自己分享其中的列表。如果你登录，你的分类列表也会以私密方式保存到你的账号。</string>
+    <string name="onboarding_normalize_freedom">我们不在意你读什么，那是你的自由。如果你拒绝，此功能不会发送任何内容，评分、评论和共享列表也会保持关闭。你可以随时在云同步设置中更改。</string>
     <string name="onboarding_normalize_yes">好，我来帮忙</string>
     <string name="onboarding_normalize_no">不用了，谢谢</string>
     <string name="onboarding_normalize_privacy">隐私政策</string>

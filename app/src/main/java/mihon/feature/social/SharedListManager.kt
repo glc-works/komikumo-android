@@ -94,6 +94,7 @@ sealed interface ShareCategoryResult {
     ) : ShareCategoryResult
 
     data object NotSignedIn : ShareCategoryResult
+    data object FeatureOff : ShareCategoryResult
     data object EmptyCategory : ShareCategoryResult
     data class Failure(val reason: String) : ShareCategoryResult
 }
@@ -115,6 +116,7 @@ sealed interface ImportListResult {
 
     data object InvalidLink : ImportListResult
     data object NotFound : ImportListResult
+    data object FeatureOff : ImportListResult
     data class Failure(val reason: String) : ImportListResult
 }
 
@@ -354,6 +356,9 @@ class SharedListManager(
 
     fun hasGlcAccount(): Boolean = msyncCloudClient.hasAuthToken()
 
+    /** Lists use the same server as Smart Library Normalization, so they are off while it is off. */
+    fun isFeatureEnabled(): Boolean = msyncCloudClient.isEnabled()
+
     suspend fun syncStandardCategoriesBestEffort() {
         if (!msyncCloudClient.isEnabled() || !msyncCloudClient.hasAuthToken()) return
         val profileState = profileManager.state.value
@@ -423,7 +428,7 @@ class SharedListManager(
 
                 val profileState = profileManager.state.value
                 val activeProfile = profileState.activeProfile
-                val activeProfileIsPrivate = activeProfile.isHidden || activeProfile.isNsfwVault
+                val activeProfileIsPrivate = !activeProfile.allowsCommunityCatalog
 
                 val cloudFollowById = myLists.following.associateBy { it.listId }
                 val cloudFollowBySlug = myLists.following.associateBy { it.slug }
@@ -554,12 +559,13 @@ class SharedListManager(
         isNsfwOverride: Boolean? = null,
         description: String? = null,
     ): ShareCategoryResult {
+        if (!msyncCloudClient.isEnabled()) return ShareCategoryResult.FeatureOff
         if (!msyncCloudClient.hasAuthToken()) return ShareCategoryResult.NotSignedIn
         val profileState = profileManager.state.value
         val activeProfile = profileState.activeProfile
-        val isPrivProfile = activeProfile.isHidden || activeProfile.isNsfwVault
+        val isPrivProfile = !activeProfile.allowsCommunityCatalog
         if (isPrivProfile && !includePrivateProfile) {
-            return ShareCategoryResult.Failure("Hidden/NSFW profile requires explicit confirmation.")
+            return ShareCategoryResult.Failure("Hidden, locked or NSFW profile requires explicit confirmation.")
         }
 
         return try {
@@ -612,6 +618,7 @@ class SharedListManager(
         followLive: Boolean = true,
     ): ImportListResult {
         val slug = SharedListMapper.parseListSlug(rawSlugOrUrl) ?: return ImportListResult.InvalidLink
+        if (!msyncCloudClient.isEnabled()) return ImportListResult.FeatureOff
         return try {
             withContext(Dispatchers.IO) {
                 val detail = msyncCloudClient.fetchUserList(slug)
