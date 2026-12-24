@@ -336,9 +336,11 @@ class SyncCoordinator(
         error: String?,
         appVersion: String,
     ): GlcPairingResult = withContext(Dispatchers.IO) {
-        val result = runCatching {
+        val result = try {
             glcAuthClient.handleCallback(code, state, error, appVersion)
-        }.getOrElse { e ->
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Unexpected failure completing GLC OIDC callback" }
             GlcPairingResult.Error(e.message ?: "Unexpected login error")
         }
@@ -594,7 +596,7 @@ class SyncCoordinator(
         val shortDeviceId = preferences.deviceId().take(8)
 
         buildString {
-            appendLine("MSync Diagnostics")
+            appendLine("Komikumo Diagnostics")
             appendLine("App version: $appVersion")
             appendLine("Backend: ${current.backend.name}")
             if (current.accountLabel.isNotBlank()) {

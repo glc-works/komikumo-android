@@ -67,7 +67,8 @@ class UmamiReporter(
 
     internal fun isCollectionPermitted(): Boolean {
         if (!privacyPreferences.analytics.get()) return false
-        if (profileManager.state.value.activeProfile.isNsfwVault) return false
+        val active = profileManager.state.value.activeProfile
+        if (active.isNsfwVault || active.isHidden) return false
         return true
     }
 

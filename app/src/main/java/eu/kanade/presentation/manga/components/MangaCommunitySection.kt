@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.common.MsyncCard
@@ -945,7 +946,6 @@ fun MangaCommunitySection(
         selectedStars = resolved?.userRating ?: 0
         if (resolved != null) {
             reviews = client.fetchReviews(resolved.workId)
-            comments = client.fetchComments(resolved.workId, sort = sortMode)
         }
     }
 
@@ -953,6 +953,7 @@ fun MangaCommunitySection(
         val workId = summary?.workId ?: return@LaunchedEffect
         val filterCh = chapterFilter.trim().toDoubleOrNull()
         comments = client.fetchComments(workId, chapterNumber = filterCh, sort = sortMode)
+            .distinctBy { it.id }
     }
 
     val currentSummary = summary ?: return
@@ -1029,11 +1030,18 @@ fun MangaCommunitySection(
                                 enabled = !isSubmitting,
                                 modifier = Modifier.size(28.dp),
                                 onClick = {
+                                    val previousStars = selectedStars
                                     selectedStars = star
                                     scope.launch {
                                         isSubmitting = true
                                         try {
-                                            client.submitRating(currentSummary.workId, star)?.let { summary = it }
+                                            val updated = client.submitRating(currentSummary.workId, star)
+                                            if (updated != null) {
+                                                summary = updated
+                                            } else {
+                                                selectedStars = previousStars
+                                                context.toast(context.getString(ForkR.string.community_action_failed))
+                                            }
                                         } finally {
                                             isSubmitting = false
                                         }
@@ -1139,6 +1147,8 @@ fun MangaCommunitySection(
                                 commentDraft = ""
                                 chapterInput = ""
                                 markSpoiler = false
+                            } else {
+                                context.toast(context.getString(ForkR.string.community_action_failed))
                             }
                         } finally {
                             isSubmitting = false

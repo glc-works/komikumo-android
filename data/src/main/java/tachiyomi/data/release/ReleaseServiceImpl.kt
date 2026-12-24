@@ -56,21 +56,44 @@ class ReleaseServiceImpl(
         )
     }
 
-    private fun getDownloadLink(release: GithubRelease, isFoss: Boolean): String? {
-        val map = release.assets.associate { asset ->
-            BUILD_TYPES.find { "-$it" in asset.name } to asset.downloadLink
-        }
-
-        return if (!isFoss) {
-            map[Build.SUPPORTED_ABIS[0]] ?: map[null]
-        } else {
-            map[FOSS]
-        }
-    }
+    private fun getDownloadLink(release: GithubRelease, isFoss: Boolean): String? =
+        resolveDownloadLink(
+            assets = release.assets,
+            isFoss = isFoss,
+            primaryAbi = Build.SUPPORTED_ABIS.firstOrNull(),
+        )
 
     companion object {
         private const val FOSS = "foss"
         private val BUILD_TYPES = listOf(FOSS, "arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+        private val NON_STANDARD_VARIANT_MARKERS = listOf("-clean_", "-nogms_", "-clean-", "-nogms-")
+
+        fun resolveDownloadLink(
+            assets: List<GitHubAsset>,
+            isFoss: Boolean,
+            primaryAbi: String?,
+        ): String? {
+            val apkAssets = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+            val candidates = if (isFoss) {
+                apkAssets
+            } else {
+                // Exclude alternative flavor APKs so they cannot overwrite the standard universal fallback in map[null].
+                apkAssets.filterNot { asset ->
+                    NON_STANDARD_VARIANT_MARKERS.any { marker ->
+                        asset.name.contains(marker, ignoreCase = true)
+                    }
+                }
+            }
+            val map = candidates.associate { asset ->
+                BUILD_TYPES.find { "-$it" in asset.name } to asset.downloadLink
+            }
+
+            return if (!isFoss) {
+                primaryAbi?.let { map[it] } ?: map[null]
+            } else {
+                map[FOSS]
+            }
+        }
 
         /**
          * Regular expression that matches a mention to a valid GitHub username, like it's

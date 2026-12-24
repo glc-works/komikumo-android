@@ -86,48 +86,64 @@ class ExtensionStoresViewModel(
                     else -> it
                 }
             }
-            val apkResult = if (BuildConfig.ALLOW_APK_EXTENSIONS && !looksLikeDirectOpenFormatUrl(baseUrl)) {
-                addExtensionStore(baseUrl)
-            } else {
-                null
-            }
-            if (apkResult != null && apkResult.isSuccess) {
-                extensionManager.findAvailableExtensions()
-                dismissDialog()
-                return@launch
-            }
-
-            val portableResult = portablePluginManager.addAndVerifyRepo(baseUrl)
-            if (portableResult.isSuccess) {
-                val saved = portableResult.getOrNull()
-                if (saved != null && (
-                        saved.format == PortableRepoFormat.OPDS_FEED ||
-                            saved.format == PortableRepoFormat.RSS_FEED ||
-                            saved.format == PortableRepoFormat.WEBDAV_REMOTE
-                        )
-                ) {
-                    _events.tryEmit(ExtensionStoreUiEvent.OpenSourceReady(saved.name))
+            var handled = false
+            try {
+                val apkResult = if (BuildConfig.ALLOW_APK_EXTENSIONS && !looksLikeDirectOpenFormatUrl(baseUrl)) {
+                    addExtensionStore(baseUrl)
+                } else {
+                    null
                 }
-                dismissDialog()
-                return@launch
-            }
+                if (apkResult != null && apkResult.isSuccess) {
+                    extensionManager.findAvailableExtensions()
+                    dismissDialog()
+                    handled = true
+                    return@launch
+                }
 
-            val errorMsg = chooseCreateRepoError(
-                baseUrl = baseUrl,
-                apkError = apkResult?.exceptionOrNull()?.message,
-                portableError = portableResult.exceptionOrNull()?.message,
-            )
-            dialog.update {
-                when (it) {
-                    is ExtensionStoreDialog.Create -> it.copy(
-                        processing = false,
-                        errorMessage = errorMsg,
-                    )
-                    is ExtensionStoreDialog.Confirm -> it.copy(
-                        processing = false,
-                        errorMessage = errorMsg,
-                    )
-                    else -> it
+                val portableResult = portablePluginManager.addAndVerifyRepo(baseUrl)
+                if (portableResult.isSuccess) {
+                    val saved = portableResult.getOrNull()
+                    if (saved != null && (
+                            saved.format == PortableRepoFormat.OPDS_FEED ||
+                                saved.format == PortableRepoFormat.RSS_FEED ||
+                                saved.format == PortableRepoFormat.WEBDAV_REMOTE
+                            )
+                    ) {
+                        _events.tryEmit(ExtensionStoreUiEvent.OpenSourceReady(saved.name))
+                    }
+                    dismissDialog()
+                    handled = true
+                    return@launch
+                }
+
+                val errorMsg = chooseCreateRepoError(
+                    baseUrl = baseUrl,
+                    apkError = apkResult?.exceptionOrNull()?.message,
+                    portableError = portableResult.exceptionOrNull()?.message,
+                )
+                dialog.update {
+                    when (it) {
+                        is ExtensionStoreDialog.Create -> it.copy(
+                            processing = false,
+                            errorMessage = errorMsg,
+                        )
+                        is ExtensionStoreDialog.Confirm -> it.copy(
+                            processing = false,
+                            errorMessage = errorMsg,
+                        )
+                        else -> it
+                    }
+                }
+                handled = true
+            } finally {
+                if (!handled) {
+                    dialog.update {
+                        when (it) {
+                            is ExtensionStoreDialog.Create -> it.copy(processing = false)
+                            is ExtensionStoreDialog.Confirm -> it.copy(processing = false)
+                            else -> it
+                        }
+                    }
                 }
             }
         }
