@@ -536,6 +536,7 @@
     <string name="migration_item_migrating">Memigrasikan…</string>
     <string name="migration_item_failed">Gagal, tidak ada yang dipindahkan</string>
     <string name="reader_title_moved">Judul ini sudah tidak ada di perpustakaan. Kalau baru dimigrasi, buka lagi dari sana</string>
+    <string name="migration_prioritize_by_chapters_summary">Jika aktif, memilih hasil dengan chapter paling jauh. Jika tidak, memilih hasil cocok pertama menurut prioritas sumber. Sumber yang tercatat di katalog komunitas didahulukan, kecuali chapternya tertinggal dari punyamu</string>
     <string name="library_duplicates_title">Cari duplikat</string>
     <string name="library_duplicates_group_count">%1$d grup duplikat</string>
     <string name="library_duplicates_rescan">Pindai ulang</string>

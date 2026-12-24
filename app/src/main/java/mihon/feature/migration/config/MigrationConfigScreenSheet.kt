@@ -45,6 +45,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.collectAsState
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun MigrationConfigScreenSheet(
@@ -156,7 +157,11 @@ fun MigrationConfigScreenSheet(
                 )
                 MigrationSheetSwitchItem(
                     title = stringResource(MR.strings.migrationConfigScreen_prioritizeByChaptersTitle),
-                    subtitle = stringResource(MR.strings.migrationConfigScreen_prioritizeByChaptersSubtitle),
+                    // FORK -->
+                    subtitle = androidx.compose.ui.res.stringResource(
+                        ForkR.string.migration_prioritize_by_chapters_summary,
+                    ),
+                    // <-- FORK
                     preference = preferences.migrationPrioritizeByChapters,
                 )
             }
