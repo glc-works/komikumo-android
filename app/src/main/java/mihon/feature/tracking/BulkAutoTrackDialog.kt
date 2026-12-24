@@ -92,7 +92,8 @@ fun BulkAutoTrackDialog(
     val trackerManager = remember { context.appGraph.trackerManager }
     val autoSyncService = remember { context.appGraph.trackerAutoSyncService }
     val profileState by context.appGraph.profileManager.state.collectAsState()
-    val isVaultProfile = profileState.activeProfile.isNsfwVault
+    val activeProfile = profileState.activeProfile
+    val isVaultProfile = activeProfile.isNsfwVault || activeProfile.isHidden
     val loggedInTrackers = remember {
         trackerManager.loggedInTrackers().filterNot { it is EnhancedTracker }
     }
