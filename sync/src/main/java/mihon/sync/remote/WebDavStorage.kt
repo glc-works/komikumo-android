@@ -1,12 +1,20 @@
 package mihon.sync.remote
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.EOFException
+import java.io.InterruptedIOException
+import java.net.ProtocolException
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -20,12 +28,51 @@ class WebDavStorage(
     prefix: String,
     username: String,
     password: String,
+    private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS,
 ) : SyncRemoteStorage {
 
     private val normalizedBaseUrl = baseUrl.trimEnd('/')
     private val normalizedPrefix = prefix.trim('/')
     private val authHeader = Credentials.basic(username, password, Charsets.UTF_8)
     private val ensuredDirs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private suspend fun <T> executeWithRetry(
+        requestFactory: () -> Request,
+        onResponse: (Response) -> T,
+    ): T {
+        val maxAttempts = retryDelaysMs.size + 1
+        var attempt = 0
+        while (true) {
+            attempt++
+            try {
+                val request = requestFactory()
+                httpClient.newCall(request).execute().use { response ->
+                    if (attempt < maxAttempts && response.code in TRANSIENT_HTTP_CODES) {
+                        val delayMs = computeRetryDelayMs(response.header("Retry-After"), attempt - 1)
+                        response.close()
+                        delay(delayMs)
+                    } else {
+                        return onResponse(response)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (attempt >= maxAttempts || !isTransientIoError(e)) {
+                    throw e
+                }
+                delay(retryDelaysMs.getOrElse(attempt - 1) { retryDelaysMs.lastOrNull() ?: 500L })
+            }
+        }
+    }
+
+    private fun computeRetryDelayMs(retryAfterHeader: String?, retryIndex: Int): Long {
+        val headerSeconds = retryAfterHeader?.trim()?.toLongOrNull()
+        if (headerSeconds != null && headerSeconds > 0L) {
+            return (headerSeconds * 1_000L).coerceAtMost(MAX_RETRY_AFTER_MS)
+        }
+        return retryDelaysMs.getOrElse(retryIndex) { retryDelaysMs.lastOrNull() ?: 500L }
+    }
 
     override suspend fun ensureDirectory(relativePath: String) = withContext(Dispatchers.IO) {
         val prefixCount = normalizedPrefix.split('/').count { it.isNotBlank() }
@@ -37,12 +84,15 @@ class WebDavStorage(
             val key = accumulated.joinToString("/")
             if (!ensuredDirs.add(key)) continue
             val url = buildUrl(accumulated, trailingSlash = true)
-            val request = Request.Builder()
-                .url(url)
-                .header("Authorization", authHeader)
-                .method("MKCOL", ByteArray(0).toRequestBody(null))
-                .build()
-            httpClient.newCall(request).execute().use { response ->
+            executeWithRetry(
+                requestFactory = {
+                    Request.Builder()
+                        .url(url)
+                        .header("Authorization", authHeader)
+                        .method("MKCOL", ByteArray(0).toRequestBody(null))
+                        .build()
+                },
+            ) { response ->
                 // Scoped drive.app tokens deny '/' and parent ancestors; 403 on prefix segments is expected.
                 val allowed = if (index < prefixCount) {
                     setOf(200, 201, 204, 301, 302, 403, 405)
@@ -63,15 +113,17 @@ class WebDavStorage(
     override suspend fun listDirectories(relativePath: String): List<String> = withContext(Dispatchers.IO) {
         val segments = fullSegments(relativePath)
         val url = buildUrl(segments, trailingSlash = true)
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", authHeader)
-            .header("Depth", "1")
-            .method("PROPFIND", PROPFIND_BODY.toRequestBody(XML_MEDIA_TYPE))
-            .build()
-
-        httpClient.newCall(request).execute().use { response ->
-            if (response.code == 404) return@withContext emptyList()
+        executeWithRetry(
+            requestFactory = {
+                Request.Builder()
+                    .url(url)
+                    .header("Authorization", authHeader)
+                    .header("Depth", "1")
+                    .method("PROPFIND", PROPFIND_BODY.toRequestBody(XML_MEDIA_TYPE))
+                    .build()
+            },
+        ) { response ->
+            if (response.code == 404 || response.code == 410) return@executeWithRetry emptyList()
             if (response.code != 207 && response.code != 200) {
                 throw SyncRemoteException("WebDAV PROPFIND failed (${response.code})", response.code)
             }
@@ -83,13 +135,16 @@ class WebDavStorage(
 
     override suspend fun getBytes(relativePath: String): ByteArray? = withContext(Dispatchers.IO) {
         val url = buildUrl(fullSegments(relativePath), trailingSlash = false)
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", authHeader)
-            .get()
-            .build()
-        httpClient.newCall(request).execute().use { response ->
-            if (response.code == 404) return@withContext null
+        executeWithRetry(
+            requestFactory = {
+                Request.Builder()
+                    .url(url)
+                    .header("Authorization", authHeader)
+                    .get()
+                    .build()
+            },
+        ) { response ->
+            if (response.code == 404) return@executeWithRetry null
             if (!response.isSuccessful) {
                 throw SyncRemoteException("WebDAV GET failed (${response.code}) for $relativePath", response.code)
             }
@@ -102,25 +157,30 @@ class WebDavStorage(
             val segments = fullSegments(relativePath)
             val url = buildUrl(segments, trailingSlash = false)
             val mediaType = contentType.toMediaType()
-            val request = Request.Builder()
-                .url(url)
-                .header("Authorization", authHeader)
-                .put(bytes.toRequestBody(mediaType))
-                .build()
-            val code = httpClient.newCall(request).execute().use { it.code }
+            val code = executeWithRetry(
+                requestFactory = {
+                    Request.Builder()
+                        .url(url)
+                        .header("Authorization", authHeader)
+                        .put(bytes.toRequestBody(mediaType))
+                        .build()
+                },
+            ) { it.code }
             if (code in setOf(200, 201, 204)) return@withContext
 
             if (code == 404 || code == 409) {
                 val parentRel = relativePath.trim('/').substringBeforeLast('/', "")
                 if (parentRel.isNotEmpty()) {
                     ensureDirectory(parentRel)
-                    val retryCode = httpClient.newCall(
-                        Request.Builder()
-                            .url(url)
-                            .header("Authorization", authHeader)
-                            .put(bytes.toRequestBody(mediaType))
-                            .build(),
-                    ).execute().use { it.code }
+                    val retryCode = executeWithRetry(
+                        requestFactory = {
+                            Request.Builder()
+                                .url(url)
+                                .header("Authorization", authHeader)
+                                .put(bytes.toRequestBody(mediaType))
+                                .build()
+                        },
+                    ) { it.code }
                     if (retryCode in setOf(200, 201, 204)) return@withContext
                     throw SyncRemoteException("WebDAV PUT failed ($retryCode) for $relativePath", retryCode)
                 }
@@ -130,12 +190,15 @@ class WebDavStorage(
 
     override suspend fun delete(relativePath: String) = withContext(Dispatchers.IO) {
         val url = buildUrl(fullSegments(relativePath), trailingSlash = false)
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", authHeader)
-            .delete()
-            .build()
-        httpClient.newCall(request).execute().use { response ->
+        executeWithRetry(
+            requestFactory = {
+                Request.Builder()
+                    .url(url)
+                    .header("Authorization", authHeader)
+                    .delete()
+                    .build()
+            },
+        ) { response ->
             if (response.code !in setOf(200, 204, 404)) {
                 throw SyncRemoteException("WebDAV DELETE failed (${response.code}) for $relativePath", response.code)
             }
@@ -161,9 +224,20 @@ class WebDavStorage(
     }
 
     companion object {
+        private val DEFAULT_RETRY_DELAYS_MS = listOf(400L, 1_200L)
+        private const val MAX_RETRY_AFTER_MS = 5_000L
+        private val TRANSIENT_HTTP_CODES = setOf(408, 429, 500, 502, 503, 504)
         private val XML_MEDIA_TYPE = "application/xml; charset=utf-8".toMediaType()
         private const val PROPFIND_BODY =
             """<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>"""
+
+        internal fun isTransientIoError(error: Throwable): Boolean =
+            error is EOFException ||
+                error is SocketTimeoutException ||
+                error is InterruptedIOException ||
+                error is ProtocolException ||
+                error is SocketException ||
+                error::class.simpleName.orEmpty().contains("StreamReset", ignoreCase = true)
 
         private val RESPONSE_REGEX = Regex(
             "<(?:[A-Za-z0-9_-]+:)?response\\b[^>]*>(.*?)</(?:[A-Za-z0-9_-]+:)?response>",

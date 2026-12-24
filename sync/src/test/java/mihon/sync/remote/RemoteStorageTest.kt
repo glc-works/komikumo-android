@@ -186,4 +186,85 @@ class RemoteStorageTest {
                 strictStorage.ensureDirectory("devices/dev-1")
             }
         }
+
+    @Test
+    fun `WebDavStorage retries transient PROPFIND 503 and 429 before succeeding and does not retry 401`() =
+        kotlinx.coroutines.test.runTest {
+            var transientAttempts = 0
+            val transientClient = OkHttpClient.Builder()
+                .addInterceptor(
+                    Interceptor { chain ->
+                        transientAttempts++
+                        val code = when (transientAttempts) {
+                            1 -> 503
+                            2 -> 429
+                            else -> 207
+                        }
+                        val body = if (code == 207) {
+                            """
+                            <?xml version="1.0" encoding="utf-8"?>
+                            <D:multistatus xmlns:D="DAV:">
+                              <D:response>
+                                <D:href>/dav/apps/mihon-sync/devices/</D:href>
+                                <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat>
+                              </D:response>
+                              <D:response>
+                                <D:href>/dav/apps/mihon-sync/devices/peer-alpha/</D:href>
+                                <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat>
+                              </D:response>
+                            </D:multistatus>
+                            """.trimIndent()
+                        } else {
+                            "temporarily unavailable"
+                        }
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(code)
+                            .message("Mock")
+                            .body(body.toResponseBody("application/xml".toMediaType()))
+                            .build()
+                    },
+                )
+                .build()
+
+            val storage = WebDavStorage(
+                httpClient = transientClient,
+                baseUrl = "https://drive.glcode.id/dav",
+                prefix = "apps/mihon-sync",
+                username = "u",
+                password = "p",
+                retryDelaysMs = listOf(0L, 0L),
+            )
+            storage.listDirectories("devices") shouldContainExactly listOf("peer-alpha")
+            transientAttempts shouldBe 3
+
+            var authAttempts = 0
+            val authFailClient = OkHttpClient.Builder()
+                .addInterceptor(
+                    Interceptor { chain ->
+                        authAttempts++
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(401)
+                            .message("Unauthorized")
+                            .body("".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                    },
+                )
+                .build()
+            val authStorage = WebDavStorage(
+                httpClient = authFailClient,
+                baseUrl = "https://drive.glcode.id/dav",
+                prefix = "apps/mihon-sync",
+                username = "u",
+                password = "p",
+                retryDelaysMs = listOf(0L, 0L),
+            )
+            shouldThrow<SyncRemoteException> {
+                authStorage.listDirectories("devices")
+            }.httpStatus shouldBe 401
+            authAttempts shouldBe 1
+        }
 }

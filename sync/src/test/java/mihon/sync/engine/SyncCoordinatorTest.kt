@@ -355,4 +355,60 @@ class SyncCoordinatorTest {
         coordinator.status.value.requiresReauth shouldBe true
         syncDb.close()
     }
+
+    @Test
+    fun `GLC Drive HTTP 403 triggers silent re-auth and transient 503 formats clearly`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.GLC_DRIVE)
+            accountLabel.set("dexa@glmail.id")
+        }
+        val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
+        val engine = mockk<SyncEngine>()
+        var calls = 0
+        coEvery { engine.syncNow(any(), any()) } answers {
+            calls++
+            if (calls == 1) {
+                throw SyncRemoteException("WebDAV PROPFIND failed (403)", 403)
+            }
+            SyncCycleResult(pushedOps = 0, pulledOps = 2, compacted = false)
+        }
+        val glcAuthClient = mockk<GlcOidcAuthClient>()
+        coEvery { glcAuthClient.obtainFreshAccessToken(forceRefresh = true) } returns "fresh_access"
+        coEvery {
+            glcAuthClient.pairDriveDevice(
+                accessToken = "fresh_access",
+                refreshToken = null,
+                mailbox = "dexa@glmail.id",
+                appVersion = any(),
+            )
+        } returns mihon.sync.auth.GlcPairingResult.Connected(
+            username = "dexa@glmail.id",
+            webdavUrl = "https://drive.glcode.id/dav/dexa",
+            sub = "user-sub-1",
+        )
+
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            syncDb = syncDb,
+            engine = engine,
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = glcAuthClient,
+            scope = backgroundScope,
+        )
+
+        val recovered = coordinator.syncNow()
+        recovered.isSuccess shouldBe true
+        calls shouldBe 2
+        coordinator.status.value.lastError shouldBe null
+
+        coEvery { engine.syncNow(any(), any()) } throws SyncRemoteException("WebDAV PROPFIND failed (503)", 503)
+        val transientFailure = coordinator.syncNow()
+        transientFailure.isFailure shouldBe true
+        coordinator.status.value.requiresReauth shouldBe false
+        coordinator.status.value.lastError shouldContain "HTTP 503"
+        syncDb.close()
+    }
 }

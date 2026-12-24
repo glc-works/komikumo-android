@@ -258,7 +258,7 @@ class SyncCoordinator(
             ) {
                 throw result.exceptionOrNull()!!
             }
-            if (isAuthFailure(result.exceptionOrNull()) && trySilentGlcReauth()) {
+            if (shouldAttemptSilentGlcReauth(result.exceptionOrNull()) && trySilentGlcReauth()) {
                 reportProgress("Refreshed GLC session, retrying sync…")
                 result = runCatching {
                     kotlinx.coroutines.withTimeout(SYNC_CYCLE_TIMEOUT_MS) {
@@ -287,9 +287,7 @@ class SyncCoordinator(
                 if (needsReauth) {
                     "Session expired or revoked (HTTP 401). Sign in again to resume syncing."
                 } else {
-                    e.message?.takeIf { it.isNotBlank() }
-                        ?: e::class.simpleName?.let { "$it (no details)" }
-                        ?: "Sync failed"
+                    formatFriendlySyncError(e)
                 }
             }
             val resultSummary = result.getOrNull()?.let { cycle ->
@@ -657,6 +655,36 @@ class SyncCoordinator(
             current = current.cause
         }
         return false
+    }
+
+    private fun shouldAttemptSilentGlcReauth(error: Throwable?): Boolean {
+        if (preferences.backendType.get() != SyncBackendType.GLC_DRIVE) return isAuthFailure(error)
+        var current = error
+        while (current != null) {
+            if (current is SyncRemoteException && (current.httpStatus == 401 || current.httpStatus == 403)) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
+    private fun formatFriendlySyncError(error: Throwable): String {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is SyncRemoteException) {
+                return when (current.httpStatus) {
+                    429 -> "Cloud Drive rate-limited (HTTP 429). Will retry automatically."
+                    408, 500, 502, 503, 504 ->
+                        "Cloud Drive temporarily unavailable (HTTP ${current.httpStatus}). Tap Sync to retry."
+                    else -> current.message?.takeIf { it.isNotBlank() } ?: "Sync failed (HTTP ${current.httpStatus})"
+                }
+            }
+            current = current.cause
+        }
+        return error.message?.takeIf { it.isNotBlank() }
+            ?: error::class.simpleName?.let { "$it (no details)" }
+            ?: "Sync failed"
     }
 
     private fun readBaseStatus(): SyncStatus = SyncStatus(
