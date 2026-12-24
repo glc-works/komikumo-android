@@ -1,6 +1,10 @@
 package mihon.sync.engine
 
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
 import java.io.ByteArrayInputStream
@@ -68,18 +72,25 @@ object DeltaCodec {
         val trimmedAll = text.trim()
         if (trimmedAll.isEmpty()) return emptyList()
         if (trimmedAll.startsWith("[")) {
-            return json.decodeFromString(
-                kotlinx.serialization.builtins.ListSerializer(SyncOperation.serializer()),
-                trimmedAll,
-            )
+            return json.parseToJsonElement(trimmedAll).jsonArray
+                .mapNotNull { decodeKnownOperation(it.toString(), json) }
         }
         val result = mutableListOf<SyncOperation>()
         for (line in trimmedAll.lineSequence()) {
             val trimmed = line.trim()
             if (trimmed.isEmpty()) continue
-            result += json.decodeFromString(SyncOperation.serializer(), trimmed)
+            decodeKnownOperation(trimmed, json)?.let { result += it }
         }
         return result
+    }
+
+    /** Returns null for an operation type added by a newer app version, so it can't make the whole file unreadable. */
+    private fun decodeKnownOperation(text: String, json: Json): SyncOperation? = try {
+        json.decodeFromString(SyncOperation.serializer(), text)
+    } catch (e: SerializationException) {
+        val type = (json.parseToJsonElement(text) as? JsonObject)?.get("type") as? JsonPrimitive
+        if (type == null || !type.isString || SyncOpType.entries.any { it.name == type.content }) throw e
+        null
     }
 
     /**

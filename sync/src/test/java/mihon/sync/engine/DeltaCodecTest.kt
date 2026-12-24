@@ -10,6 +10,8 @@ import mihon.sync.model.SyncMangaRef
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
 import org.junit.jupiter.api.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPOutputStream
 
 class DeltaCodecTest {
 
@@ -52,6 +54,27 @@ class DeltaCodecTest {
         encoded.size shouldBeLessThan 2048
         DeltaCodec.decodeGzipJsonl(encoded, json) shouldBe ops
     }
+
+    @Test
+    fun `operation types from newer app versions are skipped without losing the rest of the file`() {
+        val known = SyncOperation(
+            opId = "op-1",
+            deviceId = "dev-a",
+            seq = 1,
+            timestamp = 1L,
+            type = SyncOpType.CATEGORY_UPSERT,
+            categoryName = "Reading",
+        )
+        val knownLine = json.encodeToString(SyncOperation.serializer(), known)
+        val unknownLine = knownLine.replace("CATEGORY_UPSERT", "FROM_THE_FUTURE")
+
+        DeltaCodec.decodeGzipJsonl(gzip("$unknownLine\n$knownLine\n"), json) shouldBe listOf(known)
+        DeltaCodec.decodeGzipJsonl(gzip("[$unknownLine,$knownLine]"), json) shouldBe listOf(known)
+    }
+
+    private fun gzip(text: String): ByteArray = ByteArrayOutputStream().also { out ->
+        GZIPOutputStream(out).use { it.write(text.toByteArray()) }
+    }.toByteArray()
 
     @Test
     fun `compaction collapses repeated chapter progress and removes superseded old favorite after migration`() {

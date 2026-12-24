@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import mihon.sync.model.OpFileEntry
 import mihon.sync.model.SyncOpType
@@ -27,6 +28,14 @@ data class PeerCursor(
     val lastSeq: Long,
     val lastHeadUpdatedAt: Long,
     val updatedAt: Long,
+)
+
+/** A peer's sync file that couldn't be read and is retried on later syncs. */
+@Serializable
+data class FailedPeerFile(
+    val file: String,
+    val attempts: Int,
+    val firstFailedAtMs: Long,
 )
 
 /**
@@ -543,6 +552,17 @@ class SyncStateDatabase(
         setMeta(META_PEER_NAMES, json.encodeToString(updated))
     }
 
+    suspend fun getFailedPeerFiles(deviceId: String): List<FailedPeerFile> {
+        val raw = getMeta(META_FAILED_FILES_PREFIX + deviceId) ?: return emptyList()
+        return runCatching {
+            json.decodeFromString<List<FailedPeerFile>>(raw)
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun setFailedPeerFiles(deviceId: String, files: List<FailedPeerFile>) {
+        setMeta(META_FAILED_FILES_PREFIX + deviceId, json.encodeToString(files))
+    }
+
     suspend fun getEntityClock(entityKey: String): Long? = withDbLock {
         val conn = openLocked()
         conn.prepare("SELECT updated_at FROM sync_entity_clocks WHERE entity_key = ?").use { stmt ->
@@ -675,6 +695,7 @@ class SyncStateDatabase(
         const val META_OP_FILES = "local_op_files"
         const val META_BOOTSTRAPPED = "local_bootstrapped"
         const val META_PEER_NAMES = "peer_device_names"
+        private const val META_FAILED_FILES_PREFIX = "peer_failed_files:"
 
         internal fun extractMangaKeyFromEntityKey(entityKey: String): String? {
             val rest = when {
