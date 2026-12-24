@@ -1095,7 +1095,7 @@ data object SettingsSyncScreen : NavKey {
                                                     Context.CLIPBOARD_SERVICE,
                                                 ) as? ClipboardManager
                                                 clipboard?.setPrimaryClip(
-                                                    ClipData.newPlainText("MSync Diagnostics", report),
+                                                    ClipData.newPlainText("Komikumo Diagnostics", report),
                                                 )
                                                 Toast.makeText(
                                                     context,

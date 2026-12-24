@@ -102,6 +102,9 @@ data class NewUpdateRoute(
 data object OnboardingRoute : NavKey
 
 @Serializable
+data object CatalogConsentRoute : NavKey
+
+@Serializable
 data object StatsRoute : NavKey
 
 @Serializable

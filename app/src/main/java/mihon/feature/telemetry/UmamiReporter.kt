@@ -69,10 +69,11 @@ class UmamiReporter(
     }
 
     internal fun isCollectionPermitted(): Boolean {
+        val active = profileManager.state.value.activeProfile
         return permitsCollection(
             onboardingFinished = basePreferences.shownOnboardingFlow.get(),
             analyticsEnabled = privacyPreferences.analytics.get(),
-            inPrivateVault = profileManager.state.value.activeProfile.isNsfwVault,
+            inPrivateProfile = active.isNsfwVault || active.isHidden,
         )
     }
 
@@ -102,8 +103,8 @@ class UmamiReporter(
         internal fun permitsCollection(
             onboardingFinished: Boolean,
             analyticsEnabled: Boolean,
-            inPrivateVault: Boolean,
-        ): Boolean = onboardingFinished && analyticsEnabled && !inPrivateVault
+            inPrivateProfile: Boolean,
+        ): Boolean = onboardingFinished && analyticsEnabled && !inPrivateProfile
 
         internal fun normalizeEndpoint(raw: String): String? {
             val cleaned = raw.trim().trimEnd('/')

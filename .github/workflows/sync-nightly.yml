@@ -1,4 +1,4 @@
-name: MSync Nightly
+name: Komikumo Nightly
 on:
   push:
     branches:
@@ -156,7 +156,7 @@ jobs:
             gh release create update-feed \
               --prerelease \
               --target main \
-              --title "MSync Update Feed" \
+              --title "Komikumo Update Feed" \
               --notes "Static JSON release metadata feed (\`stable.json\` & \`nightly.json\`) for in-app updater and landing page."
           fi
           gh release upload update-feed dist/nightly.json --clobber

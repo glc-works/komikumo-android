@@ -25,7 +25,7 @@ class UmamiReporterTest {
             UmamiReporter.permitsCollection(
                 onboardingFinished = onboarded,
                 analyticsEnabled = analytics,
-                inPrivateVault = vault,
+                inPrivateProfile = vault,
             )
 
         permits() shouldBe true

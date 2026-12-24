@@ -1,4 +1,4 @@
-name: MSync Release
+name: Komikumo Release
 on:
   workflow_dispatch:
     inputs:

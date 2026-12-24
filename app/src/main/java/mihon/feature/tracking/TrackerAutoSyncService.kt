@@ -473,7 +473,8 @@ class TrackerAutoSyncService(
         onMatchFound: (AutoTrackCandidate) -> Unit = {},
         onRateLimited: () -> Unit = {},
     ): List<AutoTrackCandidate> = withContext(Dispatchers.IO) {
-        if (!tracker.isLoggedIn || profileManager.state.value.activeProfile.isNsfwVault) {
+        val active = profileManager.state.value.activeProfile
+        if (!tracker.isLoggedIn || active.isNsfwVault || active.isHidden) {
             return@withContext emptyList()
         }
 
@@ -563,7 +564,8 @@ class TrackerAutoSyncService(
         selected: List<AutoTrackCandidate>,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): Int = withContext(Dispatchers.IO) {
-        if (!tracker.isLoggedIn || profileManager.state.value.activeProfile.isNsfwVault) return@withContext 0
+        val active = profileManager.state.value.activeProfile
+        if (!tracker.isLoggedIn || active.isNsfwVault || active.isHidden) return@withContext 0
         val total = selected.size
         if (total == 0) return@withContext 0
 
