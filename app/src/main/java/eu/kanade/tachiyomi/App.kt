@@ -212,12 +212,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             .onEach(TelemetryConfig::setCrashlyticsEnabled)
             .launchIn(scope)
 
-        // FORK -->
-        scope.launch {
-            graph.umamiReporter.reportAppOpenIfEligible()
-        }
-        // <-- FORK
-
         setAppCompatDelegateThemeMode(uiPreferences.themeMode.get())
 
         // Updates widget update
@@ -331,6 +325,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         SecureActivityDelegate.onApplicationStart(this)
         // FORK -->
         syncCoordinator.onAppForeground()
+        // Background work also creates the process, so an app open is counted here and not in onCreate
+        scope.launch {
+            graph.umamiReporter.reportAppOpenIfEligible()
+        }
         // <-- FORK
     }
 

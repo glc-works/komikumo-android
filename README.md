@@ -33,7 +33,7 @@ Read manga, manhwa, manhua, webtoons, and comics across your Android phone, tabl
 
 | Variant | Google / Firebase | Best for |
 | :--- | :--- | :--- |
-| **`standard`** (`arm64-v8a`, `armeabi-v7a`, `universal`) | Optional Crashlytics & Analytics (can be toggled in Settings → Data & storage) | Most Android users who want crash reporting to help improve stability |
+| **`standard`** (`arm64-v8a`, `armeabi-v7a`, `universal`) | Optional Crashlytics, Analytics & an anonymous Umami app-open count (can be turned off in Settings → Security and privacy) | Most Android users who want crash reporting to help improve stability |
 | **`clean`** (`clean_arm64-v8a`, `clean_universal`) | **Zero Firebase / zero telemetry** (keeps Android WebView & system APIs) | Privacy-focused FOSS users who want completely telemetry-free builds |
 | **`nogms`** (`nogms_arm64-v8a`, `nogms_universal`) | **Zero GMS & zero Firebase** | De-Googled devices (GrapheneOS, LineageOS without GApps, HarmonyOS) |
 

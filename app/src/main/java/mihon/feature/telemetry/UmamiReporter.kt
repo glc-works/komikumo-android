@@ -4,6 +4,7 @@ import android.os.Build
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,8 @@ import java.util.Locale
  *
  * Hard privacy guarantees:
  * 1. Completely no-op unless build-time `UMAMI_ENDPOINT` & `UMAMI_WEBSITE_ID` are set.
- * 2. Strictly respects [PrivacyPreferences.analytics] (off => zero network calls).
+ * 2. Strictly respects [PrivacyPreferences.analytics] (off => zero network calls), and waits for
+ *    onboarding to finish, since that is where a new user can first turn it off.
  * 3. Strictly blocked while active profile is an encrypted Private Vault (NSFW).
  * 4. Sends ONLY coarse, allowlisted technical metadata (app version, build flavor, Android SDK,
  *    sync backend type) — NEVER user IDs, emails, device IDs, manga titles, or extension names.
@@ -34,6 +36,7 @@ import java.util.Locale
 @SingleIn(AppScope::class)
 class UmamiReporter(
     @SyncHttpClient private val httpClient: OkHttpClient,
+    private val basePreferences: BasePreferences,
     private val privacyPreferences: PrivacyPreferences,
     private val syncPreferences: SyncPreferences,
     private val profileManager: ProfileManager,
@@ -66,10 +69,12 @@ class UmamiReporter(
     }
 
     internal fun isCollectionPermitted(): Boolean {
-        if (!privacyPreferences.analytics.get()) return false
         val active = profileManager.state.value.activeProfile
-        if (active.isNsfwVault || active.isHidden) return false
-        return true
+        return permitsCollection(
+            onboardingFinished = basePreferences.shownOnboardingFlow.get(),
+            analyticsEnabled = privacyPreferences.analytics.get(),
+            inPrivateProfile = active.isNsfwVault || active.isHidden,
+        )
     }
 
     private suspend fun sendPayload(endpoint: String, payload: UmamiEnvelope): Boolean {
@@ -94,6 +99,12 @@ class UmamiReporter(
         private const val SYNTHETIC_HOSTNAME = "app.mihon-sync.local"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val JSON = Json { encodeDefaults = true }
+
+        internal fun permitsCollection(
+            onboardingFinished: Boolean,
+            analyticsEnabled: Boolean,
+            inPrivateProfile: Boolean,
+        ): Boolean = onboardingFinished && analyticsEnabled && !inPrivateProfile
 
         internal fun normalizeEndpoint(raw: String): String? {
             val cleaned = raw.trim().trimEnd('/')
