@@ -308,7 +308,7 @@
     <string name="manga_recommendations_title">Similar titles</string>
     <string name="sync_portable_repos_title">Sync Portable &amp; WASM plugin repos</string>
     <string name="sync_portable_repos_summary">Keep subscribed non-APK and WASM (.aix) plugin repositories synced across devices</string>
-    <string name="sync_community_catalog_title">Smart normalization &amp; community catalog (msync-cloud)</string>
+    <string name="sync_community_catalog_title">Smart normalization &amp; community catalog (Komikumo Cloud)</string>
     <string name="sync_community_catalog_summary">2-way canonical normalization, cross-source duplicate anchors, ratings, and spoiler-tagged chapter discussions (Vault/NSFW stay 100% local)</string>
     <string name="manga_fallback_sources_title">Fallback source (%1$s)</string>
     <string name="manga_fallback_sources_action">Open fallback</string>
@@ -678,9 +678,9 @@
     <string name="sync_fork_guard_action">Open GLC Developer Portal</string>
     <string name="support_msync_intro">Komikumo is independently maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
     <string name="support_msync_donate_title">Support us</string>
-    <string name="support_msync_donate_subtitle">msync.glcode.id/support</string>
+    <string name="support_msync_donate_subtitle">komikumo.com/support</string>
     <string name="support_msync_website_title">Komikumo Website &amp; Community Hub</string>
-    <string name="support_msync_website_subtitle">Browse catalog, chapter index, creators &amp; web reader at msync.glcode.id</string>
+    <string name="support_msync_website_subtitle">Browse catalog, chapter index, creators &amp; web reader at komikumo.com</string>
     <string name="support_msync_github_title">Star &amp; Contribute on GitHub</string>
     <string name="support_msync_github_subtitle">glc-works/komikumo-android · Report issues or contribute code</string>
     <string name="support_msync_upstream_note">Komikumo is built on top of the open-source Mihon project. You can also visit the upstream project below:</string>
@@ -786,7 +786,7 @@
     <string name="category_share_failed_toast">Could not share list: %1$s</string>
     <string name="category_import_list_action">Import List</string>
     <string name="category_import_list_title">Import Shared Komikumo List</string>
-    <string name="category_import_list_hint">Paste a Komikumo List link (https://msync.glcode.id/l/…) or slug. Titles load immediately without installing sources.</string>
+    <string name="category_import_list_hint">Paste a Komikumo List link (https://komikumo.com/l/…) or slug. Titles load immediately without installing sources.</string>
     <string name="category_import_list_label">List link or slug</string>
     <string name="category_import_list_confirm">Import</string>
     <string name="category_import_nsfw_title">18+ Mature List</string>
@@ -829,4 +829,6 @@
     <string name="app_icon_kumo">Kumo</string>
     <string name="app_icon_bookworm">Bookworm</string>
     <string name="app_icon_night">Night</string>
+    <string name="pref_app_icon_failed">Could not update app icon on this device</string>
+    <string name="community_action_failed">Could not save your change. Check your connection and try again.</string>
 </resources>

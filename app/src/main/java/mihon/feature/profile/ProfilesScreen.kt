@@ -123,7 +123,7 @@ data object ProfilesScreen : NavKey {
 
         fun copySyncId(profileId: String) {
             val clipboard = context.getSystemService(ClipboardManager::class.java)
-            clipboard?.setPrimaryClip(ClipData.newPlainText("MSync Profile ID", profileId))
+            clipboard?.setPrimaryClip(ClipData.newPlainText("Komikumo Profile ID", profileId))
             Toast.makeText(
                 context,
                 context.getString(ForkR.string.profile_sync_id_copied, profileId),

@@ -28,6 +28,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import kotlin.time.Clock
+import mihon.i18n.fork.R as ForkR
 
 @Inject
 @SingleIn(AppScope::class)
@@ -82,7 +83,7 @@ class ImageSaver(
         val imageLocation = (image.location as Location.Pictures).relativePath
         val relativePath = listOf(
             if (isMimeTypeSupported) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOCUMENTS,
-            context.stringResource(MR.strings.app_name),
+            context.getString(ForkR.string.fork_app_name),
             imageLocation,
         ).joinToString(File.separator)
 
@@ -197,7 +198,7 @@ sealed interface Location {
             is Pictures -> {
                 val file = File(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                    context.stringResource(MR.strings.app_name),
+                    context.getString(ForkR.string.fork_app_name),
                 )
                 if (relativePath.isNotEmpty()) {
                     return File(
