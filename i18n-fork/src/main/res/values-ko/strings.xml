@@ -308,7 +308,7 @@
     <string name="sync_portable_repos_title">포터블 및 WASM 플러그인 저장소 동기화</string>
     <string name="sync_portable_repos_summary">구독한 Non-APK 및 WASM(.aix) 플러그인 저장소를 기기 간에 동기화합니다</string>
     <string name="sync_community_catalog_title">스마트 정규화 및 커뮤니티 카탈로그 (Komikumo Cloud)</string>
-    <string name="sync_community_catalog_summary">양방향 표준 정규화, 소스 간 중복 연결, 평점 및 스포일러 태그 회차 토론을 지원합니다 (보관함/NSFW는 100% 로컬 유지)</string>
+    <string name="sync_community_catalog_summary">소스 간에 같은 작품을 맞추고 평점과 회차 댓글을 보여 줍니다. 라이브러리에 있는 작품의 정보를 서버로 보냅니다. 성인 태그가 있는 작품과 보관함, 숨긴 프로필, 잠긴 프로필은 제외됩니다.</string>
     <string name="manga_fallback_sources_title">대체 소스 (%1$s)</string>
     <string name="manga_fallback_sources_action">대체 소스 열기</string>
     <string name="community_section_title">커뮤니티</string>
@@ -327,7 +327,7 @@
     <string name="community_filter_chapter_action">회차 필터</string>
     <string name="community_clear_action">지우기</string>
     <string name="community_optin_title">커뮤니티 평점 및 회차 토론</string>
-    <string name="community_optin_summary">소스 간 통합 평점과 스포일러 방지 댓글을 확인하세요 (회차 콘텐츠 미호스팅, 비공개 보관함에서는 비활성화).</string>
+    <string name="community_optin_summary">모든 소스의 스포일러 방지 댓글과 평점을 볼 수 있습니다. Smart Library Normalization도 함께 켜지며, 라이브러리에 있는 작품의 정보를 서버로 보냅니다.</string>
     <string name="community_optin_enable">커뮤니티 활성화</string>
     <string name="community_sort_new">최신순</string>
     <string name="community_sort_top">인기순</string>
@@ -757,6 +757,15 @@
     <string name="stats_most_read_progress">%1$d / %2$d화</string>
     <string name="onboarding_step_progress">%1$d / %2$d단계 · %3$s</string>
     <string name="onboarding_step_theme">모양</string>
+    <string name="onboarding_step_normalize">작품 이름 맞추기</string>
+    <string name="onboarding_normalize_title">작품 이름 정리를 도와주시겠어요?</string>
+    <string name="onboarding_normalize_why">같은 작품도 소스와 언어마다 이름이 다른 경우가 많습니다. Smart Library Normalization은 이를 서로 맞춰 주며, 보내 주신 정보는 이 서비스를 만드는 데 도움이 됩니다.</string>
+    <string name="onboarding_normalize_what">동의하면 라이브러리에 있는 작품의 정보를 받습니다. 제목, 작가, 설명, 표지 링크, 태그, 회차 목록, 소스와 트래커의 ID 등입니다.</string>
+    <string name="onboarding_normalize_stored">정보는 이름이나 계정 없이 저장되며, 작품은 공개 카탈로그에 표시될 수 있습니다. 성인 태그가 있는 작품과 보관함, 숨긴 프로필, 잠긴 프로필은 직접 목록을 공유하지 않는 한 제외됩니다. 로그인하면 카테고리 목록도 계정에 비공개로 저장됩니다.</string>
+    <string name="onboarding_normalize_freedom">무엇을 읽든 저희는 신경 쓰지 않습니다. 여러분의 자유입니다. 거절하면 이 기능은 아무것도 보내지 않으며, 평점, 댓글, 공유 목록도 꺼진 상태로 유지됩니다. 답변은 언제든지 클라우드 동기화 설정에서 바꿀 수 있습니다.</string>
+    <string name="onboarding_normalize_yes">네, 도울게요</string>
+    <string name="onboarding_normalize_no">아니요, 괜찮습니다</string>
+    <string name="onboarding_normalize_privacy">개인정보 처리방침</string>
     <string name="onboarding_step_storage">저장공간 (선택)</string>
     <string name="onboarding_step_permissions">권한 (선택)</string>
     <string name="onboarding_step_get_started">동기화 및 소스</string>

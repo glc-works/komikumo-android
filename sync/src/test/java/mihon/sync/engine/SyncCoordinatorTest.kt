@@ -11,7 +11,10 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -66,6 +69,35 @@ class SyncCoordinatorTest {
         coordinator.status.value.requiresReauth shouldBe false
         coordinator.status.value.lastError shouldBe null
         coordinator.status.value.lastResultSummary shouldBe "Synced: uploaded 3, downloaded 1"
+
+        syncDb.close()
+    }
+
+    @Test
+    fun `incomplete sync shows an error and still announces the progress it applied`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.CUSTOM_WEBDAV)
+        }
+        val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
+        val engine = mockk<SyncEngine>()
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            syncDb = syncDb,
+            engine = engine,
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
+            scope = backgroundScope,
+        )
+        coEvery { engine.syncNow(any(), any()) } throws SyncIncompleteException("Couldn't read 1 sync file", setOf(7L))
+
+        val progressed = async(start = CoroutineStart.UNDISPATCHED) { coordinator.pulledProgressedMangaIds.first() }
+        coordinator.syncNow().isFailure shouldBe true
+        progressed.await() shouldBe setOf(7L)
+        coordinator.status.value.lastError shouldBe "Couldn't read 1 sync file"
+        coordinator.status.value.requiresReauth shouldBe false
 
         syncDb.close()
     }

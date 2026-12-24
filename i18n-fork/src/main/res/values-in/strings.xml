@@ -308,7 +308,7 @@
     <string name="sync_portable_repos_title">Sinkronkan repo plugin Portable &amp; WASM</string>
     <string name="sync_portable_repos_summary">Simpan daftar repo plugin non-APK dan WASM (.aix) agar otomatis tersinkron lintas perangkat</string>
     <string name="sync_community_catalog_title">Normalisasi pintar &amp; katalog komunitas (Komikumo Cloud)</string>
-    <string name="sync_community_catalog_summary">Normalisasi kanonik 2-arah, anchor duplikat lintas source, rating, dan diskusi chapter ber-spoiler (Vault/NSFW tetap 100% lokal)</string>
+    <string name="sync_community_catalog_summary">Mencocokkan seri yang sama di berbagai sumber serta menampilkan rating dan komentar chapter. Mengirim detail judul di pustakamu ke server kami. Judul bertanda dewasa serta profil vault, tersembunyi, dan terkunci tidak ikut dikirim.</string>
     <string name="manga_fallback_sources_title">Sumber cadangan (%1$s)</string>
     <string name="manga_fallback_sources_action">Buka cadangan</string>
     <string name="community_section_title">Komunitas</string>
@@ -327,7 +327,7 @@
     <string name="community_filter_chapter_action">Filter Ch.</string>
     <string name="community_clear_action">Hapus</string>
     <string name="community_optin_title">Rating &amp; diskusi chapter komunitas</string>
-    <string name="community_optin_summary">Lihat komentar ber-spoiler &amp; rating lintas sumber (tanpa host chapter, nonaktif di Private Vault).</string>
+    <string name="community_optin_summary">Lihat komentar aman spoiler dan rating dari semua sumber. Ini juga menyalakan Smart Library Normalization, yang mengirim detail judul di pustakamu ke server kami.</string>
     <string name="community_optin_enable">Aktifkan komunitas</string>
     <string name="community_sort_new">Terbaru</string>
     <string name="community_sort_top">Teratas</string>
@@ -757,6 +757,15 @@
     <string name="stats_most_read_progress">%1$d / %2$d ch</string>
     <string name="onboarding_step_progress">Langkah %1$d dari %2$d · %3$s</string>
     <string name="onboarding_step_theme">Tampilan</string>
+    <string name="onboarding_step_normalize">Mencocokkan judul</string>
+    <string name="onboarding_normalize_title">Mau bantu merapikan judul?</string>
+    <string name="onboarding_normalize_why">Seri yang sama sering punya nama berbeda di tiap sumber dan bahasa. Smart Library Normalization mencocokkannya, dan data yang kamu kirim membantu kami membangun layanan itu.</string>
+    <string name="onboarding_normalize_what">Kalau kamu setuju, kami menerima detail judul di pustakamu, seperti judul, pengarang, deskripsi, tautan sampul, tag, daftar chapter, serta ID dari sumber dan tracker-mu.</string>
+    <string name="onboarding_normalize_stored">Data disimpan tanpa nama atau akunmu, dan judulnya bisa muncul di katalog publik kami. Judul bertanda dewasa serta profil vault, tersembunyi, dan terkunci tidak ikut dikirim, kecuali kamu sendiri membagikan daftar dari sana. Kalau kamu masuk akun, daftar kategorimu juga disimpan secara privat di akunmu.</string>
+    <string name="onboarding_normalize_freedom">Kami tidak peduli apa yang kamu baca. Itu kebebasanmu. Kalau kamu menolak, fitur ini tidak mengirim apa pun, dan rating, komentar, serta daftar bersama juga tetap mati. Jawabanmu bisa diubah kapan saja di pengaturan Cloud Sync.</string>
+    <string name="onboarding_normalize_yes">Ya, saya bantu</string>
+    <string name="onboarding_normalize_no">Tidak, terima kasih</string>
+    <string name="onboarding_normalize_privacy">Kebijakan privasi</string>
     <string name="onboarding_step_storage">Penyimpanan (Opsional)</string>
     <string name="onboarding_step_permissions">Izin (Opsional)</string>
     <string name="onboarding_step_get_started">Sync &amp; Sumber</string>
@@ -777,8 +786,9 @@
     <string name="category_share_visibility_public">Publik — tampil di halaman List Komunitas Komikumo</string>
     <string name="category_share_visibility_private">Privat — hanya tersinkron ke Akun GLC kamu</string>
     <string name="category_share_nsfw_checkbox">Tandai 18+ / NSFW (disembunyikan dari jelajah default)</string>
-    <string name="category_share_private_profile_warning">Kategori ini berasal dari profil Tersembunyi atau NSFW Vault. Berbagi bersifat opsional — pastikan kamu memang ingin membagikannya.</string>
+    <string name="category_share_private_profile_warning">Kategori ini berasal dari profil tersembunyi, terkunci, atau NSFW Vault. Berbagi bersifat opsional — pastikan kamu memang ingin membagikannya.</string>
     <string name="category_share_confirm">Bagikan List</string>
+    <string name="category_lists_feature_off_toast">Daftar bersama sedang mati. Nyalakan Normalisasi pintar di pengaturan Cloud Sync untuk memakainya.</string>
     <string name="category_share_need_glc_toast">Masuk dengan Akun GLC di pengaturan Sync untuk membagikan kategori sebagai List.</string>
     <string name="category_share_empty_toast">Tambahkan minimal satu judul ke kategori ini sebelum dibagikan.</string>
     <string name="category_share_copied_toast">Link List disalin: %1$s</string>

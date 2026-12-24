@@ -19,6 +19,7 @@ import mihon.data.extension.repository.ExtensionStoreRepositoryImpl
 import mihon.sync.config.SyncPreferences
 import mihon.sync.crypto.E2ePassphraseRequiredException
 import mihon.sync.crypto.SyncE2eCipher
+import mihon.sync.db.FailedPeerFile
 import mihon.sync.db.SyncStateDatabase
 import mihon.sync.engine.SyncEventRecorder.Companion.toMeta
 import mihon.sync.engine.SyncEventRecorder.Companion.toRef
@@ -28,6 +29,7 @@ import mihon.sync.model.OpFileEntry
 import mihon.sync.model.SyncInstalledExtension
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
+import mihon.sync.remote.SyncRemoteException
 import mihon.sync.remote.SyncRemoteStorage
 import mihon.sync.remote.SyncStorageFactory
 import tachiyomi.core.common.util.system.logcat
@@ -46,6 +48,12 @@ data class SyncCycleResult(
     val compacted: Boolean,
     val progressedMangaIds: Set<Long> = emptySet(),
 )
+
+/** Everything readable was synced, but some peer files couldn't be read and will be retried on the next sync. */
+class SyncIncompleteException(
+    message: String,
+    val progressedMangaIds: Set<Long>,
+) : Exception(message)
 
 /**
  * Zero-server per-device delta log sync engine.
@@ -83,6 +91,7 @@ class SyncEngine(
     private data class PullResult(
         val appliedOps: Int,
         val cryptoErrors: List<String>,
+        val failedFileCounts: Map<String, Int>,
         val progressedMangaIds: Set<Long> = emptySet(),
     )
 
@@ -102,9 +111,7 @@ class SyncEngine(
                     val refreshedScope = profileScopeHolder.currentScope()
                     val pushScope = if (refreshedScope.profileId == scope.profileId) refreshedScope else scope
                     val pushed = pushCustomProfileSnapshot(storage, pushScope, onProgress)
-                    if (pullResult.cryptoErrors.isNotEmpty()) {
-                        throw E2ePassphraseRequiredException(pullResult.cryptoErrors.joinToString("; "))
-                    }
+                    pullResult.throwIfIncomplete()
                     preferences.lastSyncAtMs.set(System.currentTimeMillis())
                     return@withLock SyncCycleResult(
                         pushedOps = pushed,
@@ -133,9 +140,7 @@ class SyncEngine(
                 val installedExtensions = loadInstalledExtensions()
                 val (pushedOps, compacted) = pushLocalOutbox(storage, pushScope, installedExtensions, onProgress)
                 publishInstalledExtensionsIfChanged(storage, pushScope, installedExtensions)
-                if (pullResult.cryptoErrors.isNotEmpty()) {
-                    throw E2ePassphraseRequiredException(pullResult.cryptoErrors.joinToString("; "))
-                }
+                pullResult.throwIfIncomplete()
                 preferences.lastSyncAtMs.set(System.currentTimeMillis())
 
                 SyncCycleResult(
@@ -146,6 +151,21 @@ class SyncEngine(
                 )
             }
         }
+
+    private fun PullResult.throwIfIncomplete() {
+        if (cryptoErrors.isNotEmpty()) {
+            throw E2ePassphraseRequiredException(cryptoErrors.joinToString("; "))
+        }
+        if (failedFileCounts.isNotEmpty()) {
+            val count = failedFileCounts.values.sum()
+            val files = if (count == 1) "1 sync file" else "$count sync files"
+            throw SyncIncompleteException(
+                "Couldn't read $files from ${failedFileCounts.keys.joinToString()}. " +
+                    "Some changes are missing. Will retry on the next sync.",
+                progressedMangaIds,
+            )
+        }
+    }
 
     suspend fun reseedLocalState(onProgress: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
         syncMutex.withLock {
@@ -642,6 +662,7 @@ class SyncEngine(
         val peerDirs = storage.listDirectories(devicesRoot).filter { it != ownDeviceId }
         var totalApplied = 0
         val cryptoErrors = mutableListOf<String>()
+        val failedFileCounts = linkedMapOf<String, Int>()
         val progressedMangaIds = linkedSetOf<Long>()
 
         val peerHeads = coroutineScope {
@@ -677,20 +698,26 @@ class SyncEngine(
 
             val cursor = syncDb.getPeerCursor(cursorKey)
             val lastSeenSeq = cursor?.lastSeq ?: 0L
-            if (head.headSeq <= lastSeenSeq) continue
+            val previousFailures = syncDb.getFailedPeerFiles(cursorKey).associateBy { it.file }
+            if (head.headSeq <= lastSeenSeq && previousFailures.isEmpty()) continue
 
             onProgress("Downloading from ${head.deviceName}…")
             val toApply = mutableListOf<SyncOperation>()
             var effectiveStartSeq = lastSeenSeq
             var hadCryptoFailure = false
             var peerCryptoError: String? = null
+            val failedFiles = mutableListOf<String>()
 
             // If the peer compacted beyond what we've seen, hydrate from its snapshot first.
             val isStalePreDisableEncryptedPeer =
                 !scope.e2eConfigured && scope.e2eDisabledAtMs != null && head.updatedAt <= scope.e2eDisabledAtMs
-            if (head.snapshotFile != null && head.snapshotSeq > lastSeenSeq) {
-                val snapBytes = storage.getBytes("$devicesRoot/$peerId/${head.snapshotFile}")
-                if (snapBytes != null) {
+            if (head.snapshotFile != null &&
+                (head.snapshotSeq > lastSeenSeq || head.snapshotFile in previousFailures)
+            ) {
+                val snapBytes = storage.getPeerFile("$devicesRoot/$peerId/${head.snapshotFile}")
+                if (snapBytes == null) {
+                    failedFiles += head.snapshotFile
+                } else {
                     val decoded = runCatching { decodeWirePayload(snapBytes, head.snapshotFile, scope) }
                         .onFailure { e ->
                             if (e is E2ePassphraseRequiredException && isStalePreDisableEncryptedPeer) {
@@ -705,6 +732,7 @@ class SyncEngine(
                                     "Skipping unreadable snapshot ${head.snapshotFile} for peer $peerId"
                                 }
                             } else {
+                                failedFiles += head.snapshotFile
                                 logcat(LogPriority.WARN, e) {
                                     "Skipping unreadable snapshot ${head.snapshotFile} for peer $peerId"
                                 }
@@ -713,14 +741,19 @@ class SyncEngine(
                         .getOrNull()
                     if (decoded != null) {
                         toApply += decoded
-                        effectiveStartSeq = head.snapshotSeq
+                        effectiveStartSeq = maxOf(lastSeenSeq, head.snapshotSeq)
                     }
                 }
             }
 
             for (entry in head.opFiles.sortedBy { it.startSeq }) {
-                if (entry.endSeq <= effectiveStartSeq) continue
-                val opBytes = storage.getBytes("$devicesRoot/$peerId/${entry.file}") ?: continue
+                val isRetry = entry.file in previousFailures
+                if (entry.endSeq <= effectiveStartSeq && !isRetry) continue
+                val opBytes = storage.getPeerFile("$devicesRoot/$peerId/${entry.file}")
+                if (opBytes == null) {
+                    failedFiles += entry.file
+                    continue
+                }
                 val decoded = runCatching { decodeWirePayload(opBytes, entry.file, scope) }
                     .onFailure { e ->
                         if (e is E2ePassphraseRequiredException && isStalePreDisableEncryptedPeer) {
@@ -733,11 +766,12 @@ class SyncEngine(
                                 "${head.deviceName}: E2E passphrase missing or incorrect for ${scope.displayName}"
                             logcat(LogPriority.WARN, e) { "Skipping unreadable op file ${entry.file} for peer $peerId" }
                         } else {
+                            failedFiles += entry.file
                             logcat(LogPriority.WARN, e) { "Skipping unreadable op file ${entry.file} for peer $peerId" }
                         }
                     }
                     .getOrNull() ?: continue
-                toApply += decoded.filter { it.seq > effectiveStartSeq }
+                toApply += decoded.filter { isRetry || it.seq > effectiveStartSeq }
             }
 
             if (toApply.isNotEmpty()) {
@@ -784,6 +818,18 @@ class SyncEngine(
             if (hadCryptoFailure) {
                 peerCryptoError?.let { cryptoErrors += it }
             } else {
+                val now = System.currentTimeMillis()
+                val retryLater = failedFiles.map { file ->
+                    val previous = previousFailures[file]
+                    FailedPeerFile(file, (previous?.attempts ?: 0) + 1, previous?.firstFailedAtMs ?: now)
+                }.filter { it.attempts < FAILED_FILE_MIN_ATTEMPTS || now - it.firstFailedAtMs < FAILED_FILE_GRACE_MS }
+                if (retryLater.isNotEmpty()) {
+                    failedFileCounts.merge(head.deviceName, retryLater.size, Int::plus)
+                }
+                // Saved before the cursor moves past these files, so an interruption can't lose them.
+                if (retryLater.isNotEmpty() || previousFailures.isNotEmpty()) {
+                    syncDb.setFailedPeerFiles(cursorKey, retryLater)
+                }
                 syncDb.setPeerCursor(
                     deviceId = cursorKey,
                     lastSeq = head.headSeq,
@@ -795,8 +841,21 @@ class SyncEngine(
         return PullResult(
             appliedOps = totalApplied,
             cryptoErrors = cryptoErrors,
+            failedFileCounts = failedFileCounts,
             progressedMangaIds = progressedMangaIds,
         )
+    }
+
+    /**
+     * Returns null when this one file can't be downloaded. Rejected credentials and network failures affect every file,
+     * so they still fail the sync.
+     */
+    private suspend fun SyncRemoteStorage.getPeerFile(path: String): ByteArray? = try {
+        getBytes(path)
+    } catch (e: SyncRemoteException) {
+        if (e.httpStatus == null || e.httpStatus == 401 || e.httpStatus == 403) throw e
+        logcat(LogPriority.WARN, e) { "Failed to download $path" }
+        null
     }
 
     private suspend fun collectScopedSnapshotOps(scope: SyncProfileScope): List<Pair<String, SyncOperation>> {
@@ -1027,6 +1086,11 @@ class SyncEngine(
         const val COMPACTION_OPS_THRESHOLD = 1_000
         const val SQLITE_IN_CHUNK_SIZE = 500
         const val OUTBOX_BATCH_SIZE = 500
+
+        // A file that stays unreadable for at least this long and this many syncs is skipped, so one bad file can't
+        // fail sync forever. The peer's next snapshot still carries the skipped changes.
+        const val FAILED_FILE_GRACE_MS = 24L * 60L * 60L * 1_000L
+        const val FAILED_FILE_MIN_ATTEMPTS = 5
         private const val SEED_TX_BATCH_SIZE = 1_000
         private const val META_PRIVATE_MANGA_KEYS = "profiles:known_private_manga_keys"
         private const val CONTENT_TYPE_JSON = "application/json; charset=utf-8"

@@ -58,7 +58,7 @@ object CatalogContributionMapper {
         manga: Manga,
         activeProfile: ProfileConfig,
     ): Boolean {
-        if (activeProfile.isNsfwVault || activeProfile.isHidden) return false
+        if (!activeProfile.allowsCommunityCatalog) return false
         val title = manga.title.trim()
         if (title.isEmpty() || title.equals("untitled", ignoreCase = true)) return false
         val genres = manga.genre.orEmpty()
@@ -254,7 +254,7 @@ data class CloudNormalizedAnchor(
  * works, missing metadata, delta chapters, or first-time tracker/source signals.
  *
  * Fail-closed: never runs when [SyncPreferences.communityCatalogEnabled] is false, never runs
- * inside hidden or NSFW vault profiles, never transmits source URLs or page images, and caches
+ * inside hidden, locked or NSFW vault profiles, never transmits source URLs or page images, and caches
  * per-work digests locally so unchanged works are never re-submitted.
  */
 @Inject
@@ -319,7 +319,7 @@ class CatalogContributionBridge(
     /**
      * Returns cached canonical anchor tokens (`cloud:<workId>`, `<trackerId>:<remoteId>`)
      * for [manga] when Smart Normalization is enabled on a public profile.
-     * Always returns empty set for hidden/vault profiles or NSFW entries.
+     * Always returns empty set for hidden/locked/vault profiles or NSFW entries.
      */
     fun anchorsForManga(manga: Manga): Set<String> {
         if (!syncPreferences.communityCatalogEnabled.get()) return emptySet()
@@ -333,7 +333,7 @@ class CatalogContributionBridge(
 
     /**
      * Returns the cached canonical `workId` for [manga] when Smart Normalization is active on a
-     * public profile. Fail-closed for hidden/vault profiles and NSFW entries.
+     * public profile. Fail-closed for hidden/locked/vault profiles and NSFW entries.
      */
     fun cachedWorkIdForManga(manga: Manga): String? {
         if (!syncPreferences.communityCatalogEnabled.get()) return null
@@ -405,7 +405,7 @@ class CatalogContributionBridge(
         if (!force && !syncCoordinator.canRunAutoNetworkWork()) return@withContext 0
         val profileState = profileManager.state.value
         val activeProfile = profileState.activeProfile
-        if (activeProfile.isNsfwVault || activeProfile.isHidden) return@withContext 0
+        if (!activeProfile.allowsCommunityCatalog) return@withContext 0
         if (!inFlight.compareAndSet(false, true)) return@withContext 0
 
         try {
@@ -449,8 +449,7 @@ class CatalogContributionBridge(
             for (checkChunk in candidates.chunked(CHECK_CHUNK_SIZE)) {
                 val currentProfile = profileManager.state.value.activeProfile
                 if (currentProfile.profileId != activeProfile.profileId ||
-                    currentProfile.isNsfwVault ||
-                    currentProfile.isHidden ||
+                    !currentProfile.allowsCommunityCatalog ||
                     !syncPreferences.communityCatalogEnabled.get()
                 ) {
                     return@withContext 0
@@ -525,8 +524,7 @@ class CatalogContributionBridge(
             for (chunk in toUpload.chunked(BATCH_CHUNK_SIZE)) {
                 val currentProfile = profileManager.state.value.activeProfile
                 if (currentProfile.profileId != activeProfile.profileId ||
-                    currentProfile.isNsfwVault ||
-                    currentProfile.isHidden ||
+                    !currentProfile.allowsCommunityCatalog ||
                     !syncPreferences.communityCatalogEnabled.get()
                 ) {
                     break

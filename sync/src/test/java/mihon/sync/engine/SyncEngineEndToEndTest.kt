@@ -15,8 +15,11 @@ import mihon.sync.config.SyncPreferences
 import mihon.sync.crypto.SyncE2eCipher
 import mihon.sync.db.SyncStateDatabase
 import mihon.sync.model.DeviceHead
+import mihon.sync.model.OpFileEntry
 import mihon.sync.model.SyncBackendType
 import mihon.sync.model.SyncInstalledExtension
+import mihon.sync.model.SyncOpType
+import mihon.sync.model.SyncOperation
 import mihon.sync.remote.SyncRemoteStorage
 import mihon.sync.remote.SyncStorageFactory
 import org.junit.jupiter.api.Test
@@ -313,7 +316,7 @@ class SyncEngineEndToEndTest {
     }
 
     @Test
-    fun `corrupt peer delta files are skipped without crashing sync`() = runTest {
+    fun `corrupt peer files are reported and kept for retry`() = runTest {
         val remote = InMemoryRemoteStorage()
         val devB = createDevice("dev-b")
 
@@ -325,7 +328,7 @@ class SyncEngineEndToEndTest {
             snapshotSeq = 2L,
             snapshotFile = "snapshot-00000002.jsonl.gz",
             opFiles = listOf(
-                mihon.sync.model.OpFileEntry(
+                OpFileEntry(
                     file = "ops/00000003-00000005.jsonl.gz",
                     startSeq = 3L,
                     endSeq = 5L,
@@ -350,9 +353,130 @@ class SyncEngineEndToEndTest {
             "application/gzip",
         )
 
-        val result = devB.engine.syncNow(remote)
-        result.pulledOps shouldBe 0
-        devB.syncDb.getPeerCursor("dev-corrupt")?.lastSeq shouldBe 5L
+        val outcome = runCatching { devB.engine.syncNow(remote) }
+        (outcome.exceptionOrNull() is SyncIncompleteException) shouldBe true
+        outcome.exceptionOrNull()?.message shouldBe
+            "Couldn't read 2 sync files from Broken Peer. Some changes are missing. Will retry on the next sync."
+        devB.preferences.lastSyncAtMs.get() shouldBe 0L
+        devB.syncDb.getFailedPeerFiles("dev-corrupt").map { it.file } shouldContainExactly
+            listOf("snapshot-00000002.jsonl.gz", "ops/00000003-00000005.jsonl.gz")
+
+        devB.syncDb.close()
+    }
+
+    private suspend fun InMemoryRemoteStorage.putPeer(
+        ops: List<SyncOperation>,
+        snapshotSeq: Long = 0L,
+    ): List<String> {
+        val dir = "devices/dev-a"
+        val snapshotFile = "snapshot-$snapshotSeq.jsonl.gz".takeIf { snapshotSeq > 0L }
+        if (snapshotFile != null) {
+            val covered = ops.filter { it.seq <= snapshotSeq }
+            putBytes("$dir/$snapshotFile", DeltaCodec.encodeGzipJsonl(covered, json), "application/gzip")
+        }
+        val opFiles = ops.filter { it.seq > snapshotSeq }.map { op ->
+            putBytes("$dir/ops/${op.seq}.jsonl.gz", DeltaCodec.encodeGzipJsonl(listOf(op), json), "application/gzip")
+            OpFileEntry(file = "ops/${op.seq}.jsonl.gz", startSeq = op.seq, endSeq = op.seq, count = 1)
+        }
+        val head = DeviceHead(
+            deviceId = "dev-a",
+            deviceName = "Pixel 9",
+            headSeq = ops.maxOf { it.seq },
+            snapshotSeq = snapshotSeq,
+            snapshotFile = snapshotFile,
+            opFiles = opFiles,
+            updatedAt = ops.maxOf { it.seq },
+        )
+        putBytes("$dir/head.json", json.encodeToString(DeviceHead.serializer(), head).toByteArray(), "application/json")
+        return listOfNotNull(snapshotFile).plus(opFiles.map { it.file }).map { "$dir/$it" }
+    }
+
+    private fun categoryOp(seq: Long) = SyncOperation(
+        opId = "op-$seq",
+        deviceId = "dev-a",
+        seq = seq,
+        timestamp = 1_000L + seq,
+        type = SyncOpType.CATEGORY_UPSERT,
+        categoryName = "Category $seq",
+    )
+
+    private fun DeviceNode.verifyCategoryAdded(seq: Long, times: Int = 1) {
+        coVerify(exactly = times) { categoryRepo.insert(match { it.name == "Category $seq" }) }
+    }
+
+    @Test
+    fun `peer file missing on one sync is applied by the next`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val missing = remote.putPeer((1L..3L).map(::categoryOp))[1]
+        val bytes = remote.files.remove(missing)!!
+
+        runCatching { devB.engine.syncNow(remote) }
+        devB.verifyCategoryAdded(1L)
+        devB.verifyCategoryAdded(3L)
+
+        remote.files[missing] = bytes
+        devB.engine.syncNow(remote)
+        devB.verifyCategoryAdded(2L)
+        devB.verifyCategoryAdded(3L)
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `peer snapshot unreadable on one sync is applied by the next`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val snapshot = remote.putPeer((1L..3L).map(::categoryOp), snapshotSeq = 2L).first()
+        val bytes = remote.files.put(snapshot, byteArrayOf(1, 2, 3, 4))!!
+
+        runCatching { devB.engine.syncNow(remote) }
+        devB.verifyCategoryAdded(3L)
+
+        remote.files[snapshot] = bytes
+        devB.engine.syncNow(remote)
+        devB.verifyCategoryAdded(1L)
+        devB.verifyCategoryAdded(2L)
+        devB.verifyCategoryAdded(3L)
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `permanently missing peer file is skipped after the grace period`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        remote.files.remove(remote.putPeer((1L..3L).map(::categoryOp))[1])
+
+        repeat(SyncEngine.FAILED_FILE_MIN_ATTEMPTS) {
+            val outcome = runCatching { devB.engine.syncNow(remote) }
+            (outcome.exceptionOrNull() is SyncIncompleteException) shouldBe true
+        }
+        devB.verifyCategoryAdded(3L)
+
+        val failed = devB.syncDb.getFailedPeerFiles("dev-a").single()
+        failed.attempts shouldBe SyncEngine.FAILED_FILE_MIN_ATTEMPTS
+        devB.syncDb.setFailedPeerFiles(
+            "dev-a",
+            listOf(failed.copy(firstFailedAtMs = failed.firstFailedAtMs - SyncEngine.FAILED_FILE_GRACE_MS)),
+        )
+        devB.engine.syncNow(remote)
+        devB.syncDb.getFailedPeerFiles("dev-a") shouldBe emptyList()
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `new peer snapshot replaces a missing file`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        remote.files.remove(remote.putPeer((1L..3L).map(::categoryOp))[1])
+        runCatching { devB.engine.syncNow(remote) }
+
+        remote.putPeer((1L..4L).map(::categoryOp), snapshotSeq = 4L)
+        devB.engine.syncNow(remote)
+        devB.verifyCategoryAdded(2L)
+        devB.syncDb.getFailedPeerFiles("dev-a") shouldBe emptyList()
 
         devB.syncDb.close()
     }

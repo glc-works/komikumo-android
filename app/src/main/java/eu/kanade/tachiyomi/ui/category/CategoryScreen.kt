@@ -145,6 +145,9 @@ fun CategoryScreen() {
                         context.startActivity(Intent.createChooser(shareIntent, event.title))
                     }
                 }
+                CategoryEvent.ListsFeatureOff -> {
+                    context.toast(context.getString(ForkR.string.category_lists_feature_off_toast))
+                }
                 CategoryEvent.ShareRequiresGlc -> {
                     context.toast(context.getString(ForkR.string.category_share_need_glc_toast))
                 }

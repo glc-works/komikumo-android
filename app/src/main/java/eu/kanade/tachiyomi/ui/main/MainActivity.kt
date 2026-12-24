@@ -111,6 +111,7 @@ import mihon.core.metro.metroGraph
 import mihon.core.migration.Migrator
 import mihon.core.navigation.AssistContentManager
 import mihon.core.navigation.BrowseSourceRoute
+import mihon.core.navigation.CatalogConsentRoute
 import mihon.core.navigation.DeepLinkRoute
 import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.GlobalSearchRoute
@@ -137,6 +138,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
 import mihon.presentation.core.util.isTabletUi
+import mihon.sync.config.SyncPreferences
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
 import tachiyomi.core.common.Constants
@@ -165,6 +167,9 @@ class MainActivity : BaseActivity() {
     @Inject private lateinit var libraryPreferences: LibraryPreferences
 
     @Inject private lateinit var preferences: BasePreferences
+
+    // FORK
+    @Inject private lateinit var syncPreferences: SyncPreferences
 
     @Inject private lateinit var downloadCache: DownloadCache
 
@@ -473,8 +478,10 @@ class MainActivity : BaseActivity() {
         val navigator = LocalNavigator.current
 
         LaunchedEffect(Unit) {
-            if (!preferences.shownOnboardingFlow.get() && OnboardingRoute !in navigator.routes) {
-                navigator.push(OnboardingRoute)
+            if (!preferences.shownOnboardingFlow.get()) {
+                if (OnboardingRoute !in navigator.routes) navigator.push(OnboardingRoute)
+            } else if (syncPreferences.needsCommunityCatalogAnswer() && CatalogConsentRoute !in navigator.routes) {
+                navigator.push(CatalogConsentRoute)
             }
         }
     }
