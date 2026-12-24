@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -25,6 +26,9 @@ import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.feature.migration.background.MigrationEntry.State
 import mihon.feature.migration.background.MigrationSourceGate.OfflineException
+import mihon.feature.profile.ProfileState
+import mihon.feature.social.CloudSourceAvailabilityRecord
+import mihon.feature.social.CloudWorkDetailsResponse
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -63,6 +67,7 @@ class MigrationRunnerTest {
     private var onMigrate: suspend () -> Boolean = { true }
     private var onDeleteDownloads: suspend () -> Unit = {}
     private var remoteFailure: Throwable? = null
+    private var availability: List<CloudSourceAvailabilityRecord>? = null
 
     private val readers = OpenReaderTracker()
     private val migrateManga = mockk<MigrateMangaUseCase> {
@@ -309,9 +314,7 @@ class MigrationRunnerTest {
     @Test
     fun `goes on without an extension that doesn't fit the app`() = test {
         sourcesById[SOURCE] = source(SOURCE) { throw NoSuchMethodError("getSearchManga") }
-        library[OTHER_TARGET] = manga(OTHER_TARGET, source = OTHER_SOURCE, favoriteAt = null, url = TARGET_URL)
-        chapterCounts[OTHER_TARGET] = 10
-        sourcesById[OTHER_SOURCE] = source(OTHER_SOURCE) { listOf(result()) }
+        otherSourceWithMatch(chapterCount = 10)
         val queue = queue()
         queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE)))
 
@@ -375,6 +378,92 @@ class MigrationRunnerTest {
         val entry = queue.current()[1L]
         assertEquals(TARGET, entry?.target?.mangaId)
         assertEquals(false, entry?.incomplete)
+    }
+
+    @Test
+    fun `asks a source the catalog knows to have the title first`() = test {
+        sourcesById[SOURCE] = source(SOURCE) { error("Not needed") }
+        otherSourceWithMatch(chapterCount = 10)
+        availability = listOf(CloudSourceAvailabilityRecord("mihon:$OTHER_SOURCE", latestChapter = 10.0))
+        val queue = queue()
+        queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE)))
+
+        runner(queue).run()
+
+        assertEquals(OTHER_TARGET, queue.current()[1L]?.target?.mangaId)
+        assertEquals(false, queue.current()[1L]?.incomplete)
+    }
+
+    @Test
+    fun `goes on to the other sources when the catalog was wrong`() = test {
+        sourcesById[OTHER_SOURCE] = source(OTHER_SOURCE) { emptyList() }
+        availability = listOf(CloudSourceAvailabilityRecord("mihon:$OTHER_SOURCE", latestChapter = 10.0))
+        val queue = queue()
+        queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE)))
+
+        runner(queue).run()
+
+        assertEquals(TARGET, queue.current()[1L]?.target?.mangaId)
+    }
+
+    @Test
+    fun `asks no other source once a match is as far as the catalog knows`() = test {
+        sourcesById[SOURCE] = source(SOURCE) { error("Not needed") }
+        otherSourceWithMatch(chapterCount = 10)
+        availability = listOf(CloudSourceAvailabilityRecord("mihon:$OTHER_SOURCE", latestChapter = 10.0))
+        val queue = queue()
+        queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE), prioritizeByChapters = true))
+
+        runner(queue).run()
+
+        assertEquals(OTHER_TARGET, queue.current()[1L]?.target?.mangaId)
+        assertEquals(false, queue.current()[1L]?.incomplete)
+    }
+
+    @Test
+    fun `keeps the user's order when the catalog's source is behind the title`() = test {
+        chapterCounts[1L] = 12
+        sourcesById[OTHER_SOURCE] = source(OTHER_SOURCE) { error("Not needed") }
+        availability = listOf(CloudSourceAvailabilityRecord("mihon:$OTHER_SOURCE", latestChapter = 10.0))
+        val queue = queue()
+        queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE)))
+
+        runner(queue).run()
+
+        assertEquals(TARGET, queue.current()[1L]?.target?.mangaId)
+    }
+
+    @Test
+    fun `looks for newer chapters elsewhere when the catalog's source has none`() = test {
+        chapterCounts[1L] = 10
+        chapterCounts[TARGET] = 12
+        otherSourceWithMatch(chapterCount = 10)
+        availability = listOf(CloudSourceAvailabilityRecord("mihon:$OTHER_SOURCE", latestChapter = 10.0))
+        val search = MigrationSearch(
+            sourceIds = listOf(OTHER_SOURCE, SOURCE),
+            prioritizeByChapters = true,
+            hideWithoutUpdates = true,
+        )
+        val queue = queue()
+        queue.add(listOf(1L), "main", search)
+
+        runner(queue).run()
+
+        assertEquals(TARGET, queue.current()[1L]?.target?.mangaId)
+    }
+
+    @Test
+    fun `compares all sources when the match is behind the title itself`() = test {
+        chapterCounts[1L] = 12
+        chapterCounts[TARGET] = 12
+        otherSourceWithMatch(chapterCount = 10)
+        availability = listOf(CloudSourceAvailabilityRecord("mihon:$OTHER_SOURCE", latestChapter = 10.0))
+        val queue = queue()
+        queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE), prioritizeByChapters = true))
+
+        runner(queue).run()
+
+        assertEquals(TARGET, queue.current()[1L]?.target?.mangaId)
     }
 
     @Test
@@ -444,6 +533,12 @@ class MigrationRunnerTest {
         withTimeout(30.seconds) { block() }
     }
 
+    private fun otherSourceWithMatch(chapterCount: Long) {
+        library[OTHER_TARGET] = manga(OTHER_TARGET, source = OTHER_SOURCE, favoriteAt = null, url = TARGET_URL)
+        chapterCounts[OTHER_TARGET] = chapterCount
+        sourcesById[OTHER_SOURCE] = source(OTHER_SOURCE) { listOf(result()) }
+    }
+
     private suspend fun MigrationQueue.confirmedMatch(
         fetchedAt: Instant,
         flags: Set<MigrationFlag> = setOf(MigrationFlag.CHAPTER),
@@ -495,6 +590,18 @@ class MigrationRunnerTest {
             getChapterSummaryByMangaId = getChapterSummaryByMangaId,
             updateMangaFromRemote = updateMangaFromRemote,
             migrateManga = migrateManga,
+            catalog = MigrationCatalog(
+                scope = CoroutineScope(Dispatchers.Default),
+                bridge = mockk { every { cachedWorkIdForManga(any()) } returns "work" },
+                client = mockk {
+                    every { isEnabled() } returns true
+                    coEvery { fetchWorkDetails("work") } answers {
+                        availability?.let { CloudWorkDetailsResponse(workId = "work", sourceAvailability = it) }
+                    }
+                },
+                getCategories = mockk { coEvery { await(any()) } returns emptyList() },
+                profileManager = mockk { every { state } returns MutableStateFlow(ProfileState()) },
+            ),
         )
     }
 

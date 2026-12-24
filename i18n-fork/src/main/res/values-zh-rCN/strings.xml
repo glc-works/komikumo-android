@@ -536,6 +536,7 @@
     <string name="migration_item_migrating">正在迁移…</string>
     <string name="migration_item_failed">失败，未移动任何内容</string>
     <string name="reader_title_moved">该作品已不在书架中。如果刚刚迁移，请从书架重新打开</string>
+    <string name="migration_prioritize_by_chapters_summary">启用后，选择章节进度最靠前的匹配项。否则按图源优先级选择第一个匹配项。社区目录中收录了该作品的图源优先，但章节落后于你的图源除外</string>
     <string name="library_duplicates_title">查找重复作品</string>
     <string name="library_duplicates_group_count">发现 %1$d 组重复作品</string>
     <string name="library_duplicates_rescan">重新扫描</string>

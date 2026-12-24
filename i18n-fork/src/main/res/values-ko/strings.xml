@@ -536,6 +536,7 @@
     <string name="migration_item_migrating">이전 중…</string>
     <string name="migration_item_failed">실패, 아무것도 이전되지 않음</string>
     <string name="reader_title_moved">이 작품은 더 이상 서재에 없습니다. 방금 이전되었다면 서재에서 다시 여세요</string>
+    <string name="migration_prioritize_by_chapters_summary">활성화하면 가장 진도가 나간 매칭을 선택합니다. 그렇지 않으면 소스 우선순위에 따라 첫 번째 매칭을 선택합니다. 커뮤니티 카탈로그에서 작품이 확인된 소스를 먼저 찾되, 내 챕터보다 뒤처진 소스는 제외합니다</string>
     <string name="library_duplicates_title">중복 작품 찾기</string>
     <string name="library_duplicates_group_count">중복 그룹 %1$d개</string>
     <string name="library_duplicates_rescan">다시 스캔</string>

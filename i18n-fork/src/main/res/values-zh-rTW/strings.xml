@@ -536,6 +536,7 @@
     <string name="migration_item_migrating">正在遷移…</string>
     <string name="migration_item_failed">失敗，未移動任何內容</string>
     <string name="reader_title_moved">此作品已不在書櫃中。如果剛剛遷移，請從書櫃重新開啟</string>
+    <string name="migration_prioritize_by_chapters_summary">啟用後，選擇章節進度最超前的符合項目。否則依來源優先順序選擇第一個符合項目。社群目錄中收錄了該作品的來源優先，但章節落後於你的來源除外</string>
     <string name="library_duplicates_title">尋找重複作品</string>
     <string name="library_duplicates_group_count">%1$d 組重複項目</string>
     <string name="library_duplicates_rescan">重新掃描</string>

@@ -536,6 +536,7 @@
     <string name="migration_item_migrating">جارٍ الترحيل…</string>
     <string name="migration_item_failed">فشل، ولم يُنقل شيء</string>
     <string name="reader_title_moved">لم يعد هذا العنوان في مكتبتك. إذا نُقل للتو، فافتحه من هناك</string>
+    <string name="migration_prioritize_by_chapters_summary">عند التفعيل، يتم اختيار المطابقة الأكثر تقدمًا في الفصول. وإلا، يتم اختيار أول مطابقة حسب أولوية المصدر. تأتي أولًا المصادر التي رصد فهرس المجتمع العنوان فيها، ما لم تكن متأخرة عن فصولك</string>
     <string name="library_duplicates_title">البحث عن التكرارات</string>
     <string name="library_duplicates_group_count">%1$d مجموعات مكررة</string>
     <string name="library_duplicates_rescan">إعادة الفحص</string>
