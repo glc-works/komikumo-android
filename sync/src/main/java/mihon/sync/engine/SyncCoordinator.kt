@@ -562,6 +562,7 @@ class SyncCoordinator(
         preferences.accountLabel.set("")
         preferences.lastSyncAtMs.set(0L)
         preferences.glcSub.set("")
+        preferences.glcAppApiUrl.set("")
         // Preserve custom profile E2E passphrases so reconnecting never uploads private profiles in plaintext.
         credentialStore.clearBackendSecrets()
         runCatching { syncDb.clearAllState() }

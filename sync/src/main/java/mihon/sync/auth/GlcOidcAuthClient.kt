@@ -168,9 +168,14 @@ class GlcOidcAuthClient(
                         val paired = json.decodeFromString(DrivePairSuccessResponse.serializer(), body)
                         val displayLabel = paired.email?.takeIf { it.isNotBlank() } ?: paired.username
                         val effectivePrefix = resolveRemotePrefix(paired.scopedPath)
+                        val effectiveAppApiUrl = paired.appApiUrl
+                            ?.trim()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "$panelUrl/api/drive/app/v1"
                         preferences.webdavUrl.set(paired.webdavUrl)
                         preferences.webdavUsername.set(paired.username)
                         preferences.remotePrefix.set(effectivePrefix)
+                        preferences.glcAppApiUrl.set(effectiveAppApiUrl)
                         preferences.glcSub.set(paired.sub)
                         preferences.accountLabel.set(displayLabel)
                         preferences.backendType.set(SyncBackendType.GLC_DRIVE)
@@ -343,6 +348,7 @@ class GlcOidcAuthClient(
         val username: String,
         val email: String? = null,
         @SerialName("webdav_url") val webdavUrl: String,
+        @SerialName("app_api_url") val appApiUrl: String? = null,
         @SerialName("scoped_path") val scopedPath: String? = null,
         val sub: String,
     )
