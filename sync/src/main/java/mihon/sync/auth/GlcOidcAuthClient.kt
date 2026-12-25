@@ -168,9 +168,14 @@ class GlcOidcAuthClient(
                         val paired = json.decodeFromString(DrivePairSuccessResponse.serializer(), body)
                         val displayLabel = paired.email?.takeIf { it.isNotBlank() } ?: paired.username
                         val effectivePrefix = resolveRemotePrefix(paired.scopedPath)
+                        val effectiveAppApiUrl = paired.appApiUrl
+                            ?.trim()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "$panelUrl/api/drive/app/v1"
                         preferences.webdavUrl.set(paired.webdavUrl)
                         preferences.webdavUsername.set(paired.username)
                         preferences.remotePrefix.set(effectivePrefix)
+                        preferences.glcAppApiUrl.set(effectiveAppApiUrl)
                         preferences.glcSub.set(paired.sub)
                         preferences.accountLabel.set(displayLabel)
                         preferences.backendType.set(SyncBackendType.GLC_DRIVE)
@@ -289,10 +294,8 @@ class GlcOidcAuthClient(
         }
     }
 
-    suspend fun revokeCurrentDevice() = withContext(Dispatchers.IO) {
-        credentialStore.remove(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN)
-        credentialStore.remove(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN)
-        val token = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD) ?: return@withContext
+    suspend fun revokeDeviceToken(token: String) = withContext(Dispatchers.IO) {
+        if (token.isBlank()) return@withContext
         val panelUrl = SyncPreferences.DEFAULT_GLC_PANEL_URL.trim().trimEnd('/')
         val request = Request.Builder()
             .url("$panelUrl/api/drive/devices/current")
@@ -300,6 +303,13 @@ class GlcOidcAuthClient(
             .delete()
             .build()
         runCatching { httpClient.newCall(request).execute().close() }
+    }
+
+    suspend fun revokeCurrentDevice() = withContext(Dispatchers.IO) {
+        credentialStore.remove(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN)
+        credentialStore.remove(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN)
+        val token = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD) ?: return@withContext
+        revokeDeviceToken(token)
     }
 
     private fun extractServerError(body: String): String? {
@@ -338,6 +348,7 @@ class GlcOidcAuthClient(
         val username: String,
         val email: String? = null,
         @SerialName("webdav_url") val webdavUrl: String,
+        @SerialName("app_api_url") val appApiUrl: String? = null,
         @SerialName("scoped_path") val scopedPath: String? = null,
         val sub: String,
     )

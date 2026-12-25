@@ -58,8 +58,9 @@ class SyncPreferences(
     val huaweiBgTipDismissed = preferenceStore.getBoolean("sync_huawei_bg_tip_dismissed", false)
 
     val glcSub = preferenceStore.getString("sync_glc_sub", "")
+    val glcAppApiUrl = preferenceStore.getString("sync_glc_app_api_url", "")
 
-    // WebDAV settings (shared by GLC Drive and Custom WebDAV)
+    // WebDAV settings (used by Custom WebDAV and as GLC Drive fallback)
     val webdavUrl = preferenceStore.getString("sync_webdav_url", "")
     val webdavUsername = preferenceStore.getString("sync_webdav_username", "")
 

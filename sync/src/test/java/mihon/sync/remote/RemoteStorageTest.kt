@@ -124,7 +124,7 @@ class RemoteStorageTest {
     }
 
     @Test
-    fun `SyncStorageFactory uses stored scoped_path prefix for GLC_DRIVE and skips 403 only on prefix ancestors`() =
+    fun `SyncStorageFactory falls back to WebDAV scoped_path prefix when GL Drive REST API returns 404`() =
         runTest {
             val paths = mutableListOf<String>()
             val httpClient = OkHttpClient.Builder()
@@ -134,6 +134,7 @@ class RemoteStorageTest {
                         val path = req.url.encodedPath
                         paths += "${req.method} $path"
                         val code = when (path) {
+                            "/api/drive/app/v1/mkdir" -> 404
                             "/apps/" -> 403
                             "/apps/mihon-sync-efd3f074/" -> 403
                             else -> 201
@@ -162,6 +163,7 @@ class RemoteStorageTest {
             storage.ensureDirectory("devices/dev-1")
 
             paths shouldContainExactly listOf(
+                "POST /api/drive/app/v1/mkdir",
                 "MKCOL /apps/",
                 "MKCOL /apps/mihon-sync-efd3f074/",
                 "MKCOL /apps/mihon-sync-efd3f074/devices/",
@@ -171,10 +173,11 @@ class RemoteStorageTest {
             val forbiddenInsideClient = OkHttpClient.Builder()
                 .addInterceptor(
                     Interceptor { chain ->
+                        val code = if (chain.request().url.encodedPath == "/api/drive/app/v1/mkdir") 404 else 403
                         Response.Builder()
                             .request(chain.request())
                             .protocol(Protocol.HTTP_1_1)
-                            .code(403)
+                            .code(code)
                             .message("Forbidden")
                             .body("".toResponseBody("text/plain".toMediaType()))
                             .build()
@@ -267,4 +270,102 @@ class RemoteStorageTest {
             }.httpStatus shouldBe 401
             authAttempts shouldBe 1
         }
+
+    @Test
+    fun `WebDavStorage includes concise sanitized server detail on HTTP 403`() = kotlinx.coroutines.test.runTest {
+        val bannedClient = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(403)
+                        .message("Forbidden")
+                        .body("<p>Your IP is banned</p>\n".toResponseBody("text/html".toMediaType()))
+                        .build()
+                },
+            )
+            .build()
+        val storage = WebDavStorage(
+            httpClient = bannedClient,
+            baseUrl = "https://drive.glcode.id",
+            prefix = "apps/mihon-sync",
+            username = "u",
+            password = "p",
+            retryDelaysMs = listOf(0L),
+        )
+        val err = shouldThrow<SyncRemoteException> {
+            storage.listDirectories("devices")
+        }
+        err.httpStatus shouldBe 403
+        err.message shouldBe "WebDAV PROPFIND failed (403): Your IP is banned"
+    }
+
+    @Test
+    fun `GlDriveApiStorage uses native REST API for CRUD and retries transient 503`() = runTest {
+        var listCalls = 0
+        val requests = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    val req = chain.request()
+                    req.header("Authorization") shouldBe "Bearer gld_test_token"
+                    val ep = req.url.encodedPath
+                    val q = req.url.queryParameter("path")
+                    requests += "${req.method} $ep${if (q != null) "?path=$q" else ""}"
+                    val (code, body, mime) = when {
+                        req.method == "GET" && ep == "/api/drive/app/v1/list" -> {
+                            listCalls++
+                            if (listCalls == 1) {
+                                Triple(503, """{"error":"busy"}""", "application/json")
+                            } else {
+                                Triple(
+                                    200,
+                                    """{"exists":true,"path":"devices","directories":["peer-1","peer-2"],"files":[]}""",
+                                    "application/json",
+                                )
+                            }
+                        }
+                        req.method == "POST" && ep == "/api/drive/app/v1/mkdir" ->
+                            Triple(200, """{"ok":true,"path":"devices/dev-a"}""", "application/json")
+                        req.method == "PUT" && ep == "/api/drive/app/v1/file" ->
+                            Triple(
+                                200,
+                                """{"ok":true,"path":"devices/dev-a/head.json","size":12}""",
+                                "application/json",
+                            )
+                        req.method == "GET" && ep == "/api/drive/app/v1/file" && q == "devices/dev-a/head.json" ->
+                            Triple(200, """{"ok":true}""", "application/json")
+                        req.method == "GET" && ep == "/api/drive/app/v1/file" ->
+                            Triple(404, """{"error":"not_found"}""", "application/json")
+                        req.method == "DELETE" && ep == "/api/drive/app/v1/file" ->
+                            Triple(200, """{"ok":true,"deleted":true}""", "application/json")
+                        else -> Triple(500, "unexpected", "text/plain")
+                    }
+                    Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(code)
+                        .message("Mock")
+                        .body(body.toResponseBody(mime.toMediaType()))
+                        .build()
+                },
+            )
+            .build()
+
+        val storage = GlDriveApiStorage(
+            httpClient = client,
+            json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true },
+            apiBaseUrl = "https://panel.glcode.id/api/drive/app/v1",
+            bearerToken = "gld_test_token",
+            retryDelaysMs = listOf(0L),
+        )
+        storage.listDirectories("devices") shouldContainExactly listOf("peer-1", "peer-2")
+        storage.ensureDirectory("devices/dev-a")
+        storage.putBytes("devices/dev-a/head.json", """{"ok":true}""".toByteArray(), "application/json")
+        storage.getBytes("devices/dev-a/head.json")?.decodeToString() shouldBe """{"ok":true}"""
+        storage.getBytes("devices/dev-a/missing.json") shouldBe null
+        storage.delete("devices/dev-a/head.json")
+        listCalls shouldBe 2
+    }
 }

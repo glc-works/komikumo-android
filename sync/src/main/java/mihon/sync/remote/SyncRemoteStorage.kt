@@ -3,6 +3,7 @@ package mihon.sync.remote
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.serialization.json.Json
 import mihon.sync.config.SyncCredentialStore
 import mihon.sync.config.SyncPreferences
 import mihon.sync.di.SyncHttpClient
@@ -53,7 +54,33 @@ class SyncStorageFactory(
         }
         return when (backend) {
             SyncBackendType.NONE -> null
-            SyncBackendType.GLC_DRIVE, SyncBackendType.CUSTOM_WEBDAV -> {
+            SyncBackendType.GLC_DRIVE -> {
+                val token = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD).orEmpty()
+                if (token.isEmpty()) return null
+                val url = preferences.webdavUrl.get().trim()
+                val username = preferences.webdavUsername.get().trim()
+                val webdavFallback = if (url.isNotEmpty() && username.isNotEmpty()) {
+                    WebDavStorage(
+                        httpClient = httpClient,
+                        baseUrl = url,
+                        prefix = prefix,
+                        username = username,
+                        password = token,
+                    )
+                } else {
+                    null
+                }
+                val appApiUrl = preferences.glcAppApiUrl.get().trim()
+                    .ifEmpty { "${SyncPreferences.DEFAULT_GLC_PANEL_URL.trim().trimEnd('/')}/api/drive/app/v1" }
+                GlDriveApiStorage(
+                    httpClient = httpClient,
+                    json = DEFAULT_JSON,
+                    apiBaseUrl = appApiUrl,
+                    bearerToken = token,
+                    fallback = webdavFallback,
+                )
+            }
+            SyncBackendType.CUSTOM_WEBDAV -> {
                 val url = preferences.webdavUrl.get().trim()
                 val username = preferences.webdavUsername.get().trim()
                 val password = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD).orEmpty()
@@ -84,6 +111,12 @@ class SyncStorageFactory(
                     pathStyle = preferences.s3PathStyle.get(),
                 )
             }
+        }
+    }
+
+    companion object {
+        private val DEFAULT_JSON = Json {
+            ignoreUnknownKeys = true
         }
     }
 }
