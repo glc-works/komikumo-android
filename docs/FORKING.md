@@ -26,7 +26,7 @@ This guide explains what works out of the box and what you should configure if y
    - Update `applicationId` in `app/build.gradle.kts` (e.g. `com.example.myreader`) so your fork installs side-by-side with official MSync (`id.glcode.mihonsync`).
    - Create `keystore.properties` (git-ignored) if building signed release APKs.
 3. **Optional — Enable "Sign in with GLC" + Folder-Scoped GLC Drive (`drive.app`):**
-   - Sign in to <https://account.glcode.id/developer> with your free GLC ID.
+   - Sign in to <https://account.glcode.id/developer> with your free GL ID.
    - Click **Register a new application** and pick **Public client (PKCE, no secret)**.
    - Add your callback URI:
      - Either reverse-DNS custom scheme: `com.example.myreader:/oauth/callback`

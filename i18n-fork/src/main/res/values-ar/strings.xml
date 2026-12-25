@@ -669,7 +669,7 @@
     <string name="open_format_auth_password_summary">تُحفظ محليًا على هذا الجهاز فقط</string>
     <string name="open_format_auth_header_title">ترويسة التفويض (Bearer / API Key)</string>
     <string name="open_format_auth_header_summary">ترويسة Authorization خام اختيارية، مثل Bearer &lt;token&gt;</string>
-    <string name="glc_free_signup_cta">إنشاء GLC ID مجاني (500 MB)</string>
+    <string name="glc_free_signup_cta">إنشاء GL ID مجاني (500 MB)</string>
     <string name="glc_free_signup_short">تسجيل مجاني</string>
     <string name="glc_ecosystem_benefit_caption">بريد @glmail.id مجاني + 500 MB لمزامنة Drive وخزائن مشفّرة وPasskey — باسم مستخدم وكلمة مرور فقط.</string>
     <string name="sync_fork_guard_title">تم اكتشاف APK مبني ذاتيًا / من فرع</string>

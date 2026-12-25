@@ -669,7 +669,7 @@
     <string name="open_format_auth_password_summary">이 기기 내부에만 안전하게 저장됩니다</string>
     <string name="open_format_auth_header_title">Authorization 헤더 (Bearer / API Key)</string>
     <string name="open_format_auth_header_summary">선택 사항인 원시 Authorization 헤더 (예: Bearer &lt;token&gt;)</string>
-    <string name="glc_free_signup_cta">무료 GLC ID 만들기 (500 MB)</string>
+    <string name="glc_free_signup_cta">무료 GL ID 만들기 (500 MB)</string>
     <string name="glc_free_signup_short">무료 가입</string>
     <string name="glc_ecosystem_benefit_caption">무료 @glmail.id 이메일 + 500 MB Drive 동기화, 암호화 보관함 및 패스키 — 아이디와 비밀번호만으로 가입.</string>
     <string name="sync_fork_guard_title">자체 빌드 / 포크 APK 감지됨</string>

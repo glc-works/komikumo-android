@@ -669,7 +669,7 @@
     <string name="open_format_auth_password_summary">Disimpan lokal di perangkat ini saja</string>
     <string name="open_format_auth_header_title">Header Authorization (Bearer / API Key)</string>
     <string name="open_format_auth_header_summary">Header Authorization opsional, mis. Bearer &lt;token&gt;</string>
-    <string name="glc_free_signup_cta">Buat GLC ID gratis (500 MB)</string>
+    <string name="glc_free_signup_cta">Buat GL ID gratis (500 MB)</string>
     <string name="glc_free_signup_short">Daftar gratis</string>
     <string name="glc_ecosystem_benefit_caption">Gratis email @glmail.id + 500 MB Drive sync, vault terenkripsi &amp; Passkey — cukup username &amp; kata sandi.</string>
     <string name="sync_fork_guard_title">APK build sendiri / fork terdeteksi</string>

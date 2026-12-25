@@ -670,7 +670,7 @@
     <string name="open_format_auth_password_summary">Stored locally on this device only</string>
     <string name="open_format_auth_header_title">Authorization header (Bearer / API Key)</string>
     <string name="open_format_auth_header_summary">Optional raw Authorization header, e.g. Bearer &lt;token&gt;</string>
-    <string name="glc_free_signup_cta">Create free GLC ID (500 MB)</string>
+    <string name="glc_free_signup_cta">Create free GL ID (500 MB)</string>
     <string name="glc_free_signup_short">Sign up free</string>
     <string name="glc_ecosystem_benefit_caption">Free @glmail.id email + 500 MB Drive sync, encrypted vaults &amp; Passkey — username &amp; password only.</string>
     <string name="sync_fork_guard_title">Self-built / fork APK detected</string>

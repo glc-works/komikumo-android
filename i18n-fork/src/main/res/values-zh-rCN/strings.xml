@@ -669,7 +669,7 @@
     <string name="open_format_auth_password_summary">仅保存在此设备本地</string>
     <string name="open_format_auth_header_title">Authorization 请求头（Bearer / API Key）</string>
     <string name="open_format_auth_header_summary">可选的原始 Authorization 请求头，例如 Bearer &lt;token&gt;</string>
-    <string name="glc_free_signup_cta">免费注册 GLC ID（500 MB）</string>
+    <string name="glc_free_signup_cta">免费注册 GL ID（500 MB）</string>
     <string name="glc_free_signup_short">免费注册</string>
     <string name="glc_ecosystem_benefit_caption">免费 @glmail.id 邮箱 + 500 MB Drive 同步、加密保险箱与 Passkey——仅需用户名和密码。</string>
     <string name="sync_fork_guard_title">检测到自编译 / 分支版本 APK</string>

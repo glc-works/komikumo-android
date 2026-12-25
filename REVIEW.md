@@ -22,7 +22,7 @@ Write down the tag or commit and the package before starting.
 
 ## Accounts
 
-- A GLC account **with an active Drive mailbox**. Free GLC IDs have none and stop at "This GLC account does not have
+- A GLC account **with an active Drive mailbox**. Free GL IDs have none and stop at "This GLC account does not have
   an active Drive mailbox".
 - Read the credentials from the team's secret store. Never write them into the report, a commit or an issue.
 
