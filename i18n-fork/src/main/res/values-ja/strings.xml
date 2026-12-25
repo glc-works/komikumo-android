@@ -18,7 +18,7 @@
     <string name="sync_provider_section">同期プロバイダー</string>
     <string name="sync_glc_login">GL アカウントでサインイン</string>
     <string name="sync_glc_login_summary">GLC Drive（WebDAV）へワンクリックで OIDC PKCE サインイン</string>
-    <string name="sync_glc_config">GLC OIDC クライアント設定</string>
+    <string name="sync_glc_config">GL ID OIDC クライアント設定</string>
     <string name="sync_glc_config_summary">account.glcode.id/developer の Issuer・Panel URL・Client ID</string>
     <string name="sync_custom_webdav">カスタム WebDAV</string>
     <string name="sync_custom_webdav_summary">Nextcloud、Koofr、Box、SFTPGo、rclone などの WebDAV サーバー</string>
@@ -44,7 +44,7 @@
     <string name="sync_connected_toast">同期に接続しました</string>
     <string name="sync_disconnected_toast">同期の接続を解除しました</string>
     <string name="sync_error_prefix">エラー: %1$s</string>
-    <string name="sync_error_client_id_missing">先に GLC OIDC Client ID を設定してください（account.glcode.id/developer で公開 PKCE アプリを作成）</string>
+    <string name="sync_error_client_id_missing">先に GL ID OIDC Client ID を設定してください（account.glcode.id/developer で公開 PKCE アプリを作成）</string>
     <string name="sync_migrate_mihon_title">Mihon バックアップ（.tachibk）から移行</string>
     <string name="sync_migrate_mihon_summary">Mihon バックアップ（.tachibk）からライブラリ・履歴・カテゴリー・リポジトリを取り込み、自動でクラウド同期します</string>
     <string name="sync_onboarding_cloud_title">別のデバイスで Komikumo をお使いですか？</string>

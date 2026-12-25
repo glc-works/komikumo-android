@@ -18,7 +18,7 @@
     <string name="sync_provider_section">مزوّد المزامنة</string>
     <string name="sync_glc_login">تسجيل الدخول بحساب GL</string>
     <string name="sync_glc_login_summary">تسجيل دخول بنقرة واحدة عبر OIDC PKCE إلى GLC Drive (WebDAV)</string>
-    <string name="sync_glc_config">إعداد عميل GLC OIDC</string>
+    <string name="sync_glc_config">إعداد عميل GL ID OIDC</string>
     <string name="sync_glc_config_summary">عنوان المُصدر (Issuer) ورابط اللوحة ومعرّف العميل من account.glcode.id/developer</string>
     <string name="sync_custom_webdav">خادم WebDAV مخصص</string>
     <string name="sync_custom_webdav_summary">Nextcloud أو Koofr أو Box أو SFTPGo أو rclone أو أي خادم WebDAV</string>
@@ -44,7 +44,7 @@
     <string name="sync_connected_toast">تم توصيل المزامنة</string>
     <string name="sync_disconnected_toast">تم قطع اتصال المزامنة</string>
     <string name="sync_error_prefix">خطأ: %1$s</string>
-    <string name="sync_error_client_id_missing">اضبط معرّف عميل GLC OIDC أولًا (أنشئ تطبيق PKCE عامًا في account.glcode.id/developer)</string>
+    <string name="sync_error_client_id_missing">اضبط معرّف عميل GL ID OIDC أولًا (أنشئ تطبيق PKCE عامًا في account.glcode.id/developer)</string>
     <string name="sync_migrate_mihon_title">الانتقال من Mihon (.tachibk)</string>
     <string name="sync_migrate_mihon_summary">اختر نسخة احتياطية من Mihon (.tachibk) لاستيراد المكتبة والسجل والفئات والمستودعات — ثم مزامنتها تلقائيًا مع السحابة</string>
     <string name="sync_onboarding_cloud_title">هل تستخدم Komikumo بالفعل على جهاز آخر؟</string>

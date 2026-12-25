@@ -18,7 +18,7 @@
     <string name="sync_provider_section">Penyedia sinkronisasi</string>
     <string name="sync_glc_login">Masuk dengan Akun GL</string>
     <string name="sync_glc_login_summary">Login 1-klik OIDC PKCE ke GLC Drive (WebDAV)</string>
-    <string name="sync_glc_config">Atur Client OIDC GLC</string>
+    <string name="sync_glc_config">Atur Client OIDC GL ID</string>
     <string name="sync_glc_config_summary">Issuer, Panel URL, dan Client ID dari account.glcode.id/developer</string>
     <string name="sync_custom_webdav">WebDAV Kustom</string>
     <string name="sync_custom_webdav_summary">Nextcloud, Koofr, Box, SFTPGo, rclone, atau server WebDAV lain</string>
@@ -44,7 +44,7 @@
     <string name="sync_connected_toast">Sinkronisasi tersambung</string>
     <string name="sync_disconnected_toast">Sinkronisasi diputus</string>
     <string name="sync_error_prefix">Galat: %1$s</string>
-    <string name="sync_error_client_id_missing">Isi Client ID OIDC GLC dulu (buat klien publik PKCE di account.glcode.id/developer)</string>
+    <string name="sync_error_client_id_missing">Isi Client ID OIDC GL ID dulu (buat klien publik PKCE di account.glcode.id/developer)</string>
     <string name="sync_migrate_mihon_title">Migrasi dari Mihon (.tachibk)</string>
     <string name="sync_migrate_mihon_summary">Pilih file backup Mihon (.tachibk) untuk impor pustaka, riwayat, kategori &amp; repo — lalu otomatis sync ke cloud</string>
     <string name="sync_onboarding_cloud_title">Sudah pakai Komikumo di perangkat lain?</string>

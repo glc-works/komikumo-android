@@ -18,7 +18,7 @@
     <string name="sync_provider_section">동기화 제공자</string>
     <string name="sync_glc_login">GL 계정으로 로그인</string>
     <string name="sync_glc_login_summary">GLC Drive (WebDAV) 원클릭 OIDC PKCE 로그인</string>
-    <string name="sync_glc_config">GLC OIDC 클라이언트 설정</string>
+    <string name="sync_glc_config">GL ID OIDC 클라이언트 설정</string>
     <string name="sync_glc_config_summary">account.glcode.id/developer의 Issuer, Panel URL 및 Client ID</string>
     <string name="sync_custom_webdav">사용자 지정 WebDAV</string>
     <string name="sync_custom_webdav_summary">Nextcloud, Koofr, Box, SFTPGo, rclone 및 기타 WebDAV 서버</string>
@@ -44,7 +44,7 @@
     <string name="sync_connected_toast">동기화가 연결되었습니다</string>
     <string name="sync_disconnected_toast">동기화 연결이 해제되었습니다</string>
     <string name="sync_error_prefix">오류: %1$s</string>
-    <string name="sync_error_client_id_missing">먼저 GLC OIDC Client ID를 설정하세요 (account.glcode.id/developer에서 공개 PKCE 앱 생성)</string>
+    <string name="sync_error_client_id_missing">먼저 GL ID OIDC Client ID를 설정하세요 (account.glcode.id/developer에서 공개 PKCE 앱 생성)</string>
     <string name="sync_migrate_mihon_title">Mihon에서 마이그레이션 (.tachibk)</string>
     <string name="sync_migrate_mihon_summary">Mihon 백업(.tachibk)을 선택해 서재, 기록, 카테고리 및 저장소를 가져온 뒤 클라우드에 자동 동기화합니다</string>
     <string name="sync_onboarding_cloud_title">다른 기기에서 이미 Komikumo를 사용 중이신가요?</string>

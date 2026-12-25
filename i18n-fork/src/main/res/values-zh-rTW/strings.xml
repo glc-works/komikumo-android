@@ -18,7 +18,7 @@
     <string name="sync_provider_section">同步服務提供者</string>
     <string name="sync_glc_login">使用 GL 帳號登入</string>
     <string name="sync_glc_login_summary">一鍵 OIDC PKCE 登入 GLC Drive（WebDAV）</string>
-    <string name="sync_glc_config">設定 GLC OIDC 用戶端</string>
+    <string name="sync_glc_config">設定 GL ID OIDC 用戶端</string>
     <string name="sync_glc_config_summary">來自 account.glcode.id/developer 的 Issuer、Panel URL 與 Client ID</string>
     <string name="sync_custom_webdav">自訂 WebDAV</string>
     <string name="sync_custom_webdav_summary">Nextcloud、Koofr、Box、SFTPGo、rclone 或任何 WebDAV 伺服器</string>
@@ -44,7 +44,7 @@
     <string name="sync_connected_toast">已連線同步</string>
     <string name="sync_disconnected_toast">已中斷同步連線</string>
     <string name="sync_error_prefix">錯誤：%1$s</string>
-    <string name="sync_error_client_id_missing">請先設定 GLC OIDC Client ID（於 account.glcode.id/developer 建立公開 PKCE 應用程式）</string>
+    <string name="sync_error_client_id_missing">請先設定 GL ID OIDC Client ID（於 account.glcode.id/developer 建立公開 PKCE 應用程式）</string>
     <string name="sync_migrate_mihon_title">從 Mihon 遷移（.tachibk）</string>
     <string name="sync_migrate_mihon_summary">選擇 Mihon 備份檔（.tachibk）以匯入書櫃、閱讀紀錄、分類與來源庫，並自動同步至雲端</string>
     <string name="sync_onboarding_cloud_title">已在其他裝置上使用 Komikumo？</string>

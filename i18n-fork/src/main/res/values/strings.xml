@@ -19,7 +19,7 @@
     <string name="sync_provider_section">Sync provider</string>
     <string name="sync_glc_login">Sign in with GL Account</string>
     <string name="sync_glc_login_summary">1-click OIDC PKCE sign-in to GLC Drive (WebDAV)</string>
-    <string name="sync_glc_config">Configure GLC OIDC Client</string>
+    <string name="sync_glc_config">Configure GL ID OIDC Client</string>
     <string name="sync_glc_config_summary">Issuer, Panel URL, and Client ID from account.glcode.id/developer</string>
     <string name="sync_custom_webdav">Custom WebDAV</string>
     <string name="sync_custom_webdav_summary">Nextcloud, Koofr, Box, SFTPGo, rclone, or any WebDAV server</string>
@@ -45,7 +45,7 @@
     <string name="sync_connected_toast">Sync connected</string>
     <string name="sync_disconnected_toast">Sync disconnected</string>
     <string name="sync_error_prefix">Error: %1$s</string>
-    <string name="sync_error_client_id_missing">Set a GLC OIDC Client ID first (create a public PKCE app at account.glcode.id/developer)</string>
+    <string name="sync_error_client_id_missing">Set a GL ID OIDC Client ID first (create a public PKCE app at account.glcode.id/developer)</string>
     <string name="sync_migrate_mihon_title">Migrate from Mihon (.tachibk)</string>
     <string name="sync_migrate_mihon_summary">Pick a Mihon backup (.tachibk) to import library, history, categories &amp; repos — then auto-sync to your cloud</string>
     <string name="sync_onboarding_cloud_title">Already using Komikumo on another device?</string>

@@ -259,7 +259,7 @@ class SyncCoordinator(
                 throw result.exceptionOrNull()!!
             }
             if (shouldAttemptSilentGlcReauth(result.exceptionOrNull()) && trySilentGlcReauth()) {
-                reportProgress("Refreshed GLC session, retrying sync…")
+                reportProgress("Refreshed GL ID session, retrying sync…")
                 result = runCatching {
                     kotlinx.coroutines.withTimeout(SYNC_CYCLE_TIMEOUT_MS) {
                         engine.syncNow(onProgress = reportProgress)
