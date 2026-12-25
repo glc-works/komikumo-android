@@ -16,7 +16,7 @@
     <string name="sync_auto_enabled">自動バックグラウンド同期</string>
     <string name="sync_auto_enabled_summary">読書後に変更を自動送信し、定期的に最新データを取得します</string>
     <string name="sync_provider_section">同期プロバイダー</string>
-    <string name="sync_glc_login">GLC アカウントでサインイン</string>
+    <string name="sync_glc_login">GL アカウントでサインイン</string>
     <string name="sync_glc_login_summary">GLC Drive（WebDAV）へワンクリックで OIDC PKCE サインイン</string>
     <string name="sync_glc_config">GLC OIDC クライアント設定</string>
     <string name="sync_glc_config_summary">account.glcode.id/developer の Issuer・Panel URL・Client ID</string>
@@ -608,7 +608,7 @@
     <string name="history_continue_hero_resume">再開</string>
     <string name="history_entry_removed_snackbar">履歴から削除しました</string>
     <string name="action_undo_snackbar">元に戻す</string>
-    <string name="more_sync_card_sign_in_title">GLC アカウントでサインイン</string>
+    <string name="more_sync_card_sign_in_title">GL アカウントでサインイン</string>
     <string name="more_sync_card_sign_in_subtitle">デバイス間でライブラリ・進捗・プロファイルを同期</string>
     <string name="more_sync_card_sign_in_action">サインイン</string>
     <string name="more_sync_card_other_backends">WebDAV / S3</string>
@@ -627,9 +627,9 @@
     <string name="sync_mailbox_primary_badge">メイン</string>
     <string name="sync_automation_section_title">自動化と連携</string>
     <string name="sync_automation_section_summary">%2$d 件中 %1$d 件が有効</string>
-    <string name="onboarding_account_title">GLC アカウントでデバイス間同期</string>
+    <string name="onboarding_account_title">GL アカウントでデバイス間同期</string>
     <string name="onboarding_account_subtitle">一度サインインするだけ（Passkey 対応）でライブラリ・読書進捗・プロファイルを同期できます。スキップして 100%% オフラインで使うことも可能です。</string>
-    <string name="onboarding_account_sign_in_button">GLC アカウントで続行</string>
+    <string name="onboarding_account_sign_in_button">GL アカウントで続行</string>
     <string name="onboarding_account_connected_badge">%1$s としてサインイン済み</string>
     <string name="onboarding_account_other_sync">代わりに WebDAV / S3 を使用</string>
     <string name="empty_action_open_library">ライブラリを開く</string>
@@ -674,7 +674,7 @@
     <string name="glc_ecosystem_benefit_caption">無料の @glmail.id メール + 500 MB の Drive 同期、暗号化ボールト、Passkey 対応 — ユーザー名とパスワードのみで登録可能。</string>
     <string name="sync_fork_guard_title">独自ビルド / フォーク APK を検出しました</string>
     <string name="sync_fork_guard_body">この APK は GLC Works による署名がなく、デフォルトの OIDC クライアントのままになっています。account.glcode.id/developer で独自の無料 OIDC アプリを登録する（docs/FORKING.md を参照）か、下のカスタム WebDAV / S3 をご利用ください。</string>
-    <string name="sync_fork_guard_action">GLC 開発者ポータルを開く</string>
+    <string name="sync_fork_guard_action">GL ID 開発者ポータルを開く</string>
     <string name="support_msync_intro">Komikumo は GLC Works によって独自に開発・保守されています。皆さまのご支援は、コミュニティカタログサーバー、デバイス間同期インフラ、自動ビルドの維持に役立てられます。</string>
     <string name="support_msync_donate_title">プロジェクトを支援する</string>
     <string name="support_msync_donate_subtitle">komikumo.com/support</string>
@@ -807,11 +807,11 @@
     <string name="category_share_list_subtitle">ソースを追加しなくても、友だちがすべての作品をすぐに読み込んで保存できます。</string>
     <string name="category_share_visibility_unlisted">限定公開 — リンクを知る人のみ</string>
     <string name="category_share_visibility_public">公開 — Komikumoコミュニティリストに表示</string>
-    <string name="category_share_visibility_private">非公開 — 自分のGLCアカウントのみ同期</string>
+    <string name="category_share_visibility_private">非公開 — 自分のGLアカウントのみ同期</string>
     <string name="category_share_nsfw_checkbox">18+ / NSFW としてマーク（既定の探索から非表示）</string>
     <string name="category_share_private_profile_warning">このカテゴリは非表示またはNSFW保管庫プロフィールに属しています。共有は任意です。公開してよいか確認してください。</string>
     <string name="category_share_confirm">リストを共有</string>
-    <string name="category_share_need_glc_toast">カテゴリをリストとして共有するには、同期設定でGLCアカウントにサインインしてください。</string>
+    <string name="category_share_need_glc_toast">カテゴリをリストとして共有するには、同期設定でGLアカウントにサインインしてください。</string>
     <string name="category_share_empty_toast">共有する前に、このカテゴリに少なくとも1作品を追加してください。</string>
     <string name="category_share_copied_toast">リストのリンクをコピーしました: %1$s</string>
     <string name="category_share_failed_toast">リストを共有できませんでした: %1$s</string>

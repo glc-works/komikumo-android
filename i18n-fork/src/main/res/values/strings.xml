@@ -17,7 +17,7 @@
     <string name="sync_auto_enabled">Automatic background sync</string>
     <string name="sync_auto_enabled_summary">Push changes shortly after reading and pull periodically</string>
     <string name="sync_provider_section">Sync provider</string>
-    <string name="sync_glc_login">Sign in with GLC Account</string>
+    <string name="sync_glc_login">Sign in with GL Account</string>
     <string name="sync_glc_login_summary">1-click OIDC PKCE sign-in to GLC Drive (WebDAV)</string>
     <string name="sync_glc_config">Configure GLC OIDC Client</string>
     <string name="sync_glc_config_summary">Issuer, Panel URL, and Client ID from account.glcode.id/developer</string>
@@ -609,7 +609,7 @@
     <string name="history_continue_hero_resume">Resume</string>
     <string name="history_entry_removed_snackbar">Removed from history</string>
     <string name="action_undo_snackbar">Undo</string>
-    <string name="more_sync_card_sign_in_title">Sign in with GLC Account</string>
+    <string name="more_sync_card_sign_in_title">Sign in with GL Account</string>
     <string name="more_sync_card_sign_in_subtitle">Sync library, progress &amp; profiles across devices</string>
     <string name="more_sync_card_sign_in_action">Sign in</string>
     <string name="more_sync_card_other_backends">WebDAV / S3</string>
@@ -628,9 +628,9 @@
     <string name="sync_mailbox_primary_badge">Primary</string>
     <string name="sync_automation_section_title">Automation &amp; integrations</string>
     <string name="sync_automation_section_summary">%1$d of %2$d enabled</string>
-    <string name="onboarding_account_title">Sync across devices with GLC Account</string>
+    <string name="onboarding_account_title">Sync across devices with GL Account</string>
     <string name="onboarding_account_subtitle">Sign in once (supports Passkey) to keep your library, chapters, and profiles in sync — or skip to stay 100%% offline.</string>
-    <string name="onboarding_account_sign_in_button">Continue with GLC Account</string>
+    <string name="onboarding_account_sign_in_button">Continue with GL Account</string>
     <string name="onboarding_account_connected_badge">Signed in as %1$s</string>
     <string name="onboarding_account_other_sync">Use WebDAV / S3 instead</string>
     <string name="empty_action_open_library">Open Library</string>
@@ -675,7 +675,7 @@
     <string name="glc_ecosystem_benefit_caption">Free @glmail.id email + 500 MB Drive sync, encrypted vaults &amp; Passkey — username &amp; password only.</string>
     <string name="sync_fork_guard_title">Self-built / fork APK detected</string>
     <string name="sync_fork_guard_body">This APK is not signed by GLC Works and still uses the default OIDC client. Register your own free OIDC app at account.glcode.id/developer (see docs/FORKING.md) or use Custom WebDAV / S3 below.</string>
-    <string name="sync_fork_guard_action">Open GLC Developer Portal</string>
+    <string name="sync_fork_guard_action">Open GL ID Developer Portal</string>
     <string name="support_msync_intro">Komikumo is independently maintained by GLC Works. Your support helps fund the community catalog server, cross-device sync infrastructure, and automated builds.</string>
     <string name="support_msync_donate_title">Support us</string>
     <string name="support_msync_donate_subtitle">komikumo.com/support</string>
@@ -785,12 +785,12 @@
     <string name="category_share_list_subtitle">Friends can load and save every title immediately without installing sources.</string>
     <string name="category_share_visibility_unlisted">Unlisted — anyone with the link</string>
     <string name="category_share_visibility_public">Public — visible on Komikumo Community Lists</string>
-    <string name="category_share_visibility_private">Private — synced to your GLC Account only</string>
+    <string name="category_share_visibility_private">Private — synced to your GL Account only</string>
     <string name="category_share_nsfw_checkbox">Mark as 18+ / NSFW (hidden from default explore)</string>
     <string name="category_share_private_profile_warning">This category belongs to a hidden, locked or NSFW Vault profile. Sharing is optional — confirm if you want to publish it.</string>
     <string name="category_share_confirm">Share List</string>
     <string name="category_lists_feature_off_toast">Shared lists are off. Turn on Smart normalization in the Cloud Sync settings to use them.</string>
-    <string name="category_share_need_glc_toast">Sign in with your GLC Account in Sync settings to share categories as lists.</string>
+    <string name="category_share_need_glc_toast">Sign in with your GL Account in Sync settings to share categories as lists.</string>
     <string name="category_share_empty_toast">Add at least one title to this category before sharing.</string>
     <string name="category_share_copied_toast">List link copied: %1$s</string>
     <string name="category_share_failed_toast">Could not share list: %1$s</string>

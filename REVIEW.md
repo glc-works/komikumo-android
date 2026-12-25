@@ -22,7 +22,7 @@ Write down the tag or commit and the package before starting.
 
 ## Accounts
 
-- A GLC account **with an active Drive mailbox**. Free GL IDs have none and stop at "This GLC account does not have
+- A GL account **with an active Drive mailbox**. Free GL IDs have none and stop at "This GL account does not have
   an active Drive mailbox".
 - Read the credentials from the team's secret store. Never write them into the report, a commit or an issue.
 
@@ -32,7 +32,7 @@ Each scenario passes only if its check holds and the log shows no `FATAL EXCEPTI
 
 1. **Install and onboarding**: finish onboarding (theme, storage folder, permissions). On nightly builds the
    crash-report and analytics toggles are shown (dev builds have no telemetry). The library opens.
-2. **GLC sign-in**: Settings → Cloud Sync → Sign in with GLC Account → allow. The browser returns to the app and
+2. **GL ID sign-in**: Settings → Cloud Sync → Sign in with GL Account → allow. The browser returns to the app and
    the status shows the account as connected. The log has no `did not call finish() prior to onResume()` and no
    `Duplicate finish request` for `SyncOAuthCallbackActivity`.
 3. **Sync push**: add a manga to the library, read one chapter, then Sync now. The last-sync time updates and no

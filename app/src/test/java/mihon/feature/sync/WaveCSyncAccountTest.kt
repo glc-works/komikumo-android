@@ -53,7 +53,7 @@ class WaveCSyncAccountTest {
 
         MoreSyncCardFormatter.accountDisplayTitle(
             SyncStatus(backend = SyncBackendType.GLC_DRIVE, accountLabel = ""),
-        ) shouldBe "GLC Account"
+        ) shouldBe "GL Account"
 
         MoreSyncCardFormatter.accountDisplayTitle(
             SyncStatus(backend = SyncBackendType.CUSTOM_WEBDAV, accountLabel = ""),

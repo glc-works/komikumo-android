@@ -47,7 +47,7 @@ object MoreSyncCardFormatter {
         val trimmed = status.accountLabel.trim()
         if (trimmed.isNotEmpty()) return trimmed
         return when (status.backend) {
-            SyncBackendType.GLC_DRIVE -> "GLC Account"
+            SyncBackendType.GLC_DRIVE -> "GL Account"
             SyncBackendType.CUSTOM_WEBDAV -> "WebDAV"
             SyncBackendType.CUSTOM_S3 -> "S3"
             SyncBackendType.NONE -> ""

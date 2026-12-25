@@ -208,7 +208,7 @@ class GlcOidcAuthClient(
                     403 -> {
                         val detail = extractServerError(body)
                         val msg = if (detail == null || detail == "no_drive_access" || detail == "denied") {
-                            "This GLC account does not have an active Drive mailbox"
+                            "This GL account does not have an active Drive mailbox"
                         } else {
                             "Drive access denied ($detail)"
                         }

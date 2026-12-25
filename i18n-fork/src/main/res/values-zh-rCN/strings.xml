@@ -16,7 +16,7 @@
     <string name="sync_auto_enabled">后台自动同步</string>
     <string name="sync_auto_enabled_summary">阅读后自动上传更改并定期拉取更新</string>
     <string name="sync_provider_section">同步服务商</string>
-    <string name="sync_glc_login">使用 GLC 账号登录</string>
+    <string name="sync_glc_login">使用 GL 账号登录</string>
     <string name="sync_glc_login_summary">通过 OIDC PKCE 一键登录 GLC Drive（WebDAV）</string>
     <string name="sync_glc_config">配置 GLC OIDC 客户端</string>
     <string name="sync_glc_config_summary">填写来自 account.glcode.id/developer 的签发者、面板 URL 和客户端 ID</string>
@@ -608,7 +608,7 @@
     <string name="history_continue_hero_resume">继续</string>
     <string name="history_entry_removed_snackbar">已从历史记录中移除</string>
     <string name="action_undo_snackbar">撤销</string>
-    <string name="more_sync_card_sign_in_title">使用 GLC 账号登录</string>
+    <string name="more_sync_card_sign_in_title">使用 GL 账号登录</string>
     <string name="more_sync_card_sign_in_subtitle">跨设备同步书架、阅读进度与档案</string>
     <string name="more_sync_card_sign_in_action">登录</string>
     <string name="more_sync_card_other_backends">WebDAV / S3</string>
@@ -627,9 +627,9 @@
     <string name="sync_mailbox_primary_badge">主邮箱</string>
     <string name="sync_automation_section_title">自动化与集成</string>
     <string name="sync_automation_section_summary">已启用 %1$d / %2$d 项</string>
-    <string name="onboarding_account_title">使用 GLC 账号跨设备同步</string>
+    <string name="onboarding_account_title">使用 GL 账号跨设备同步</string>
     <string name="onboarding_account_subtitle">一次登录（支持 Passkey）即可让书架、章节和档案保持同步，也可跳过以保持 100%% 离线使用。</string>
-    <string name="onboarding_account_sign_in_button">使用 GLC 账号继续</string>
+    <string name="onboarding_account_sign_in_button">使用 GL 账号继续</string>
     <string name="onboarding_account_connected_badge">已登录为 %1$s</string>
     <string name="onboarding_account_other_sync">改用 WebDAV / S3</string>
     <string name="empty_action_open_library">打开书架</string>
@@ -674,7 +674,7 @@
     <string name="glc_ecosystem_benefit_caption">免费 @glmail.id 邮箱 + 500 MB Drive 同步、加密保险箱与 Passkey——仅需用户名和密码。</string>
     <string name="sync_fork_guard_title">检测到自编译 / 分支版本 APK</string>
     <string name="sync_fork_guard_body">此 APK 并非由 GLC Works 签名，且仍在使用默认 OIDC 客户端。请在 account.glcode.id/developer 免费注册你自己的 OIDC 应用（参阅 docs/FORKING.md），或在下方使用自定义 WebDAV / S3。</string>
-    <string name="sync_fork_guard_action">打开 GLC 开发者门户</string>
+    <string name="sync_fork_guard_action">打开 GL ID 开发者门户</string>
     <string name="support_msync_intro">Komikumo 由 GLC Works 独立维护。你的支持将帮助维持社区目录服务器、跨设备同步基础设施和自动构建服务的运行。</string>
     <string name="support_msync_donate_title">支持我们</string>
     <string name="support_msync_donate_subtitle">komikumo.com/support</string>
@@ -807,11 +807,11 @@
     <string name="category_share_list_subtitle">无需安装图源，好友即可立即加载并收藏全部作品。</string>
     <string name="category_share_visibility_unlisted">不公开列出 — 仅限持有链接者</string>
     <string name="category_share_visibility_public">公开 — 显示在 Komikumo 社区书单</string>
-    <string name="category_share_visibility_private">私密 — 仅同步到您的 GLC 账号</string>
+    <string name="category_share_visibility_private">私密 — 仅同步到您的 GL 账号</string>
     <string name="category_share_nsfw_checkbox">标记为 18+ / NSFW（默认探索中隐藏）</string>
     <string name="category_share_private_profile_warning">此分类属于隐藏或 NSFW 保险库配置文件。分享为可选项，请确认是否发布。</string>
     <string name="category_share_confirm">分享书单</string>
-    <string name="category_share_need_glc_toast">请在同步设置中登录 GLC 账号后再将分类分享为书单。</string>
+    <string name="category_share_need_glc_toast">请在同步设置中登录 GL 账号后再将分类分享为书单。</string>
     <string name="category_share_empty_toast">分享前请至少向此分类添加一部作品。</string>
     <string name="category_share_copied_toast">已复制书单链接：%1$s</string>
     <string name="category_share_failed_toast">无法分享书单：%1$s</string>

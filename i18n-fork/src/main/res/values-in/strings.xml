@@ -16,7 +16,7 @@
     <string name="sync_auto_enabled">Sinkronisasi otomatis</string>
     <string name="sync_auto_enabled_summary">Kirim perubahan otomatis setelah membaca dan tarik berkala</string>
     <string name="sync_provider_section">Penyedia sinkronisasi</string>
-    <string name="sync_glc_login">Masuk dengan Akun GLC</string>
+    <string name="sync_glc_login">Masuk dengan Akun GL</string>
     <string name="sync_glc_login_summary">Login 1-klik OIDC PKCE ke GLC Drive (WebDAV)</string>
     <string name="sync_glc_config">Atur Client OIDC GLC</string>
     <string name="sync_glc_config_summary">Issuer, Panel URL, dan Client ID dari account.glcode.id/developer</string>
@@ -608,7 +608,7 @@
     <string name="history_continue_hero_resume">Lanjutkan</string>
     <string name="history_entry_removed_snackbar">Dihapus dari riwayat</string>
     <string name="action_undo_snackbar">Urungkan</string>
-    <string name="more_sync_card_sign_in_title">Masuk dengan Akun GLC</string>
+    <string name="more_sync_card_sign_in_title">Masuk dengan Akun GL</string>
     <string name="more_sync_card_sign_in_subtitle">Sinkronkan pustaka, progres baca &amp; profil antar perangkat</string>
     <string name="more_sync_card_sign_in_action">Masuk</string>
     <string name="more_sync_card_other_backends">WebDAV / S3</string>
@@ -627,9 +627,9 @@
     <string name="sync_mailbox_primary_badge">Utama</string>
     <string name="sync_automation_section_title">Otomatisasi &amp; integrasi</string>
     <string name="sync_automation_section_summary">%1$d dari %2$d aktif</string>
-    <string name="onboarding_account_title">Sinkron lintas perangkat dengan Akun GLC</string>
+    <string name="onboarding_account_title">Sinkron lintas perangkat dengan Akun GL</string>
     <string name="onboarding_account_subtitle">Masuk sekali (mendukung Passkey) agar pustaka, progres chapter, dan profil selalu sinkron — atau lewati untuk mode 100%% offline.</string>
-    <string name="onboarding_account_sign_in_button">Lanjutkan dengan Akun GLC</string>
+    <string name="onboarding_account_sign_in_button">Lanjutkan dengan Akun GL</string>
     <string name="onboarding_account_connected_badge">Masuk sebagai %1$s</string>
     <string name="onboarding_account_other_sync">Gunakan WebDAV / S3</string>
     <string name="empty_action_open_library">Buka Pustaka</string>
@@ -674,7 +674,7 @@
     <string name="glc_ecosystem_benefit_caption">Gratis email @glmail.id + 500 MB Drive sync, vault terenkripsi &amp; Passkey — cukup username &amp; kata sandi.</string>
     <string name="sync_fork_guard_title">APK build sendiri / fork terdeteksi</string>
     <string name="sync_fork_guard_body">APK ini tidak ditandatangani GLC Works dan masih memakai OIDC client bawaan. Daftarkan aplikasi OIDC gratis Anda sendiri di account.glcode.id/developer (lihat docs/FORKING.md) atau gunakan WebDAV / S3 Kustom di bawah.</string>
-    <string name="sync_fork_guard_action">Buka Portal Developer GLC</string>
+    <string name="sync_fork_guard_action">Buka Portal Developer GL ID</string>
     <string name="support_msync_intro">Komikumo dikembangkan secara independen oleh GLC Works. Dukungan Anda membantu biaya server katalog komunitas, infrastruktur sync lintas perangkat, dan build otomatis.</string>
     <string name="support_msync_donate_title">Dukung kami</string>
     <string name="support_msync_donate_subtitle">komikumo.com/support</string>
@@ -784,12 +784,12 @@
     <string name="category_share_list_subtitle">Teman bisa langsung memuat dan menyimpan semua judulnya tanpa perlu memasang source.</string>
     <string name="category_share_visibility_unlisted">Link Saja (Unlisted) — siapa pun yang punya link</string>
     <string name="category_share_visibility_public">Publik — tampil di halaman List Komunitas Komikumo</string>
-    <string name="category_share_visibility_private">Privat — hanya tersinkron ke Akun GLC kamu</string>
+    <string name="category_share_visibility_private">Privat — hanya tersinkron ke Akun GL kamu</string>
     <string name="category_share_nsfw_checkbox">Tandai 18+ / NSFW (disembunyikan dari jelajah default)</string>
     <string name="category_share_private_profile_warning">Kategori ini berasal dari profil tersembunyi, terkunci, atau NSFW Vault. Berbagi bersifat opsional — pastikan kamu memang ingin membagikannya.</string>
     <string name="category_share_confirm">Bagikan List</string>
     <string name="category_lists_feature_off_toast">Daftar bersama sedang mati. Nyalakan Normalisasi pintar di pengaturan Cloud Sync untuk memakainya.</string>
-    <string name="category_share_need_glc_toast">Masuk dengan Akun GLC di pengaturan Sync untuk membagikan kategori sebagai List.</string>
+    <string name="category_share_need_glc_toast">Masuk dengan Akun GL di pengaturan Sync untuk membagikan kategori sebagai List.</string>
     <string name="category_share_empty_toast">Tambahkan minimal satu judul ke kategori ini sebelum dibagikan.</string>
     <string name="category_share_copied_toast">Link List disalin: %1$s</string>
     <string name="category_share_failed_toast">Gagal membagikan list: %1$s</string>
