@@ -100,9 +100,10 @@ class WebDavStorage(
                     setOf(200, 201, 204, 301, 302, 405)
                 }
                 if (response.code !in allowed) {
+                    val detail = formatErrorSuffix(response)
                     ensuredDirs.remove(key)
                     throw SyncRemoteException(
-                        "WebDAV MKCOL failed (${response.code}) for $key",
+                        "WebDAV MKCOL failed (${response.code}) for $key$detail",
                         response.code,
                     )
                 }
@@ -125,7 +126,8 @@ class WebDavStorage(
         ) { response ->
             if (response.code == 404 || response.code == 410) return@executeWithRetry emptyList()
             if (response.code != 207 && response.code != 200) {
-                throw SyncRemoteException("WebDAV PROPFIND failed (${response.code})", response.code)
+                val detail = formatErrorSuffix(response)
+                throw SyncRemoteException("WebDAV PROPFIND failed (${response.code})$detail", response.code)
             }
             val xml = response.body.string()
             val basePath = URI(url).rawPath.trimEnd('/')
@@ -146,7 +148,11 @@ class WebDavStorage(
         ) { response ->
             if (response.code == 404) return@executeWithRetry null
             if (!response.isSuccessful) {
-                throw SyncRemoteException("WebDAV GET failed (${response.code}) for $relativePath", response.code)
+                val detail = formatErrorSuffix(response)
+                throw SyncRemoteException(
+                    "WebDAV GET failed (${response.code}) for $relativePath$detail",
+                    response.code,
+                )
             }
             response.body.bytes()
         }
@@ -157,7 +163,7 @@ class WebDavStorage(
             val segments = fullSegments(relativePath)
             val url = buildUrl(segments, trailingSlash = false)
             val mediaType = contentType.toMediaType()
-            val code = executeWithRetry(
+            val (code, detail) = executeWithRetry(
                 requestFactory = {
                     Request.Builder()
                         .url(url)
@@ -165,14 +171,16 @@ class WebDavStorage(
                         .put(bytes.toRequestBody(mediaType))
                         .build()
                 },
-            ) { it.code }
+            ) { response ->
+                response.code to if (response.code in setOf(200, 201, 204)) "" else formatErrorSuffix(response)
+            }
             if (code in setOf(200, 201, 204)) return@withContext
 
             if (code == 404 || code == 409) {
                 val parentRel = relativePath.trim('/').substringBeforeLast('/', "")
                 if (parentRel.isNotEmpty()) {
                     ensureDirectory(parentRel)
-                    val retryCode = executeWithRetry(
+                    val (retryCode, retryDetail) = executeWithRetry(
                         requestFactory = {
                             Request.Builder()
                                 .url(url)
@@ -180,12 +188,17 @@ class WebDavStorage(
                                 .put(bytes.toRequestBody(mediaType))
                                 .build()
                         },
-                    ) { it.code }
+                    ) { response ->
+                        response.code to if (response.code in setOf(200, 201, 204)) "" else formatErrorSuffix(response)
+                    }
                     if (retryCode in setOf(200, 201, 204)) return@withContext
-                    throw SyncRemoteException("WebDAV PUT failed ($retryCode) for $relativePath", retryCode)
+                    throw SyncRemoteException(
+                        "WebDAV PUT failed ($retryCode) for $relativePath$retryDetail",
+                        retryCode,
+                    )
                 }
             }
-            throw SyncRemoteException("WebDAV PUT failed ($code) for $relativePath", code)
+            throw SyncRemoteException("WebDAV PUT failed ($code) for $relativePath$detail", code)
         }
 
     override suspend fun delete(relativePath: String) = withContext(Dispatchers.IO) {
@@ -200,9 +213,28 @@ class WebDavStorage(
             },
         ) { response ->
             if (response.code !in setOf(200, 204, 404)) {
-                throw SyncRemoteException("WebDAV DELETE failed (${response.code}) for $relativePath", response.code)
+                val detail = formatErrorSuffix(response)
+                throw SyncRemoteException(
+                    "WebDAV DELETE failed (${response.code}) for $relativePath$detail",
+                    response.code,
+                )
             }
         }
+    }
+
+    private fun formatErrorSuffix(response: Response): String {
+        val detail = extractErrorDetail(response) ?: return ""
+        return ": $detail"
+    }
+
+    private fun extractErrorDetail(response: Response): String? {
+        val raw = runCatching { response.peekBody(512L).string() }.getOrNull() ?: return null
+        val cleaned = raw
+            .replace(HTML_TAG_REGEX, " ")
+            .replace(WHITESPACE_REGEX, " ")
+            .trim()
+        if (cleaned.isEmpty()) return null
+        return cleaned.take(120)
     }
 
     override suspend fun testConnection(): Result<Unit> = runCatching {
@@ -251,6 +283,8 @@ class WebDavStorage(
             "<(?:[A-Za-z0-9_-]+:)?collection\\b",
             RegexOption.IGNORE_CASE,
         )
+        private val HTML_TAG_REGEX = Regex("<[^>]+>")
+        private val WHITESPACE_REGEX = Regex("\\s+")
 
         internal fun parseDirectChildDirectories(xml: String, baseRawPath: String): List<String> {
             val normalizedBase = decodePath(baseRawPath).trimEnd('/')

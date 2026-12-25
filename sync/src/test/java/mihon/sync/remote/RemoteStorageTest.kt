@@ -267,4 +267,34 @@ class RemoteStorageTest {
             }.httpStatus shouldBe 401
             authAttempts shouldBe 1
         }
+
+    @Test
+    fun `WebDavStorage includes concise sanitized server detail on HTTP 403`() = kotlinx.coroutines.test.runTest {
+        val bannedClient = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(403)
+                        .message("Forbidden")
+                        .body("<p>Your IP is banned</p>\n".toResponseBody("text/html".toMediaType()))
+                        .build()
+                },
+            )
+            .build()
+        val storage = WebDavStorage(
+            httpClient = bannedClient,
+            baseUrl = "https://drive.glcode.id",
+            prefix = "apps/mihon-sync",
+            username = "u",
+            password = "p",
+            retryDelaysMs = listOf(0L),
+        )
+        val err = shouldThrow<SyncRemoteException> {
+            storage.listDirectories("devices")
+        }
+        err.httpStatus shouldBe 403
+        err.message shouldBe "WebDAV PROPFIND failed (403): Your IP is banned"
+    }
 }

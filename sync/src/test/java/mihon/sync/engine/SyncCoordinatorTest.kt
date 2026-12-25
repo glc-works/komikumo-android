@@ -372,7 +372,11 @@ class SyncCoordinatorTest {
             }
             SyncCycleResult(pushedOps = 0, pulledOps = 2, compacted = false)
         }
-        val glcAuthClient = mockk<GlcOidcAuthClient>()
+        val credentialStore = mockk<SyncCredentialStore>(relaxed = true)
+        var currentWebdavToken = "gld_old_token"
+        every { credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD) } answers { currentWebdavToken }
+
+        val glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true)
         coEvery { glcAuthClient.obtainFreshAccessToken(forceRefresh = true) } returns "fresh_access"
         coEvery {
             glcAuthClient.pairDriveDevice(
@@ -381,16 +385,19 @@ class SyncCoordinatorTest {
                 mailbox = "dexa@glmail.id",
                 appVersion = any(),
             )
-        } returns mihon.sync.auth.GlcPairingResult.Connected(
-            username = "dexa@glmail.id",
-            webdavUrl = "https://drive.glcode.id/dav/dexa",
-            sub = "user-sub-1",
-        )
+        } answers {
+            currentWebdavToken = "gld_new_token"
+            mihon.sync.auth.GlcPairingResult.Connected(
+                username = "dexa@glmail.id",
+                webdavUrl = "https://drive.glcode.id/dav/dexa",
+                sub = "user-sub-1",
+            )
+        }
 
         val coordinator = SyncCoordinator(
             context = mockk<Context>(relaxed = true),
             preferences = prefs,
-            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            credentialStore = credentialStore,
             syncDb = syncDb,
             engine = engine,
             eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
@@ -403,6 +410,17 @@ class SyncCoordinatorTest {
         recovered.isSuccess shouldBe true
         calls shouldBe 2
         coordinator.status.value.lastError shouldBe null
+        coordinator.isAutoSyncInCooldown() shouldBe false
+        io.mockk.coVerify(exactly = 1) { glcAuthClient.revokeDeviceToken("gld_old_token") }
+
+        coEvery { engine.syncNow(any(), any()) } throws
+            SyncRemoteException("WebDAV PROPFIND failed (403): Your IP is banned", 403)
+        val bannedFailure = coordinator.syncNow()
+        bannedFailure.isFailure shouldBe true
+        coordinator.isAutoSyncInCooldown() shouldBe true
+        coordinator.status.value.requiresReauth shouldBe false
+        coordinator.status.value.lastError shouldContain "blocked this IP"
+        io.mockk.coVerify(exactly = 1) { glcAuthClient.obtainFreshAccessToken(forceRefresh = true) }
 
         coEvery { engine.syncNow(any(), any()) } throws SyncRemoteException("WebDAV PROPFIND failed (503)", 503)
         val transientFailure = coordinator.syncNow()
