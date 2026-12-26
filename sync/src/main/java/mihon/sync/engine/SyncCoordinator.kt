@@ -67,6 +67,7 @@ class SyncCoordinator(
     private val storageFactory: SyncStorageFactory,
     private val glcAuthClient: GlcOidcAuthClient,
     @AppCoroutineScope private val scope: CoroutineScope,
+    private val profileScopeHolder: SyncProfileScopeHolder = SyncProfileScopeHolder(),
 ) {
     private val _status = MutableStateFlow(readBaseStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
@@ -157,19 +158,20 @@ class SyncCoordinator(
 
     fun onAppBackground() {
         if (preferences.backendType.get() == SyncBackendType.NONE) return
-        // Read now: the vault auto-locks right after this returns, before the coroutine below gets to sync.
-        val privateScope = engine.activeScope().takeUnless { it.isDefault }
+        // Capture active profile scope synchronously before App.onStop() triggers auto-lock back to Default.
+        val capturedScope = profileScopeHolder.currentScope()
         scope.launch {
             runCatching {
                 eventRecorder.flushPending(notify = false)
                 if (preferences.autoSyncEnabled.get() &&
                     !isAutoSyncInCooldown() &&
                     canRunAutoNetworkWork() &&
-                    syncDb.getPendingOutboxCount() > 0
+                    (!capturedScope.isDefault || syncDb.getPendingOutboxCount() > 0)
                 ) {
-                    runSyncCycle(reseedFirst = false, profileScope = privateScope)
+                    runSyncCycle(reseedFirst = false, scopeOverride = capturedScope)
                 }
             }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 logcat(LogPriority.WARN, e) { "Background sync flush failed" }
             }
         }
@@ -263,7 +265,7 @@ class SyncCoordinator(
 
     private suspend fun runSyncCycle(
         reseedFirst: Boolean,
-        profileScope: SyncProfileScope? = null,
+        scopeOverride: SyncProfileScope? = null,
     ): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
         if (preferences.backendType.get() == SyncBackendType.NONE) {
             return@withContext Result.failure(IllegalStateException("Sync is not configured"))
@@ -271,19 +273,15 @@ class SyncCoordinator(
         if (!syncInProgress.compareAndSet(false, true)) {
             return@withContext Result.success(SyncCycleResult(pushedOps = 0, pulledOps = 0, compacted = false))
         }
+        // A vault that has locked must not show its name in the sync status.
+        val hidesProfileName = scopeOverride?.isDefault == false
         try {
             val reportProgress: (String) -> Unit = { msg ->
-                // A vault that has locked must not show its name in the sync status.
-                if (profileScope == null) {
+                if (!hidesProfileName) {
                     _status.update { current ->
                         if (current.isSyncing) current.copy(progressMessage = msg) else current
                     }
                 }
-            }
-            suspend fun runEngine() = if (profileScope != null) {
-                engine.syncProfile(profileScope, onProgress = reportProgress)
-            } else {
-                engine.syncNow(onProgress = reportProgress)
             }
             _status.update {
                 it.copy(
@@ -297,7 +295,7 @@ class SyncCoordinator(
                     if (reseedFirst) {
                         engine.reseedLocalState(onProgress = reportProgress)
                     }
-                    runEngine()
+                    engine.syncNow(scopeOverride = scopeOverride, onProgress = reportProgress)
                 }
             }
             if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException &&
@@ -309,7 +307,7 @@ class SyncCoordinator(
                 reportProgress("Refreshed GL ID session, retrying sync…")
                 result = runCatching {
                     kotlinx.coroutines.withTimeout(SYNC_CYCLE_TIMEOUT_MS) {
-                        runEngine()
+                        engine.syncNow(scopeOverride = scopeOverride, onProgress = reportProgress)
                     }
                 }
                 if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException &&
@@ -338,7 +336,7 @@ class SyncCoordinator(
             }
             val needsReauth = isAuthFailure(failure)
             val errorText = failure?.let { e ->
-                if (profileScope != null && e is E2ePassphraseRequiredException) {
+                if (hidesProfileName && e is E2ePassphraseRequiredException) {
                     // Names the vault, which is locked by now. It shows again when the vault is opened.
                     null
                 } else if (needsReauth) {
@@ -769,7 +767,7 @@ class SyncCoordinator(
             if (current is SyncRemoteException) {
                 return when (current.httpStatus) {
                     429 -> "Cloud Drive rate-limited (HTTP 429). Will retry automatically."
-                    408, 500, 502, 503, 504 ->
+                    408, 500, 502, 503, 504, 520, 521, 522, 523, 524 ->
                         "Cloud Drive temporarily unavailable (HTTP ${current.httpStatus}). Tap Sync to retry."
                     else -> current.message?.takeIf { it.isNotBlank() } ?: "Sync failed (HTTP ${current.httpStatus})"
                 }

@@ -13,6 +13,7 @@ import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
 import mihon.sync.model.TombstoneKind
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.data.DatabaseTransactionRunner
 import tachiyomi.data.category.CategoryRepositoryImpl
 import tachiyomi.data.chapter.ChapterRepositoryImpl
 import tachiyomi.data.history.HistoryRepositoryImpl
@@ -30,6 +31,7 @@ import kotlin.time.Instant
 data class SyncApplyResult(
     val appliedOps: Int,
     val progressedMangaIds: Set<Long>,
+    val failedOps: Int = 0,
 )
 
 /**
@@ -49,6 +51,7 @@ class SyncApplier(
     private val extensionStoreRepository: ExtensionStoreRepositoryImpl,
     private val trackRepository: TrackRepositoryImpl,
     private val portableRepoSyncBridgeHolder: PortableRepoSyncBridgeHolder = PortableRepoSyncBridgeHolder(),
+    private val transactionRunner: DatabaseTransactionRunner = DatabaseTransactionRunner.Passthrough,
 ) {
     private class ApplyCache(
         tombstones: Map<Pair<String, String>, Long>,
@@ -99,14 +102,15 @@ class SyncApplier(
         protectedCategoryIds: Set<Long> = emptySet(),
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): SyncApplyResult {
-        if (operations.isEmpty()) return SyncApplyResult(0, emptySet())
+        if (operations.isEmpty()) return SyncApplyResult(0, emptySet(), 0)
         val alreadyApplied = syncDb.getAppliedOpIds(operations.map { it.opId }).toMutableSet()
-        val pendingOps = operations.filter { it.opId !in alreadyApplied }
-        if (pendingOps.isEmpty()) return SyncApplyResult(0, emptySet())
+        val pendingOps = operations.filter { it.opId !in alreadyApplied }.distinctBy { it.opId }
+        if (pendingOps.isEmpty()) return SyncApplyResult(0, emptySet(), 0)
 
         var applied = 0
-        val newlyAppliedIds = mutableListOf<String>()
-        val cache = ApplyCache(
+        var failed = 0
+        val allProgressedMangaIds = linkedSetOf<Long>()
+        var cache = ApplyCache(
             tombstones = syncDb.getAllTombstones(),
             entityClocks = syncDb.getAllEntityClocks(),
         )
@@ -114,40 +118,95 @@ class SyncApplier(
 
         SyncApplyContext.suppress {
             val total = pendingOps.size
-            pendingOps.forEachIndexed { index, op ->
-                if (!alreadyApplied.add(op.opId)) return@forEachIndexed
-                try {
-                    applySingle(op, cache, protectedCategoryIds)
-                    op.manga?.key()?.let { key ->
-                        cache.syncedMangaKeys[key] = maxOf(cache.syncedMangaKeys[key] ?: 0L, applyNow)
+            var processed = 0
+            val useTransactions = transactionRunner !== DatabaseTransactionRunner.Passthrough
+
+            for (batch in pendingOps.chunked(TRANSACTION_BATCH_SIZE)) {
+                val batchAppliedIds = mutableListOf<String>()
+                var usedBatchTx = false
+                if (useTransactions && batch.size > 1) {
+                    try {
+                        transactionRunner.runInTransaction {
+                            for (op in batch) {
+                                applySingle(op, cache, protectedCategoryIds)
+                                recordOpSyncedKeys(op, cache, applyNow)
+                                batchAppliedIds += op.opId
+                            }
+                        }
+                        usedBatchTx = true
+                        applied += batchAppliedIds.size
+                        processed += batch.size
+                        allProgressedMangaIds += cache.progressedMangaIds
+                        cache.progressedMangaIds.clear()
+                        flushSyncDbState(cache, batchAppliedIds)
+                        onProgress(processed, total)
+                    } catch (e: Throwable) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        logcat(LogPriority.WARN, e) {
+                            "Batched sync apply rolled back; retrying ${batch.size} ops individually"
+                        }
+                        // Rebuild cache from committed syncDb state so rolled-back mutations never leak.
+                        cache = ApplyCache(
+                            tombstones = syncDb.getAllTombstones(),
+                            entityClocks = syncDb.getAllEntityClocks(),
+                        )
+                        batchAppliedIds.clear()
                     }
-                    op.targetManga?.key()?.let { key ->
-                        cache.syncedMangaKeys[key] = maxOf(cache.syncedMangaKeys[key] ?: 0L, applyNow)
-                    }
-                    newlyAppliedIds += op.opId
-                    applied++
-                    if (newlyAppliedIds.size >= APPLIED_FLUSH_BATCH_SIZE) {
-                        syncDb.markOpsApplied(newlyAppliedIds, System.currentTimeMillis())
-                        newlyAppliedIds.clear()
-                    }
-                } catch (e: Throwable) {
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                    logcat(LogPriority.ERROR, e) { "Failed to apply sync op ${op.opId} (${op.type})" }
                 }
-                val done = index + 1
-                if (done % PROGRESS_STEP == 0 || done == total) {
-                    onProgress(done, total)
+                if (!usedBatchTx) {
+                    for (op in batch) {
+                        try {
+                            applySingle(op, cache, protectedCategoryIds)
+                            recordOpSyncedKeys(op, cache, applyNow)
+                            batchAppliedIds += op.opId
+                            applied++
+                            if (batchAppliedIds.size >= APPLIED_FLUSH_BATCH_SIZE) {
+                                flushSyncDbState(cache, batchAppliedIds)
+                            }
+                        } catch (e: Throwable) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            failed++
+                            logcat(LogPriority.ERROR, e) { "Failed to apply sync op ${op.opId} (${op.type})" }
+                        }
+                        processed++
+                        if (processed % PROGRESS_STEP == 0 || processed == total) {
+                            onProgress(processed, total)
+                        }
+                    }
+                    allProgressedMangaIds += cache.progressedMangaIds
+                    cache.progressedMangaIds.clear()
+                    flushSyncDbState(cache, batchAppliedIds)
                 }
             }
-            if (newlyAppliedIds.isNotEmpty()) {
-                syncDb.markOpsApplied(newlyAppliedIds, System.currentTimeMillis())
-                newlyAppliedIds.clear()
-            }
-            if (cache.pendingTombstones.isNotEmpty()) {
-                syncDb.recordTombstonesBatch(
-                    cache.pendingTombstones.map { (k, ts) -> Triple(k.first, k.second, ts) },
-                )
-            }
+        }
+        return SyncApplyResult(
+            appliedOps = applied,
+            progressedMangaIds = allProgressedMangaIds.toSet(),
+            failedOps = failed,
+        )
+    }
+
+    private fun recordOpSyncedKeys(op: SyncOperation, cache: ApplyCache, applyNow: Long) {
+        op.manga?.key()?.let { key ->
+            cache.syncedMangaKeys[key] = maxOf(cache.syncedMangaKeys[key] ?: 0L, applyNow)
+        }
+        op.targetManga?.key()?.let { key ->
+            cache.syncedMangaKeys[key] = maxOf(cache.syncedMangaKeys[key] ?: 0L, applyNow)
+        }
+    }
+
+    private suspend fun flushSyncDbState(cache: ApplyCache, newlyAppliedIds: MutableList<String>) {
+        if (newlyAppliedIds.isNotEmpty()) {
+            syncDb.markOpsApplied(newlyAppliedIds, System.currentTimeMillis())
+            newlyAppliedIds.clear()
+        }
+        if (cache.pendingTombstones.isNotEmpty()) {
+            syncDb.recordTombstonesBatch(
+                cache.pendingTombstones.map { (k, ts) -> Triple(k.first, k.second, ts) },
+            )
+            cache.pendingTombstones.clear()
+        }
+        if (cache.pendingEntityClocks.isNotEmpty() || cache.syncedMangaKeys.isNotEmpty()) {
             val clockBatch = buildList {
                 for ((key, ts) in cache.pendingEntityClocks) {
                     add(key to ts)
@@ -159,11 +218,9 @@ class SyncApplier(
             if (clockBatch.isNotEmpty()) {
                 syncDb.recordEntityClocksBatch(clockBatch)
             }
+            cache.pendingEntityClocks.clear()
+            cache.syncedMangaKeys.clear()
         }
-        return SyncApplyResult(
-            appliedOps = applied,
-            progressedMangaIds = cache.progressedMangaIds.toSet(),
-        )
     }
 
     private suspend fun applySingle(
@@ -180,7 +237,7 @@ class SyncApplier(
             SyncOpType.MANGA_CATEGORIES -> applyMangaCategories(op, cache, protectedCategoryIds)
             SyncOpType.CATEGORY_UPSERT -> applyCategoryUpsert(op, cache, protectedCategoryIds)
             SyncOpType.CATEGORY_DELETE -> applyCategoryDelete(op, cache, protectedCategoryIds)
-            SyncOpType.CATEGORY_REORDER -> applyCategoryReorder(op, cache)
+            SyncOpType.CATEGORY_REORDER -> applyCategoryReorder(op, cache, protectedCategoryIds)
             SyncOpType.EXTENSION_STORE_UPSERT -> applyExtensionStoreUpsert(op, cache)
             SyncOpType.EXTENSION_STORE_DELETE -> applyExtensionStoreDelete(op, cache)
             SyncOpType.MANGA_MIGRATED -> applyMangaMigrated(op, cache, protectedCategoryIds)
@@ -430,16 +487,25 @@ class SyncApplier(
         }
     }
 
-    private suspend fun applyCategoryReorder(op: SyncOperation, cache: ApplyCache) {
+    private suspend fun applyCategoryReorder(
+        op: SyncOperation,
+        cache: ApplyCache,
+        protectedCategoryIds: Set<Long>,
+    ) {
         val orderedNames = op.categoryNames ?: return
         val lastTs = cache.getEntityClock("cat_reorder")
         if (lastTs != null && op.timestamp < lastTs) return
 
         val all = categoryRepository.getAll().filterNot { it.isSystemCategory }
-        val byName = all.associateBy { it.name }
-        val orderedIds = buildList {
+        val unprotected = all.filterNot { it.id in protectedCategoryIds }
+        val byName = unprotected.associateBy { it.name }
+        val reorderedUnprotected = buildList {
             orderedNames.forEach { name -> byName[name]?.let { add(it.id) } }
-            all.filter { it.id !in this }.forEach { add(it.id) }
+            unprotected.filter { it.id !in this }.forEach { add(it.id) }
+        }
+        val unprotectedIter = reorderedUnprotected.iterator()
+        val orderedIds = all.map { cat ->
+            if (cat.id in protectedCategoryIds) cat.id else unprotectedIter.next()
         }
         if (orderedIds.isNotEmpty()) {
             categoryRepository.updateAllOrders(orderedIds)
@@ -704,6 +770,7 @@ class SyncApplier(
     }
 
     companion object {
+        private const val TRANSACTION_BATCH_SIZE = 250
         private const val APPLIED_FLUSH_BATCH_SIZE = 200
         private const val PROGRESS_STEP = 50
     }
