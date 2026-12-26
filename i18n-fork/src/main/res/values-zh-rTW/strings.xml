@@ -270,6 +270,14 @@
     <string name="sync_huawei_bg_dismiss">關閉</string>
     <string name="sync_save">儲存</string>
     <string name="profile_link_existing_id_toggle">進階：連結現有設定檔 ID</string>
+    <string name="profile_find_action">從其他裝置取得設定檔</string>
+    <string name="profile_find_passphrase">E2E 密碼片語</string>
+    <string name="profile_find_hint">在你的同步帳號中尋找使用此密碼片語的私密設定檔。</string>
+    <string name="profile_find_none">此密碼片語沒有找到新的設定檔。請檢查密碼片語，並在另一部裝置更新應用程式後開啟一次該設定檔。</string>
+    <string name="profile_find_not_connected">請先連結同步。</string>
+    <string name="profile_find_pin">此裝置的新 PIN（4–12 位數字）</string>
+    <string name="profile_find_search">尋找</string>
+    <string name="profile_find_add">新增並開啟</string>
     <string name="sync_connect_external_trackers">連結外部追蹤服務（MAL、AniList…）</string>
     <string name="updates_group_by_manga">依漫畫分組章節</string>
     <string name="updates_group_chapters_count">%1$d 話 · %2$s</string>

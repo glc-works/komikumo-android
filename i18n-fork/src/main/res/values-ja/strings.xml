@@ -270,6 +270,14 @@
     <string name="sync_huawei_bg_dismiss">閉じる</string>
     <string name="sync_save">保存</string>
     <string name="profile_link_existing_id_toggle">詳細: 既存のプロファイル ID を連携</string>
+    <string name="profile_find_action">別の端末からプロファイルを取得</string>
+    <string name="profile_find_passphrase">E2E パスフレーズ</string>
+    <string name="profile_find_hint">このパスフレーズを使う非公開プロファイルを同期アカウントから探します。</string>
+    <string name="profile_find_none">このパスフレーズで新しいプロファイルは見つかりませんでした。パスフレーズを確認し、別の端末でアプリを更新してからプロファイルを一度開いてください。</string>
+    <string name="profile_find_not_connected">先に同期を接続してください。</string>
+    <string name="profile_find_pin">この端末用の新しい PIN（4〜12 桁）</string>
+    <string name="profile_find_search">検索</string>
+    <string name="profile_find_add">追加して開く</string>
     <string name="sync_connect_external_trackers">外部トラッカーを連携（MAL・AniList など）</string>
     <string name="updates_group_by_manga">作品ごとにチャプターをまとめる</string>
     <string name="updates_group_chapters_count">%1$d 話 · %2$s</string>

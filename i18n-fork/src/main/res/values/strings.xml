@@ -271,6 +271,14 @@
     <string name="sync_huawei_bg_dismiss">Dismiss</string>
     <string name="sync_save">Save</string>
     <string name="profile_link_existing_id_toggle">Advanced: Link existing profile ID</string>
+    <string name="profile_find_action">Get profile from another device</string>
+    <string name="profile_find_passphrase">E2E passphrase</string>
+    <string name="profile_find_hint">Looks in your sync account for private profiles that use this passphrase.</string>
+    <string name="profile_find_none">Nothing new found for this passphrase. Check it, and open the profile once on your other device after updating the app there.</string>
+    <string name="profile_find_not_connected">Connect sync first.</string>
+    <string name="profile_find_pin">New PIN for this device (4–12 digits)</string>
+    <string name="profile_find_search">Find</string>
+    <string name="profile_find_add">Add and open</string>
     <string name="sync_connect_external_trackers">Connect external trackers (MAL, AniList…)</string>
     <string name="updates_group_by_manga">Group chapters by manga</string>
     <string name="updates_group_chapters_count">%1$d chapters · %2$s</string>

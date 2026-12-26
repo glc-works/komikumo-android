@@ -3,6 +3,7 @@ package mihon.sync.engine
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -36,6 +37,7 @@ import tachiyomi.data.chapter.ChapterRepositoryImpl
 import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.data.track.TrackRepositoryImpl
+import tachiyomi.domain.category.model.NewCategory
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.util.UUID
@@ -85,6 +87,9 @@ class SyncEngine(
 ) {
     private val syncMutex = Mutex()
 
+    /** What this process already published per profile, so it is sent once per app start and after each change. */
+    private val publishedProfiles = mutableMapOf<String, Any>()
+
     private data class PullResult(
         val appliedOps: Int,
         val cryptoErrors: List<String>,
@@ -113,6 +118,7 @@ class SyncEngine(
                         if (refreshedScope.profileId == scope.profileId) refreshedScope else scope
                     }
                     val pushed = pushCustomProfileSnapshot(storage, pushScope, onProgress)
+                    publishProfileInfo(storage, pushScope)
                     pullResult.throwIfIncomplete()
                     preferences.lastSyncAtMs.set(System.currentTimeMillis())
                     return@withLock SyncCycleResult(
@@ -159,6 +165,24 @@ class SyncEngine(
                 )
             }
         }
+
+    private suspend fun publishProfileInfo(storage: SyncRemoteStorage, scope: SyncProfileScope) {
+        val passphrase = scope.e2ePassphrase?.takeIf { it.isNotEmpty() }
+        if (passphrase == null && scope.e2eDisabledAtMs == null) return
+        val info = PrivateProfileInfo(scope.profileId, scope.displayName, scope.isNsfwVault, scope.isHidden)
+        val state = Triple(storage, passphrase, info)
+        if (publishedProfiles[scope.profileId] == state) return
+        try {
+            val directory = PrivateProfileDirectory(storage)
+            if (passphrase != null) directory.publish(info, passphrase) else directory.remove(scope.profileId)
+            publishedProfiles[scope.profileId] = state
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The library itself did sync. The next sync tries this again.
+            logcat(LogPriority.WARN, e) { "Failed to update private profile info" }
+        }
+    }
 
     private fun PullResult.throwIfIncomplete() {
         if (cryptoErrors.isNotEmpty()) {
@@ -622,6 +646,7 @@ class SyncEngine(
         val cryptoErrors = mutableListOf<String>()
         val failedFileCounts = linkedMapOf<String, Int>()
         val progressedMangaIds = linkedSetOf<Long>()
+        val ownCategoryIds = scope.categoryIds.toMutableSet()
 
         val peerHeads = coroutineScope {
             peerDirs.map { peerId ->
@@ -761,8 +786,10 @@ class SyncEngine(
                             .mapTo(HashSet()) { it.id }
                         if (matchedIds.isNotEmpty()) {
                             profileScopeHolder.notifyCategoriesPulled(scope.profileId, matchedIds)
+                            ownCategoryIds += matchedIds - scope.protectedOtherProfileCategoryIds
                         }
                     }
+                    fileUncategorizedManga(scope, toApply, ownCategoryIds)
                 }
             }
             if (hadCryptoFailure) {
@@ -1032,6 +1059,41 @@ class SyncEngine(
     private suspend fun saveMetaStringSet(metaKey: String, values: Set<String>) {
         val encoded = json.encodeToString(ListSerializer(String.serializer()), values.sorted())
         syncDb.setMeta(metaKey, encoded)
+    }
+
+    /**
+     * Profiles own titles through their categories, but other apps can sync a private title without one. Left
+     * uncategorized it would show up in Main and be uploaded unencrypted, so it goes into one of the profile's.
+     */
+    private suspend fun fileUncategorizedManga(
+        scope: SyncProfileScope,
+        pulledOps: List<SyncOperation>,
+        ownCategoryIds: MutableSet<Long>,
+    ) {
+        val favoriteIds = pulledOps.mapNotNull { it.manga }
+            .distinctBy { it.key() }
+            .mapNotNull { ref -> mangaRepository.getMangaByUrlAndSourceId(ref.url, ref.source) }
+            .filter { it.favorite }
+            .map { it.id }
+        val uncategorizedIds = favoriteIds.chunked(SQLITE_IN_CHUNK_SIZE).flatMap { chunk ->
+            val categories = categoryRepository.getCategoriesByMangaIds(chunk)
+            chunk.filter { id -> categories[id].orEmpty().all { it.isSystemCategory } }
+        }
+        if (uncategorizedIds.isEmpty()) return
+
+        val categoryId = ownCategoryIds.minOrNull() ?: createProfileCategory(scope).also { ownCategoryIds += it }
+        uncategorizedIds.forEach { mangaRepository.setMangaCategories(it, listOf(categoryId)) }
+    }
+
+    private suspend fun createProfileCategory(scope: SyncProfileScope): Long {
+        val takenNames = categoryRepository.getAll().mapTo(HashSet()) { it.name }
+        val name = generateSequence(1) { it + 1 }
+            .map { if (it == 1) scope.displayName else "${scope.displayName} $it" }
+            .first { it !in takenNames }
+        categoryRepository.insert(NewCategory(name = name, flags = 0L))
+        val id = categoryRepository.getAll().first { it.name == name }.id
+        profileScopeHolder.notifyCategoriesPulled(scope.profileId, setOf(id))
+        return id
     }
 
     private suspend fun recordPrivateMangaKeys(keys: Set<String>) {

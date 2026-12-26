@@ -270,6 +270,14 @@
     <string name="sync_huawei_bg_dismiss">닫기</string>
     <string name="sync_save">저장</string>
     <string name="profile_link_existing_id_toggle">고급: 기존 프로필 ID 연결</string>
+    <string name="profile_find_action">다른 기기에서 프로필 가져오기</string>
+    <string name="profile_find_passphrase">E2E 암호 문구</string>
+    <string name="profile_find_hint">동기화 계정에서 이 암호 문구를 사용하는 비공개 프로필을 찾습니다.</string>
+    <string name="profile_find_none">이 암호 문구로 찾은 새 프로필이 없습니다. 암호 문구를 확인하고, 다른 기기에서 앱을 업데이트한 뒤 프로필을 한 번 열어 주세요.</string>
+    <string name="profile_find_not_connected">먼저 동기화를 연결하세요.</string>
+    <string name="profile_find_pin">이 기기에서 쓸 새 PIN (4~12자리 숫자)</string>
+    <string name="profile_find_search">찾기</string>
+    <string name="profile_find_add">추가하고 열기</string>
     <string name="sync_connect_external_trackers">외부 트래커 연결 (MAL, AniList…)</string>
     <string name="updates_group_by_manga">작품별로 회차 묶기</string>
     <string name="updates_group_chapters_count">%1$d개 회차 · %2$s</string>

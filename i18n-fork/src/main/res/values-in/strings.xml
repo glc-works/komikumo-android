@@ -270,6 +270,14 @@
     <string name="sync_huawei_bg_dismiss">Tutup</string>
     <string name="sync_save">Simpan</string>
     <string name="profile_link_existing_id_toggle">Lanjutan: Tautkan ID profil yang ada</string>
+    <string name="profile_find_action">Ambil profil dari perangkat lain</string>
+    <string name="profile_find_passphrase">Passphrase E2E</string>
+    <string name="profile_find_hint">Mencari profil privat yang memakai passphrase ini di akun sync kamu.</string>
+    <string name="profile_find_none">Tidak ada profil baru untuk passphrase ini. Periksa lagi, lalu buka profilnya sekali di perangkat lain setelah aplikasinya diperbarui.</string>
+    <string name="profile_find_not_connected">Hubungkan sync dulu.</string>
+    <string name="profile_find_pin">PIN baru untuk perangkat ini (4–12 angka)</string>
+    <string name="profile_find_search">Cari</string>
+    <string name="profile_find_add">Tambah dan buka</string>
     <string name="sync_connect_external_trackers">Hubungkan tracker eksternal (MAL, AniList…)</string>
     <string name="updates_group_by_manga">Kelompokkan chapter per manga</string>
     <string name="updates_group_chapters_count">%1$d chapter · %2$s</string>
