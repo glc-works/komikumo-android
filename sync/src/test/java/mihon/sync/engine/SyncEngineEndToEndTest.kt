@@ -17,6 +17,7 @@ import mihon.sync.db.SyncStateDatabase
 import mihon.sync.model.DeviceHead
 import mihon.sync.model.OpFileEntry
 import mihon.sync.model.SyncBackendType
+import mihon.sync.model.SyncInstalledExtension
 import mihon.sync.model.SyncMangaRef
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
@@ -92,7 +93,14 @@ class SyncEngineEndToEndTest {
         val historyRepo: HistoryRepositoryImpl,
         val categoryRepo: CategoryRepositoryImpl,
         val scopeHolder: SyncProfileScopeHolder,
+        val installedExtensions: FakeInstalledExtensionsProvider,
     )
+
+    private class FakeInstalledExtensionsProvider : InstalledExtensionsProvider {
+        var read: () -> List<SyncInstalledExtension>? = { null }
+
+        override suspend fun installedExtensions(): List<SyncInstalledExtension>? = read()
+    }
 
     private fun TestScope.createDevice(deviceId: String): DeviceNode {
         val prefStore = InMemoryPreferenceStore(
@@ -113,6 +121,7 @@ class SyncEngineEndToEndTest {
         val trackRepo = mockk<tachiyomi.data.track.TrackRepositoryImpl>(relaxed = true)
         val storageFactory = mockk<SyncStorageFactory>(relaxed = true)
         val scopeHolder = SyncProfileScopeHolder()
+        val installedExtensions = FakeInstalledExtensionsProvider()
 
         val recorder = SyncEventRecorder(syncDb, prefs, backgroundScope, trackRepo)
         val applier = SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo, trackRepo)
@@ -129,6 +138,7 @@ class SyncEngineEndToEndTest {
             categoryRepository = categoryRepo,
             extensionStoreRepository = extRepo,
             trackRepository = trackRepo,
+            installedExtensionsProvider = installedExtensions,
             profileScopeHolder = scopeHolder,
         )
         return DeviceNode(
@@ -142,7 +152,19 @@ class SyncEngineEndToEndTest {
             historyRepo = historyRepo,
             categoryRepo = categoryRepo,
             scopeHolder = scopeHolder,
+            installedExtensions = installedExtensions,
         )
+    }
+
+    private fun syncedExtension(id: Int) = SyncInstalledExtension(
+        pkgName = "ext.pkg$id",
+        name = "Extension $id",
+        signatures = listOf("key"),
+    )
+
+    private suspend fun InMemoryRemoteStorage.head(deviceId: String, root: String = "devices"): DeviceHead {
+        val bytes = getBytes("$root/$deviceId/head.json")!!
+        return json.decodeFromString(DeviceHead.serializer(), bytes.toString(Charsets.UTF_8))
     }
 
     @Test
@@ -928,6 +950,102 @@ class SyncEngineEndToEndTest {
 
         devA.syncDb.close()
         devB.syncDb.close()
+    }
+
+    @Test
+    fun `installed extensions reach peers and stay current without pending changes`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val devB = createDevice("dev-b")
+
+        devA.installedExtensions.read = { listOf(syncedExtension(2), syncedExtension(1)) }
+        devA.recorder.recordCategoryUpsert("Reading")
+        devA.engine.syncNow(remote)
+        devB.engine.syncNow(remote)
+        devB.syncDb.getPeerInstalledExtensions() shouldBe
+            mapOf("dev-a" to listOf(syncedExtension(1), syncedExtension(2)))
+
+        val firstHead = remote.head("dev-a")
+        devA.engine.hasUnpublishedExtensions() shouldBe false
+        devA.installedExtensions.read = { listOf(syncedExtension(3)) }
+        devA.engine.hasUnpublishedExtensions() shouldBe true
+        devA.engine.syncNow(remote).pushedOps shouldBe 0
+        devA.engine.hasUnpublishedExtensions() shouldBe false
+        val secondHead = remote.head("dev-a")
+        secondHead.copy(updatedAt = 0L, installedExtensions = null) shouldBe
+            firstHead.copy(updatedAt = 0L, installedExtensions = null)
+        devB.engine.syncNow(remote).pulledOps shouldBe 0
+        devB.syncDb.getPeerInstalledExtensions() shouldBe mapOf("dev-a" to listOf(syncedExtension(3)))
+
+        val writesBefore = remote.writtenPaths.size
+        devA.engine.syncNow(remote)
+        remote.writtenPaths.size shouldBe writesBefore
+
+        devA.syncDb.close()
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `unreadable installed extensions neither stop the push nor clear the published list`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+
+        devA.installedExtensions.read = { listOf(syncedExtension(1)) }
+        devA.recorder.recordCategoryUpsert("Reading")
+        devA.engine.syncNow(remote)
+
+        devA.installedExtensions.read = { error("package manager died") }
+        devA.recorder.recordCategoryUpsert("Finished")
+        devA.engine.syncNow(remote).pushedOps shouldBe 1
+        remote.head("dev-a").installedExtensions shouldBe listOf(syncedExtension(1))
+
+        devA.syncDb.close()
+    }
+
+    @Test
+    fun `peer extensions are kept while its head is unreadable and dropped once it is gone`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val devB = createDevice("dev-b")
+
+        devA.installedExtensions.read = { listOf(syncedExtension(1)) }
+        devA.recorder.recordCategoryUpsert("Reading")
+        devA.engine.syncNow(remote)
+        devB.engine.syncNow(remote)
+
+        remote.putBytes("devices/dev-a/head.json", byteArrayOf(0x01), "application/json")
+        devB.engine.syncNow(remote)
+        devB.syncDb.getPeerInstalledExtensions().keys shouldBe setOf("dev-a")
+
+        remote.files.keys.removeIf { it.startsWith("devices/dev-a/") }
+        devB.engine.syncNow(remote)
+        devB.syncDb.getPeerInstalledExtensions() shouldBe emptyMap()
+
+        devA.syncDb.close()
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `custom profile heads never carry installed extensions`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+
+        devA.installedExtensions.read = { listOf(syncedExtension(1)) }
+        coEvery { devA.categoryRepo.getAll() } returns
+            listOf(Category(id = 77L, name = "Vault", order = 1L, flags = 0L))
+        devA.scopeHolder.setProvider {
+            SyncProfileScope(
+                profileId = "p-a",
+                displayName = "Vault",
+                devicesPrefix = "profiles/p-a/devices",
+                categoryIds = setOf(77L),
+                claimedCustomCategoryIds = setOf(77L),
+            )
+        }
+        devA.engine.syncNow(remote)
+        remote.head("dev-a", root = "profiles/p-a/devices").installedExtensions shouldBe null
+
+        devA.syncDb.close()
     }
 
     @Test

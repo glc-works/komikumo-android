@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import mihon.sync.model.OpFileEntry
+import mihon.sync.model.SyncInstalledExtension
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
 import mihon.sync.model.TombstoneKind
@@ -562,6 +563,18 @@ class SyncStateDatabase(
         setMeta(META_PEER_NAMES, json.encodeToString(updated))
     }
 
+    /** The extensions each synced device last reported, by device id. */
+    suspend fun getPeerInstalledExtensions(): Map<String, List<SyncInstalledExtension>> {
+        val raw = getMeta(META_PEER_EXTENSIONS) ?: return emptyMap()
+        return runCatching {
+            json.decodeFromString<Map<String, List<SyncInstalledExtension>>>(raw)
+        }.getOrDefault(emptyMap())
+    }
+
+    suspend fun setPeerInstalledExtensions(extensions: Map<String, List<SyncInstalledExtension>>) {
+        setMeta(META_PEER_EXTENSIONS, json.encodeToString(extensions))
+    }
+
     suspend fun getFailedPeerFiles(deviceId: String): List<FailedPeerFile> {
         val raw = getMeta(META_FAILED_FILES_PREFIX + deviceId) ?: return emptyList()
         return runCatching {
@@ -705,6 +718,8 @@ class SyncStateDatabase(
         const val META_OP_FILES = "local_op_files"
         const val META_BOOTSTRAPPED = "local_bootstrapped"
         const val META_PEER_NAMES = "peer_device_names"
+        const val META_PEER_EXTENSIONS = "peer_installed_extensions"
+        const val META_PUBLISHED_EXTENSIONS = "published_installed_extensions"
         private const val META_FAILED_FILES_PREFIX = "peer_failed_files:"
 
         internal fun extractMangaKeyFromEntityKey(entityKey: String): String? {

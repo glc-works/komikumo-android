@@ -166,7 +166,11 @@ class SyncCoordinator(
                 if (preferences.autoSyncEnabled.get() &&
                     !isAutoSyncInCooldown() &&
                     canRunAutoNetworkWork() &&
-                    (!capturedScope.isDefault || syncDb.getPendingOutboxCount() > 0)
+                    (
+                        !capturedScope.isDefault ||
+                            syncDb.getPendingOutboxCount() > 0 ||
+                            engine.hasUnpublishedExtensions()
+                        )
                 ) {
                     runSyncCycle(reseedFirst = false, scopeOverride = capturedScope)
                 }

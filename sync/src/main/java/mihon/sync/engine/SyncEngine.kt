@@ -26,6 +26,7 @@ import mihon.sync.engine.SyncEventRecorder.Companion.toRef
 import mihon.sync.engine.SyncEventRecorder.Companion.toSyncData
 import mihon.sync.model.DeviceHead
 import mihon.sync.model.OpFileEntry
+import mihon.sync.model.SyncInstalledExtension
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
 import mihon.sync.remote.SyncRemoteException
@@ -82,6 +83,7 @@ class SyncEngine(
     private val categoryRepository: CategoryRepositoryImpl,
     private val extensionStoreRepository: ExtensionStoreRepositoryImpl,
     private val trackRepository: TrackRepositoryImpl,
+    private val installedExtensionsProvider: InstalledExtensionsProvider,
     private val profileScopeHolder: SyncProfileScopeHolder = SyncProfileScopeHolder(),
     private val portableRepoSyncBridgeHolder: PortableRepoSyncBridgeHolder = PortableRepoSyncBridgeHolder(),
 ) {
@@ -153,7 +155,9 @@ class SyncEngine(
                         claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
                     )
                 }
-                val (pushedOps, compacted) = pushLocalOutbox(storage, pushScope, onProgress)
+                val installedExtensions = loadInstalledExtensions()
+                val (pushedOps, compacted) = pushLocalOutbox(storage, pushScope, installedExtensions, onProgress)
+                publishInstalledExtensionsIfChanged(storage, pushScope, installedExtensions)
                 pullResult.throwIfIncomplete()
                 preferences.lastSyncAtMs.set(System.currentTimeMillis())
 
@@ -501,6 +505,7 @@ class SyncEngine(
     private suspend fun pushLocalOutbox(
         storage: SyncRemoteStorage,
         scope: SyncProfileScope,
+        installedExtensions: List<SyncInstalledExtension>?,
         onProgress: (String) -> Unit,
     ): Pair<Int, Boolean> {
         val pendingCount = syncDb.getPendingOutboxCount()
@@ -534,7 +539,7 @@ class SyncEngine(
             val obsoleteOpFiles = existingEntries.map { it.file }
             existingEntries.clear()
 
-            writeHead(storage, deviceDir, endSeq, endSeq, newSnapshotName, existingEntries)
+            writeHead(storage, deviceDir, endSeq, endSeq, newSnapshotName, existingEntries, installedExtensions)
             syncDb.setMeta(SyncStateDatabase.META_SNAPSHOT_SEQ, endSeq.toString())
             syncDb.setMeta(SyncStateDatabase.META_SNAPSHOT_FILE, newSnapshotName)
             syncDb.setLocalOpFiles(existingEntries)
@@ -589,12 +594,57 @@ class SyncEngine(
         val snapshotSeq = syncDb.getMeta(SyncStateDatabase.META_SNAPSHOT_SEQ)?.toLongOrNull() ?: 0L
         val snapshotFile = syncDb.getMeta(SyncStateDatabase.META_SNAPSHOT_FILE)
 
-        writeHead(storage, deviceDir, endSeq, snapshotSeq, snapshotFile, existingEntries)
+        writeHead(storage, deviceDir, endSeq, snapshotSeq, snapshotFile, existingEntries, installedExtensions)
         syncDb.setLocalOpFiles(existingEntries)
         syncDb.setMeta(SyncStateDatabase.META_HEAD_SEQ, endSeq.toString())
         syncDb.markOutboxPushed(endSeq, System.currentTimeMillis())
 
         return operations.size to false
+    }
+
+    /** Sorted so an unchanged set never looks changed. A failure here must not stop the library from syncing. */
+    private suspend fun loadInstalledExtensions(): List<SyncInstalledExtension>? {
+        return try {
+            installedExtensionsProvider.installedExtensions()?.sortedBy { it.pkgName }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Could not read installed extensions, keeping the published list" }
+            syncDb.getMeta(SyncStateDatabase.META_PUBLISHED_EXTENSIONS)?.let { published ->
+                runCatching { json.decodeFromString<List<SyncInstalledExtension>>(published) }.getOrNull()
+            }
+        }
+    }
+
+    suspend fun hasUnpublishedExtensions(): Boolean {
+        if (!profileScopeHolder.currentScope().isDefault) return false
+        if (syncDb.getMeta(SyncStateDatabase.META_HEAD_SEQ) == null) return false
+        return isUnpublished(loadInstalledExtensions() ?: return false)
+    }
+
+    private suspend fun isUnpublished(installedExtensions: List<SyncInstalledExtension>): Boolean {
+        val published = syncDb.getMeta(SyncStateDatabase.META_PUBLISHED_EXTENSIONS)
+        return published != json.encodeToString(installedExtensions)
+    }
+
+    /** Installing an extension queues no operation, so the push alone would leave the published list stale. */
+    private suspend fun publishInstalledExtensionsIfChanged(
+        storage: SyncRemoteStorage,
+        scope: SyncProfileScope,
+        installedExtensions: List<SyncInstalledExtension>?,
+    ) {
+        if (installedExtensions == null || !isUnpublished(installedExtensions)) return
+        val headSeq = syncDb.getMeta(SyncStateDatabase.META_HEAD_SEQ)?.toLongOrNull() ?: return
+
+        writeHead(
+            storage = storage,
+            deviceDir = "${scope.devicesPrefix}/${preferences.deviceId()}",
+            headSeq = headSeq,
+            snapshotSeq = syncDb.getMeta(SyncStateDatabase.META_SNAPSHOT_SEQ)?.toLongOrNull() ?: 0L,
+            snapshotFile = syncDb.getMeta(SyncStateDatabase.META_SNAPSHOT_FILE),
+            opFiles = syncDb.getLocalOpFiles(),
+            installedExtensions = installedExtensions,
+        )
     }
 
     private suspend fun writeHead(
@@ -604,6 +654,7 @@ class SyncEngine(
         snapshotSeq: Long,
         snapshotFile: String?,
         opFiles: List<OpFileEntry>,
+        installedExtensions: List<SyncInstalledExtension>? = null,
     ) {
         val head = DeviceHead(
             schemaVersion = DeviceHead.SCHEMA_VERSION,
@@ -614,9 +665,16 @@ class SyncEngine(
             snapshotFile = snapshotFile,
             opFiles = opFiles,
             updatedAt = System.currentTimeMillis(),
+            installedExtensions = installedExtensions,
         )
         val bytes = json.encodeToString(DeviceHead.serializer(), head).toByteArray(Charsets.UTF_8)
         storage.putBytes("$deviceDir/head.json", bytes, CONTENT_TYPE_JSON)
+        if (installedExtensions != null) {
+            syncDb.setMeta(
+                SyncStateDatabase.META_PUBLISHED_EXTENSIONS,
+                json.encodeToString(installedExtensions),
+            )
+        }
     }
 
     private fun decodeWirePayload(rawBytes: ByteArray, fileName: String, scope: SyncProfileScope): List<SyncOperation> {
@@ -660,6 +718,19 @@ class SyncEngine(
                     peerId to head
                 }
             }.awaitAll().filterNotNull()
+        }
+
+        if (scope.isDefault) {
+            val previous = syncDb.getPeerInstalledExtensions()
+            val current = previous.filterKeys { it in peerDirs }.toMutableMap()
+            for ((peerId, head) in peerHeads) {
+                if (head.installedExtensions != null) {
+                    current[peerId] = head.installedExtensions
+                } else {
+                    current -= peerId
+                }
+            }
+            if (current != previous) syncDb.setPeerInstalledExtensions(current)
         }
 
         for ((peerId, head) in peerHeads) {
