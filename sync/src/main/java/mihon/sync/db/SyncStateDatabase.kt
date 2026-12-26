@@ -348,6 +348,16 @@ class SyncStateDatabase(
             }
         }
 
+    /** Makes the next sync of [profileId] read every device again, e.g. after the profile was deleted and re-added. */
+    suspend fun clearProfilePeerCursors(profileId: String) = withDbLock {
+        val prefix = "$profileId:"
+        openLocked().prepare("DELETE FROM sync_peer_cursors WHERE substr(device_id, 1, ?) = ?").use { stmt ->
+            stmt.bindLong(1, prefix.length.toLong())
+            stmt.bindText(2, prefix)
+            stmt.step()
+        }
+    }
+
     suspend fun recordTombstone(entityKey: String, kind: TombstoneKind, deletedAt: Long) = withDbLock {
         val conn = openLocked()
         conn.prepare(

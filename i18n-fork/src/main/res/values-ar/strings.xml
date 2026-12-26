@@ -270,6 +270,14 @@
     <string name="sync_huawei_bg_dismiss">تجاهل</string>
     <string name="sync_save">حفظ</string>
     <string name="profile_link_existing_id_toggle">متقدّم: ربط معرّف ملف شخصي موجود</string>
+    <string name="profile_find_action">جلب ملف شخصي من جهاز آخر</string>
+    <string name="profile_find_passphrase">عبارة مرور E2E</string>
+    <string name="profile_find_hint">يبحث في حساب المزامنة عن الملفات الشخصية الخاصة التي تستخدم عبارة المرور هذه.</string>
+    <string name="profile_find_none">لم يُعثر على ملف شخصي جديد بعبارة المرور هذه. تحقّق منها، ثم افتح الملف الشخصي مرة واحدة على جهازك الآخر بعد تحديث التطبيق عليه.</string>
+    <string name="profile_find_not_connected">اربط المزامنة أولًا.</string>
+    <string name="profile_find_pin">رمز PIN جديد لهذا الجهاز (من 4 إلى 12 رقمًا)</string>
+    <string name="profile_find_search">بحث</string>
+    <string name="profile_find_add">إضافة وفتح</string>
     <string name="sync_connect_external_trackers">ربط المتتبّعات الخارجية (MAL، AniList…)</string>
     <string name="updates_group_by_manga">تجميع الفصول حسب المانجا</string>
     <string name="updates_group_chapters_count">%1$d فصول · %2$s</string>

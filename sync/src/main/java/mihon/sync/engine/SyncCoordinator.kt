@@ -31,6 +31,7 @@ import mihon.sync.auth.GlcOidcAuthClient
 import mihon.sync.auth.GlcPairingResult
 import mihon.sync.config.SyncCredentialStore
 import mihon.sync.config.SyncPreferences
+import mihon.sync.crypto.E2ePassphraseRequiredException
 import mihon.sync.db.MangaCloudSyncSnapshot
 import mihon.sync.db.SyncStateDatabase
 import mihon.sync.model.SyncBackendType
@@ -144,6 +145,17 @@ class SyncCoordinator(
         scope.launch { syncNow() }
     }
 
+    /** Pulls a private profile as soon as it is opened, because only the active profile syncs. */
+    fun onPrivateProfileOpened() {
+        if (preferences.backendType.get() == SyncBackendType.NONE ||
+            !preferences.autoSyncEnabled.get() ||
+            !canRunAutoNetworkWork()
+        ) {
+            return
+        }
+        scheduleDebouncedSync(delayMs = PROFILE_OPENED_DELAY_MS)
+    }
+
     fun onAppBackground() {
         if (preferences.backendType.get() == SyncBackendType.NONE) return
         // Capture active profile scope synchronously before App.onStop() triggers auto-lock back to Default.
@@ -179,7 +191,7 @@ class SyncCoordinator(
         }
     }
 
-    fun scheduleDebouncedSync() {
+    fun scheduleDebouncedSync(delayMs: Long = PUSH_DEBOUNCE_MS) {
         if (isAutoSyncInCooldown()) return
         if (syncInProgress.get()) {
             pendingResyncAfterCycle.set(true)
@@ -187,7 +199,7 @@ class SyncCoordinator(
         }
         scheduledPushJob?.cancel()
         scheduledPushJob = scope.launch {
-            delay(PUSH_DEBOUNCE_MS)
+            delay(delayMs)
             if (!isAutoSyncInCooldown() && canRunAutoNetworkWork()) {
                 // Launch on parent scope so future debounces never cancel an in-flight sync cycle.
                 scope.launch { syncNow() }
@@ -265,10 +277,14 @@ class SyncCoordinator(
         if (!syncInProgress.compareAndSet(false, true)) {
             return@withContext Result.success(SyncCycleResult(pushedOps = 0, pulledOps = 0, compacted = false))
         }
+        // A vault that has locked must not show its name in the sync status.
+        val hidesProfileName = scopeOverride?.isDefault == false
         try {
             val reportProgress: (String) -> Unit = { msg ->
-                _status.update { current ->
-                    if (current.isSyncing) current.copy(progressMessage = msg) else current
+                if (!hidesProfileName) {
+                    _status.update { current ->
+                        if (current.isSyncing) current.copy(progressMessage = msg) else current
+                    }
                 }
             }
             _status.update {
@@ -324,7 +340,10 @@ class SyncCoordinator(
             }
             val needsReauth = isAuthFailure(failure)
             val errorText = failure?.let { e ->
-                if (needsReauth) {
+                if (hidesProfileName && e is E2ePassphraseRequiredException) {
+                    // Names the vault, which is locked by now. It shows again when the vault is opened.
+                    null
+                } else if (needsReauth) {
                     "Session expired or revoked (HTTP 401). Sign in again to resume syncing."
                 } else {
                     formatFriendlySyncError(e)
@@ -772,6 +791,7 @@ class SyncCoordinator(
 
     companion object {
         private const val PUSH_DEBOUNCE_MS = 10_000L
+        private const val PROFILE_OPENED_DELAY_MS = 1_000L
         private const val FOREGROUND_PULL_THROTTLE_MS = 120_000L
         private const val SYNC_CYCLE_TIMEOUT_MS = 180_000L
         private const val IP_BAN_AUTO_SYNC_COOLDOWN_MS = 35L * 60L * 1_000L
