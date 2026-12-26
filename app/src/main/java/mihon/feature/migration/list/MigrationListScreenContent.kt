@@ -29,7 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,23 +88,27 @@ fun MigrationListScreenContent(
     onItemClick: (Manga) -> Unit,
     onSearchManually: (MigratingManga) -> Unit,
     onSkip: (Long) -> Unit,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
     onSkipAllNotFound: () -> Unit,
     onMigrate: (Long) -> Unit,
     onCopy: (Long) -> Unit,
+    onCancelMigration: (Long) -> Unit,
+    onStop: () -> Unit,
     openMigrationDialog: (Boolean) -> Unit,
 ) {
     var activeFilter by rememberSaveable { mutableStateOf(MigrationListFilter.ALL) }
-    val filteredItems = remember(items, activeFilter, finishedCount, matchedCount, notFoundCount) {
+    val filteredItems = remember(items, activeFilter) {
         when (activeFilter) {
             MigrationListFilter.ALL -> items
             MigrationListFilter.MATCHED -> items.filter {
-                it.searchResult.value is MigratingManga.SearchResult.Success
+                it.searchResult is MigratingManga.SearchResult.Success
             }
             MigrationListFilter.NOT_FOUND -> items.filter {
-                it.searchResult.value == MigratingManga.SearchResult.NotFound
+                it.searchResult == MigratingManga.SearchResult.NotFound
             }
             MigrationListFilter.SEARCHING -> items.filter {
-                it.searchResult.value == MigratingManga.SearchResult.Searching
+                it.searchResult == MigratingManga.SearchResult.Searching
             }
         }
     }
@@ -121,6 +124,11 @@ fun MigrationListScreenContent(
                 actions = {
                     AppBarActions(
                         listOf(
+                            AppBar.Action(
+                                title = stringResource(MR.strings.migrationListScreen_exitDialog_stopLabel),
+                                icon = MaterialSymbols.Rounded.Close,
+                                onClick = onStop,
+                            ),
                             AppBar.Action(
                                 title = stringResource(MR.strings.migrationListScreen_copyActionLabel),
                                 icon = if (items.size ==
@@ -153,7 +161,7 @@ fun MigrationListScreenContent(
         },
     ) { contentPadding ->
         FastScrollLazyColumn(contentPadding = contentPadding + topSmallPaddingValues) {
-            if (items.size > 1) {
+            if (items.size > 1 || canRetry) {
                 item(key = "migration_filter_strip") {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -223,6 +231,14 @@ fun MigrationListScreenContent(
                                 )
                             }
                         }
+                        if (canRetry) {
+                            item(key = "retry_incomplete") {
+                                AssistChip(
+                                    onClick = onRetry,
+                                    label = { Text(stringResource(MR.strings.action_retry)) },
+                                )
+                            }
+                        }
                         if (notFoundCount > 0) {
                             item(key = "skip_all_not_found") {
                                 AssistChip(
@@ -277,23 +293,25 @@ fun MigrationListScreenContent(
                         modifier = Modifier.weight(0.2f),
                     )
 
-                    val result by item.searchResult.collectAsState()
                     MigrationListItemResult(
                         modifier = Modifier
                             .weight(1f)
                             .align(Alignment.Top)
                             .fillMaxHeight(),
-                        result = result,
+                        result = item.searchResult,
+                        status = item.status,
                         onItemClick = onItemClick,
                     )
 
                     MigrationListItemAction(
                         modifier = Modifier.weight(0.2f),
-                        result = result,
+                        result = item.searchResult,
+                        status = item.status,
                         onSearchManually = { onSearchManually(item) },
                         onSkip = { onSkip(item.manga.id) },
                         onMigrate = { onMigrate(item.manga.id) },
                         onCopy = { onCopy(item.manga.id) },
+                        onCancelMigration = { onCancelMigration(item.manga.id) },
                     )
                 }
             }
@@ -309,6 +327,7 @@ fun MigrationListItem(
     chapterCount: Int,
     latestChapter: Double?,
     onClick: () -> Unit,
+    statusText: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -377,6 +396,13 @@ fun MigrationListItem(
                 maxLines = 1,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (statusText != null) {
+                Text(
+                    text = statusText,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
     }
 }
@@ -385,6 +411,7 @@ fun MigrationListItem(
 fun MigrationListItemResult(
     modifier: Modifier,
     result: MigratingManga.SearchResult,
+    status: MigratingManga.Status,
     onItemClick: (Manga) -> Unit,
 ) {
     Box(modifier.height(IntrinsicSize.Min)) {
@@ -431,6 +458,12 @@ fun MigrationListItemResult(
                     chapterCount = result.chapterCount,
                     latestChapter = result.latestChapter,
                     onClick = { onItemClick(result.manga) },
+                    statusText = when (status) {
+                        MigratingManga.Status.IDLE -> null
+                        MigratingManga.Status.QUEUED -> ForkR.string.migration_item_queued
+                        MigratingManga.Status.MIGRATING -> ForkR.string.migration_item_migrating
+                        MigratingManga.Status.FAILED -> ForkR.string.migration_item_failed
+                    }?.let { androidx.compose.ui.res.stringResource(it) },
                 )
             }
         }
@@ -441,16 +474,27 @@ fun MigrationListItemResult(
 private fun MigrationListItemAction(
     modifier: Modifier,
     result: MigratingManga.SearchResult,
+    status: MigratingManga.Status,
     onSearchManually: () -> Unit,
     onSkip: () -> Unit,
     onMigrate: () -> Unit,
     onCopy: () -> Unit,
+    onCancelMigration: () -> Unit,
 ) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val closeMenu = { menuExpanded = false }
     Box(modifier) {
-        when (result) {
-            MigratingManga.SearchResult.Searching -> {
+        when {
+            status == MigratingManga.Status.MIGRATING -> Unit
+            status == MigratingManga.Status.QUEUED -> {
+                IconButton(onClick = onCancelMigration) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Close,
+                        contentDescription = stringResource(MR.strings.action_cancel),
+                    )
+                }
+            }
+            result == MigratingManga.SearchResult.Searching -> {
                 IconButton(onClick = onSkip) {
                     Icon(
                         imageVector = MaterialSymbols.Rounded.Close,
@@ -458,7 +502,7 @@ private fun MigrationListItemAction(
                     )
                 }
             }
-            MigratingManga.SearchResult.NotFound, is MigratingManga.SearchResult.Success -> {
+            else -> {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
                         imageVector = MaterialSymbols.Rounded.MoreVert,

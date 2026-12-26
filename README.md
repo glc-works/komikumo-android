@@ -55,6 +55,7 @@ Read manga, manhwa, manhua, webtoons, and comics across your Android phone, tabl
 - Migrates **reading history** and mid-chapter **`last_page_read`** alongside read/bookmark flags and fetch dates.
 - Adds **fallback chapter matching** (`ChapterMigrationMatcher`) for unnumbered/special chapters (normalized title matching), single-chapter oneshots, and scanlator tie-breaking.
 - Isolates tracker and custom cover failures as non-fatal so chapter/history migration completes reliably.
+- Migrates lists of titles **in the background** (`MigrationWorker`): the queue survives closing the app, a title open in the reader waits, and sources that answer 429 or block are given a rest.
 - Publishes a single atomic **`MANGA_MIGRATED`** sync event with a `MANGA_MIGRATED_FROM` tombstone so stale deltas from peer devices never resurrect the old source entry as a zombie.
 
 ### 3. Low-Conflict Architecture & 100% Extension Compatibility
