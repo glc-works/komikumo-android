@@ -282,7 +282,7 @@ class GlDriveApiStorage(
     companion object {
         private val DEFAULT_RETRY_DELAYS_MS = listOf(400L, 1_200L)
         private const val MAX_RETRY_AFTER_MS = 5_000L
-        private val TRANSIENT_HTTP_CODES = setOf(408, 429, 500, 502, 503, 504)
+        private val TRANSIENT_HTTP_CODES = setOf(408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524)
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val HTML_TAG_REGEX = Regex("<[^>]+>")
         private val WHITESPACE_REGEX = Regex("\\s+")

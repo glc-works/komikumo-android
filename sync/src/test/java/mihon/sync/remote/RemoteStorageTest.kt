@@ -368,4 +368,134 @@ class RemoteStorageTest {
         storage.delete("devices/dev-a/head.json")
         listCalls shouldBe 2
     }
+
+    @Test
+    fun `GlDriveApiStorage retries HTTP 520 and succeeds on retry`() = runTest {
+        var attempts = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    attempts++
+                    val (code, body) = if (attempts == 1) {
+                        520 to "error code: 520"
+                    } else {
+                        200 to """{"deviceId":"web-49521b1ed003"}"""
+                    }
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(code)
+                        .message("Mock")
+                        .body(body.toResponseBody("application/json".toMediaType()))
+                        .build()
+                },
+            )
+            .build()
+        val storage = GlDriveApiStorage(
+            httpClient = client,
+            json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true },
+            apiBaseUrl = "https://panel.glcode.id/api/drive/app/v1",
+            bearerToken = "gld_test_token",
+            retryDelaysMs = listOf(0L, 0L),
+        )
+
+        storage.getBytes("devices/web-49521b1ed003/head.json")?.decodeToString() shouldBe
+            """{"deviceId":"web-49521b1ed003"}"""
+        attempts shouldBe 2
+    }
+
+    @Test
+    fun `GlDriveApiStorage retries Cloudflare 521 through 524 and does not retry 401 or 403`() = runTest {
+        for (code in listOf(521, 522, 523, 524)) {
+            var attempts = 0
+            val client = OkHttpClient.Builder()
+                .addInterceptor(
+                    Interceptor { chain ->
+                        attempts++
+                        val status = if (attempts == 1) code else 200
+                        val body = if (status == 200) """{"ok":true}""" else "cloudflare $code"
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(status)
+                            .message("Mock")
+                            .body(body.toResponseBody("text/plain".toMediaType()))
+                            .build()
+                    },
+                )
+                .build()
+            val storage = GlDriveApiStorage(
+                httpClient = client,
+                json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true },
+                apiBaseUrl = "https://panel.glcode.id/api/drive/app/v1",
+                bearerToken = "gld_test_token",
+                retryDelaysMs = listOf(0L),
+            )
+            storage.getBytes("devices/peer/head.json")?.decodeToString() shouldBe """{"ok":true}"""
+            attempts shouldBe 2
+        }
+
+        for (authCode in listOf(401, 403)) {
+            var attempts = 0
+            val client = OkHttpClient.Builder()
+                .addInterceptor(
+                    Interceptor { chain ->
+                        attempts++
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(authCode)
+                            .message("Mock")
+                            .body("""{"error":"unauthorized"}""".toResponseBody("application/json".toMediaType()))
+                            .build()
+                    },
+                )
+                .build()
+            val storage = GlDriveApiStorage(
+                httpClient = client,
+                json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true },
+                apiBaseUrl = "https://panel.glcode.id/api/drive/app/v1",
+                bearerToken = "gld_test_token",
+                retryDelaysMs = listOf(0L, 0L),
+            )
+            val err = shouldThrow<SyncRemoteException> {
+                storage.getBytes("devices/peer/head.json")
+            }
+            err.httpStatus shouldBe authCode
+            attempts shouldBe 1
+        }
+    }
+
+    @Test
+    fun `GlDriveApiStorage throws after exhausted HTTP 520 retries`() = runTest {
+        var attempts = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    attempts++
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(520)
+                        .message("Mock")
+                        .body("error code: 520".toResponseBody("text/plain".toMediaType()))
+                        .build()
+                },
+            )
+            .build()
+        val storage = GlDriveApiStorage(
+            httpClient = client,
+            json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true },
+            apiBaseUrl = "https://panel.glcode.id/api/drive/app/v1",
+            bearerToken = "gld_test_token",
+            retryDelaysMs = listOf(0L, 0L),
+        )
+
+        val err = shouldThrow<SyncRemoteException> {
+            storage.getBytes("devices/web-49521b1ed003/head.json")
+        }
+        err.httpStatus shouldBe 520
+        err.message shouldStartWith "GL Drive GET failed (520) for devices/web-49521b1ed003/head.json"
+        attempts shouldBe 3
+    }
 }
