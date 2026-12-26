@@ -609,7 +609,7 @@ class SyncEngine(
         val peerHeads = coroutineScope {
             peerDirs.map { peerId ->
                 async {
-                    val headBytes = storage.getBytes("$devicesRoot/$peerId/head.json") ?: return@async null
+                    val headBytes = storage.getPeerFile("$devicesRoot/$peerId/head.json") ?: return@async null
                     val head = runCatching {
                         json.decodeFromString(DeviceHead.serializer(), headBytes.toString(Charsets.UTF_8))
                     }.onFailure { e ->

@@ -741,7 +741,7 @@ class SyncCoordinator(
             if (current is SyncRemoteException) {
                 return when (current.httpStatus) {
                     429 -> "Cloud Drive rate-limited (HTTP 429). Will retry automatically."
-                    408, 500, 502, 503, 504 ->
+                    408, 500, 502, 503, 504, 520, 521, 522, 523, 524 ->
                         "Cloud Drive temporarily unavailable (HTTP ${current.httpStatus}). Tap Sync to retry."
                     else -> current.message?.takeIf { it.isNotBlank() } ?: "Sync failed (HTTP ${current.httpStatus})"
                 }
