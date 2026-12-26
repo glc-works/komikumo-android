@@ -1209,6 +1209,8 @@ class SyncEngine(
         val ownIds = loadMetaStringSet(ownCategoryIdsKey(profileId))
         categoryRepository.getAll()
             .filter { !it.isSystemCategory && it.id.toString() in ownIds && it.name in knownNames }
+            // SQLite can give a deleted category's ID to a new one.
+            .filter { syncDb.getTombstone(it.name, TombstoneKind.CATEGORY_DELETED) == null }
             .mapTo(HashSet()) { it.id }
     }
 

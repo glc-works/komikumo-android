@@ -1283,7 +1283,11 @@ class SyncEngineEndToEndTest {
 
         categories.clear()
         categories += Category(id = 6L, name = "Reading", order = 0L, flags = 0L)
+        devB.engine.prepareProfileReturn("vault_1") shouldBe emptySet()
 
+        // SQLite may also reuse the deleted category's ID.
+        categories[0] = categories[0].copy(id = 5L)
+        devB.recorder.recordCategoryDelete("Reading")
         devB.engine.prepareProfileReturn("vault_1") shouldBe emptySet()
 
         devB.syncDb.close()
