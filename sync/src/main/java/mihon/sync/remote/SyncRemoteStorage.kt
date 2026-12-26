@@ -27,6 +27,13 @@ interface SyncRemoteStorage {
 
     suspend fun delete(relativePath: String)
 
+    /** Best-effort batch delete; backends supporting bulk deletion override this to avoid N HTTP round-trips. */
+    suspend fun deleteBatch(relativePaths: List<String>) {
+        for (path in relativePaths.distinct()) {
+            delete(path)
+        }
+    }
+
     suspend fun testConnection(): Result<Unit>
 }
 

@@ -159,9 +159,19 @@
 -dontwarn com.sun.jna.**
 -dontwarn java.awt.**
 
-# Fork kotlinx.serialization models
--keep class mihon.feature.search.** { *; }
--keep class mihon.feature.manga.** { *; }
--keep class mihon.feature.sync.** { *; }
--keep class mihon.feature.social.** { *; }
--keep class mihon.feature.discovery.** { *; }
+# Fork kotlinx.serialization models (scoped to serializers instead of blanket package keeps so R8 can shrink UI code)
+-keep,includedescriptorclasses class mihon.feature.manga.**$$serializer { *; }
+-keepclassmembers class mihon.feature.manga.** { *** Companion; }
+-keepclasseswithmembers class mihon.feature.manga.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class mihon.feature.sync.**$$serializer { *; }
+-keepclassmembers class mihon.feature.sync.** { *** Companion; }
+-keepclasseswithmembers class mihon.feature.sync.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class mihon.feature.social.**$$serializer { *; }
+-keepclassmembers class mihon.feature.social.** { *** Companion; }
+-keepclasseswithmembers class mihon.feature.social.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class mihon.feature.discovery.**$$serializer { *; }
+-keepclassmembers class mihon.feature.discovery.** { *** Companion; }
+-keepclasseswithmembers class mihon.feature.discovery.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class mihon.sync.**$$serializer { *; }
+-keepclassmembers class mihon.sync.** { *** Companion; }
+-keepclasseswithmembers class mihon.sync.** { kotlinx.serialization.KSerializer serializer(...); }

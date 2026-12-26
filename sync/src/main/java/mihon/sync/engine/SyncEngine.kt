@@ -549,9 +549,25 @@ class SyncEngine(
             runCatching { syncDb.pruneSupersededPushedOutbox(endSeq, keepSeqs) }
 
             // Clean up old op batches and previous snapshot after head.json points to the new snapshot.
-            obsoleteOpFiles.forEach { rel -> runCatching { storage.delete("$deviceDir/$rel") } }
-            if (oldSnapshot != null && oldSnapshot != newSnapshotName) {
-                runCatching { storage.delete("$deviceDir/$oldSnapshot") }
+            val toDelete = buildList {
+                obsoleteOpFiles.forEach { rel ->
+                    val clean = rel.trimStart('/')
+                    if (clean.isNotEmpty() && clean != newSnapshotName && clean != "head.json") {
+                        add("$deviceDir/$clean")
+                    }
+                }
+                if (oldSnapshot != null && oldSnapshot != newSnapshotName && oldSnapshot != "head.json") {
+                    add("$deviceDir/$oldSnapshot")
+                }
+            }
+            if (toDelete.isNotEmpty()) {
+                try {
+                    storage.deleteBatch(toDelete)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort remote cleanup; head.json already points to newSnapshotName.
+                }
             }
             return pendingCount to true
         }

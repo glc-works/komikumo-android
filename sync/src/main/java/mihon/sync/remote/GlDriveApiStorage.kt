@@ -30,10 +30,17 @@ class GlDriveApiStorage(
     private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS,
 ) : SyncRemoteStorage {
 
+    private data class CachedObject(
+        val etag: String,
+        val bytes: ByteArray,
+    )
+
     private val normalizedApiBase = apiBaseUrl.trimEnd('/')
     private val authHeader = "Bearer $bearerToken"
     private val ensuredDirs = ConcurrentHashMap.newKeySet<String>()
+    private val headCache = ConcurrentHashMap<String, CachedObject>()
     private val useFallback = AtomicBoolean(false)
+    private val batchDeleteUnsupported = AtomicBoolean(false)
 
     private suspend fun <T> executeWithRetry(
         requestFactory: () -> Request,
@@ -150,21 +157,46 @@ class GlDriveApiStorage(
         }
         val clean = normalizePath(relativePath)
         val url = buildEndpointUrl("file", clean)
+        val isCacheableMeta = clean.endsWith(".json", ignoreCase = true)
+        val cached = if (isCacheableMeta) headCache[clean] else null
         executeWithRetry(
             requestFactory = {
                 Request.Builder()
                     .url(url)
                     .header("Authorization", authHeader)
+                    .apply {
+                        if (cached != null) {
+                            header("If-None-Match", cached.etag)
+                        }
+                    }
                     .get()
                     .build()
             },
         ) { response ->
-            if (response.code == 404) return@executeWithRetry null
+            if (response.code == 304 && cached != null) {
+                return@executeWithRetry cached.bytes.copyOf()
+            }
+            if (response.code == 404) {
+                headCache.remove(clean)
+                return@executeWithRetry null
+            }
             if (!response.isSuccessful) {
                 val detail = formatErrorSuffix(response)
                 throw SyncRemoteException("GL Drive GET failed (${response.code}) for $clean$detail", response.code)
             }
-            response.body.bytes()
+            val bytes = response.body.bytes()
+            if (isCacheableMeta) {
+                val etag = response.header("ETag")?.trim()?.takeIf { it.isNotEmpty() }
+                if (etag != null && bytes.size <= MAX_CACHED_META_BYTES) {
+                    if (headCache.size >= MAX_CACHED_META_ENTRIES && !headCache.containsKey(clean)) {
+                        headCache.clear()
+                    }
+                    headCache[clean] = CachedObject(etag = etag, bytes = bytes.copyOf())
+                } else {
+                    headCache.remove(clean)
+                }
+            }
+            bytes
         }
     }
 
@@ -175,6 +207,7 @@ class GlDriveApiStorage(
                 return@withContext
             }
             val clean = normalizePath(relativePath)
+            headCache.remove(clean)
             val url = buildEndpointUrl("file", clean)
             val mediaType = contentType.toMediaType()
             val shouldFallback = executeWithRetry(
@@ -208,6 +241,7 @@ class GlDriveApiStorage(
             return@withContext
         }
         val clean = normalizePath(relativePath)
+        headCache.remove(clean)
         val url = buildEndpointUrl("file", clean)
         val shouldFallback = executeWithRetry(
             requestFactory = {
@@ -231,6 +265,53 @@ class GlDriveApiStorage(
         if (shouldFallback && fallback != null) {
             useFallback.set(true)
             fallback.delete(relativePath)
+        }
+    }
+
+    override suspend fun deleteBatch(relativePaths: List<String>) = withContext(Dispatchers.IO) {
+        val unique = relativePaths.map(::normalizePath).filter { it.isNotEmpty() }.distinct()
+        if (unique.isEmpty()) return@withContext
+        unique.forEach { headCache.remove(it) }
+        if (useFallback.get() && fallback != null) {
+            fallback.deleteBatch(unique)
+            return@withContext
+        }
+        if (unique.size == 1 || batchDeleteUnsupported.get()) {
+            for (path in unique) {
+                delete(path)
+            }
+            return@withContext
+        }
+        for (chunk in unique.chunked(MAX_BATCH_DELETE_PATHS)) {
+            val payload = json.encodeToString(GlDriveBatchDeleteRequest.serializer(), GlDriveBatchDeleteRequest(chunk))
+            val unsupported = executeWithRetry(
+                requestFactory = {
+                    Request.Builder()
+                        .url("$normalizedApiBase/batch-delete")
+                        .header("Authorization", authHeader)
+                        .header("Accept", "application/json")
+                        .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                        .build()
+                },
+            ) { response ->
+                when {
+                    response.code == 404 || response.code == 405 -> true
+                    !response.isSuccessful -> {
+                        val detail = formatErrorSuffix(response)
+                        throw SyncRemoteException(
+                            "GL Drive batch-delete failed (${response.code})$detail",
+                            response.code,
+                        )
+                    }
+                    else -> false
+                }
+            }
+            if (unsupported) {
+                batchDeleteUnsupported.set(true)
+                for (path in chunk) {
+                    delete(path)
+                }
+            }
         }
     }
 
@@ -267,6 +348,11 @@ class GlDriveApiStorage(
     )
 
     @Serializable
+    private data class GlDriveBatchDeleteRequest(
+        val paths: List<String>,
+    )
+
+    @Serializable
     private data class GlDriveListResponse(
         val exists: Boolean = true,
         val path: String = "",
@@ -282,6 +368,9 @@ class GlDriveApiStorage(
     companion object {
         private val DEFAULT_RETRY_DELAYS_MS = listOf(400L, 1_200L)
         private const val MAX_RETRY_AFTER_MS = 5_000L
+        private const val MAX_CACHED_META_BYTES = 256 * 1024
+        private const val MAX_CACHED_META_ENTRIES = 64
+        private const val MAX_BATCH_DELETE_PATHS = 100
         private val TRANSIENT_HTTP_CODES = setOf(408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524)
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val HTML_TAG_REGEX = Regex("<[^>]+>")

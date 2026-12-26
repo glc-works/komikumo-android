@@ -590,4 +590,115 @@ class RemoteStorageTest {
         prefs.backendType.set(SyncBackendType.NONE)
         factory.currentStorage() shouldBe null
     }
+
+    @Test
+    fun `GlDriveApiStorage caches head json via If-None-Match 304 and uses batch-delete with 404 fallback`() = runTest {
+        val seenIfNoneMatch = mutableListOf<String?>()
+        val batchBodies = mutableListOf<String>()
+        val singleDeletes = mutableListOf<String>()
+        var batchReturns404 = false
+
+        val client = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    val req = chain.request()
+                    val ep = req.url.encodedPath
+                    val q = req.url.queryParameter("path")
+                    when {
+                        req.method == "GET" && ep == "/api/drive/app/v1/file" && q == "devices/peer/head.json" -> {
+                            val inm = req.header("If-None-Match")
+                            seenIfNoneMatch += inm
+                            if (inm == "\"etag-v1\"") {
+                                Response.Builder()
+                                    .request(req)
+                                    .protocol(Protocol.HTTP_1_1)
+                                    .code(304)
+                                    .message("Not Modified")
+                                    .header("ETag", "\"etag-v1\"")
+                                    .body("".toResponseBody("application/json".toMediaType()))
+                                    .build()
+                            } else {
+                                Response.Builder()
+                                    .request(req)
+                                    .protocol(Protocol.HTTP_1_1)
+                                    .code(200)
+                                    .message("OK")
+                                    .header("ETag", "\"etag-v1\"")
+                                    .body("""{"headSeq":5}""".toResponseBody("application/json".toMediaType()))
+                                    .build()
+                            }
+                        }
+                        req.method == "POST" && ep == "/api/drive/app/v1/batch-delete" -> {
+                            val buf = okio.Buffer()
+                            req.body?.writeTo(buf)
+                            batchBodies += buf.readUtf8()
+                            val code = if (batchReturns404) 404 else 200
+                            Response.Builder()
+                                .request(req)
+                                .protocol(Protocol.HTTP_1_1)
+                                .code(code)
+                                .message("Mock")
+                                .body(
+                                    """{"ok":true,"deleted":[],"missing":[],"errors":[]}""".toResponseBody(
+                                        "application/json".toMediaType(),
+                                    ),
+                                )
+                                .build()
+                        }
+                        req.method == "DELETE" && ep == "/api/drive/app/v1/file" -> {
+                            singleDeletes += q.orEmpty()
+                            Response.Builder()
+                                .request(req)
+                                .protocol(Protocol.HTTP_1_1)
+                                .code(200)
+                                .message("OK")
+                                .body("""{"ok":true,"deleted":true}""".toResponseBody("application/json".toMediaType()))
+                                .build()
+                        }
+                        else -> Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body("""{"ok":true}""".toResponseBody("application/json".toMediaType()))
+                            .build()
+                    }
+                },
+            )
+            .build()
+
+        val storage = GlDriveApiStorage(
+            httpClient = client,
+            json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true },
+            apiBaseUrl = "https://panel.glcode.id/api/drive/app/v1",
+            bearerToken = "gld_test_token",
+            retryDelaysMs = listOf(0L),
+        )
+
+        // First GET populates ETag cache; second GET sends If-None-Match and receives 304 returning cached bytes.
+        storage.getBytes("devices/peer/head.json")?.decodeToString() shouldBe """{"headSeq":5}"""
+        storage.getBytes("devices/peer/head.json")?.decodeToString() shouldBe """{"headSeq":5}"""
+        seenIfNoneMatch shouldContainExactly listOf(null, "\"etag-v1\"")
+
+        // PUT invalidates cache so next GET does not send stale If-None-Match.
+        storage.putBytes("devices/peer/head.json", """{"headSeq":6}""".toByteArray(), "application/json")
+        storage.getBytes("devices/peer/head.json")?.decodeToString() shouldBe """{"headSeq":5}"""
+        seenIfNoneMatch.last() shouldBe null
+
+        // Native batch-delete deduplicates paths and posts once.
+        storage.deleteBatch(
+            listOf(
+                "devices/dev-a/ops/1.jsonl.gz",
+                "devices/dev-a/ops/1.jsonl.gz",
+                "devices/dev-a/ops/2.jsonl.gz",
+            ),
+        )
+        batchBodies.size shouldBe 1
+        singleDeletes.size shouldBe 0
+
+        // Older panel returning 404 on /batch-delete falls back cleanly to individual DELETEs.
+        batchReturns404 = true
+        storage.deleteBatch(listOf("devices/dev-a/ops/3.jsonl.gz", "devices/dev-a/ops/4.jsonl.gz"))
+        singleDeletes shouldContainExactly listOf("devices/dev-a/ops/3.jsonl.gz", "devices/dev-a/ops/4.jsonl.gz")
+    }
 }
