@@ -3,6 +3,7 @@ package mihon.sync.remote
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.serialization.json.Json
 import mihon.sync.config.SyncCredentialStore
 import mihon.sync.config.SyncPreferences
 import mihon.sync.di.SyncHttpClient
@@ -42,7 +43,26 @@ class SyncStorageFactory(
     private val credentialStore: SyncCredentialStore,
     @SyncHttpClient private val httpClient: OkHttpClient,
 ) {
-    fun currentStorage(): SyncRemoteStorage? {
+    private data class StorageCacheKey(
+        val backend: SyncBackendType,
+        val prefix: String,
+        val webdavUrl: String = "",
+        val webdavUsername: String = "",
+        val webdavSecret: String = "",
+        val glcAppApiUrl: String = "",
+        val s3Endpoint: String = "",
+        val s3Bucket: String = "",
+        val s3Region: String = "",
+        val s3AccessKey: String = "",
+        val s3SecretKey: String = "",
+        val s3PathStyle: Boolean = true,
+    )
+
+    private val cacheLock = Any()
+    private var cachedKey: StorageCacheKey? = null
+    private var cachedStorage: SyncRemoteStorage? = null
+
+    fun currentStorage(): SyncRemoteStorage? = synchronized(cacheLock) {
         val backend = preferences.backendType.get()
         val prefix = if (backend == SyncBackendType.GLC_DRIVE) {
             preferences.remotePrefix.get().trim().trim('/').ifEmpty {
@@ -51,20 +71,85 @@ class SyncStorageFactory(
         } else {
             preferences.remotePrefix.get().trim().trim('/')
         }
-        return when (backend) {
-            SyncBackendType.NONE -> null
-            SyncBackendType.GLC_DRIVE, SyncBackendType.CUSTOM_WEBDAV -> {
+        when (backend) {
+            SyncBackendType.NONE -> {
+                cachedKey = null
+                cachedStorage = null
+                null
+            }
+            SyncBackendType.GLC_DRIVE -> {
+                val token = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD).orEmpty()
+                if (token.isEmpty()) {
+                    cachedKey = null
+                    cachedStorage = null
+                    return@synchronized null
+                }
+                val url = preferences.webdavUrl.get().trim()
+                val username = preferences.webdavUsername.get().trim()
+                val appApiUrl = preferences.glcAppApiUrl.get().trim()
+                    .ifEmpty { "${SyncPreferences.DEFAULT_GLC_PANEL_URL.trim().trimEnd('/')}/api/drive/app/v1" }
+                val key = StorageCacheKey(
+                    backend = backend,
+                    prefix = prefix,
+                    webdavUrl = url,
+                    webdavUsername = username,
+                    webdavSecret = token,
+                    glcAppApiUrl = appApiUrl,
+                )
+                if (key == cachedKey && cachedStorage != null) {
+                    return@synchronized cachedStorage
+                }
+                val webdavFallback = if (url.isNotEmpty() && username.isNotEmpty()) {
+                    WebDavStorage(
+                        httpClient = httpClient,
+                        baseUrl = url,
+                        prefix = prefix,
+                        username = username,
+                        password = token,
+                    )
+                } else {
+                    null
+                }
+                GlDriveApiStorage(
+                    httpClient = httpClient,
+                    json = DEFAULT_JSON,
+                    apiBaseUrl = appApiUrl,
+                    bearerToken = token,
+                    fallback = webdavFallback,
+                ).also {
+                    cachedKey = key
+                    cachedStorage = it
+                }
+            }
+            SyncBackendType.CUSTOM_WEBDAV -> {
                 val url = preferences.webdavUrl.get().trim()
                 val username = preferences.webdavUsername.get().trim()
                 val password = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD).orEmpty()
-                if (url.isEmpty() || username.isEmpty() || password.isEmpty()) return null
+                if (url.isEmpty() || username.isEmpty() || password.isEmpty()) {
+                    cachedKey = null
+                    cachedStorage = null
+                    return@synchronized null
+                }
+                val key = StorageCacheKey(
+                    backend = backend,
+                    prefix = prefix,
+                    webdavUrl = url,
+                    webdavUsername = username,
+                    webdavSecret = password,
+                )
+                if (key == cachedKey && cachedStorage != null) {
+                    return@synchronized cachedStorage
+                }
                 WebDavStorage(
                     httpClient = httpClient,
                     baseUrl = url,
                     prefix = prefix,
                     username = username,
                     password = password,
-                )
+                ).also {
+                    cachedKey = key
+                    cachedStorage = it
+                }
             }
             SyncBackendType.CUSTOM_S3 -> {
                 val endpoint = preferences.s3Endpoint.get().trim()
@@ -72,7 +157,25 @@ class SyncStorageFactory(
                 val region = preferences.s3Region.get().trim().ifEmpty { "auto" }
                 val accessKey = preferences.s3AccessKeyId.get().trim()
                 val secretKey = credentialStore.getSecret(SyncCredentialStore.KEY_S3_SECRET_KEY).orEmpty()
-                if (endpoint.isEmpty() || bucket.isEmpty() || accessKey.isEmpty() || secretKey.isEmpty()) return null
+                val pathStyle = preferences.s3PathStyle.get()
+                if (endpoint.isEmpty() || bucket.isEmpty() || accessKey.isEmpty() || secretKey.isEmpty()) {
+                    cachedKey = null
+                    cachedStorage = null
+                    return@synchronized null
+                }
+                val key = StorageCacheKey(
+                    backend = backend,
+                    prefix = prefix,
+                    s3Endpoint = endpoint,
+                    s3Bucket = bucket,
+                    s3Region = region,
+                    s3AccessKey = accessKey,
+                    s3SecretKey = secretKey,
+                    s3PathStyle = pathStyle,
+                )
+                if (key == cachedKey && cachedStorage != null) {
+                    return@synchronized cachedStorage
+                }
                 S3Storage(
                     httpClient = httpClient,
                     endpointUrl = endpoint,
@@ -81,9 +184,18 @@ class SyncStorageFactory(
                     prefix = prefix,
                     accessKeyId = accessKey,
                     secretAccessKey = secretKey,
-                    pathStyle = preferences.s3PathStyle.get(),
-                )
+                    pathStyle = pathStyle,
+                ).also {
+                    cachedKey = key
+                    cachedStorage = it
+                }
             }
+        }
+    }
+
+    companion object {
+        private val DEFAULT_JSON = Json {
+            ignoreUnknownKeys = true
         }
     }
 }

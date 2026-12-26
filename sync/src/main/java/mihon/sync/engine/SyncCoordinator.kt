@@ -66,6 +66,7 @@ class SyncCoordinator(
     private val storageFactory: SyncStorageFactory,
     private val glcAuthClient: GlcOidcAuthClient,
     @AppCoroutineScope private val scope: CoroutineScope,
+    private val profileScopeHolder: SyncProfileScopeHolder = SyncProfileScopeHolder(),
 ) {
     private val _status = MutableStateFlow(readBaseStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
@@ -79,8 +80,13 @@ class SyncCoordinator(
     private var started = false
     private var scheduledPushJob: Job? = null
     private var lastForegroundPullMs = 0L
+
+    @Volatile
+    private var autoSyncBlockedUntilMs = 0L
     private val syncInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val pendingResyncAfterCycle = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun isAutoSyncInCooldown(nowMs: Long = System.currentTimeMillis()): Boolean = nowMs < autoSyncBlockedUntilMs
 
     fun canRunAutoNetworkWork(): Boolean {
         if (!preferences.syncWifiOnly.get()) return true
@@ -115,6 +121,7 @@ class SyncCoordinator(
                 refreshStatus()
                 if (preferences.backendType.get() != SyncBackendType.NONE &&
                     preferences.autoSyncEnabled.get() &&
+                    !isAutoSyncInCooldown() &&
                     canRunAutoNetworkWork()
                 ) {
                     scheduleDebouncedSync()
@@ -126,6 +133,7 @@ class SyncCoordinator(
     fun onAppForeground() {
         if (preferences.backendType.get() == SyncBackendType.NONE ||
             !preferences.autoSyncEnabled.get() ||
+            isAutoSyncInCooldown() ||
             !canRunAutoNetworkWork()
         ) {
             return
@@ -138,16 +146,24 @@ class SyncCoordinator(
 
     fun onAppBackground() {
         if (preferences.backendType.get() == SyncBackendType.NONE) return
+        // Capture active profile scope synchronously before App.onStop() triggers auto-lock back to Default.
+        val capturedScope = profileScopeHolder.currentScope()
         scope.launch {
             runCatching {
                 eventRecorder.flushPending(notify = false)
                 if (preferences.autoSyncEnabled.get() &&
+                    !isAutoSyncInCooldown() &&
                     canRunAutoNetworkWork() &&
-                    (syncDb.getPendingOutboxCount() > 0 || engine.hasUnpublishedExtensions())
+                    (
+                        !capturedScope.isDefault ||
+                            syncDb.getPendingOutboxCount() > 0 ||
+                            engine.hasUnpublishedExtensions()
+                        )
                 ) {
-                    syncNow()
+                    runSyncCycle(reseedFirst = false, scopeOverride = capturedScope)
                 }
             }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 logcat(LogPriority.WARN, e) { "Background sync flush failed" }
             }
         }
@@ -164,6 +180,7 @@ class SyncCoordinator(
     }
 
     fun scheduleDebouncedSync() {
+        if (isAutoSyncInCooldown()) return
         if (syncInProgress.get()) {
             pendingResyncAfterCycle.set(true)
             return
@@ -171,7 +188,7 @@ class SyncCoordinator(
         scheduledPushJob?.cancel()
         scheduledPushJob = scope.launch {
             delay(PUSH_DEBOUNCE_MS)
-            if (canRunAutoNetworkWork()) {
+            if (!isAutoSyncInCooldown() && canRunAutoNetworkWork()) {
                 // Launch on parent scope so future debounces never cancel an in-flight sync cycle.
                 scope.launch { syncNow() }
             }
@@ -203,6 +220,8 @@ class SyncCoordinator(
 
     private suspend fun trySilentGlcReauth(): Boolean = runCatching {
         if (preferences.backendType.get() != SyncBackendType.GLC_DRIVE) return@runCatching false
+        val previousDeviceToken = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD)
+            ?.takeIf { it.isNotBlank() }
         val freshAccessToken = glcAuthClient.obtainFreshAccessToken(forceRefresh = true) ?: return@runCatching false
         val mailbox = preferences.accountLabel.get().takeIf { it.contains('@') }
             ?: preferences.webdavUsername.get().takeIf { it.contains('@') }
@@ -217,7 +236,18 @@ class SyncCoordinator(
                 appVersion = appVersion,
             )
         ) {
-            is GlcPairingResult.Connected -> true
+            is GlcPairingResult.Connected -> {
+                val replacementToken = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD)
+                    ?.takeIf { it.isNotBlank() }
+                if (previousDeviceToken != null && previousDeviceToken != replacementToken) {
+                    runCatching { glcAuthClient.revokeDeviceToken(previousDeviceToken) }
+                        .onFailure { e ->
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            logcat(LogPriority.WARN, e) { "Failed to revoke superseded GLC device token" }
+                        }
+                }
+                true
+            }
             else -> false
         }
     }.onFailure { e ->
@@ -225,7 +255,10 @@ class SyncCoordinator(
         logcat(LogPriority.WARN, e) { "Silent GLC re-auth retry failed" }
     }.getOrDefault(false)
 
-    private suspend fun runSyncCycle(reseedFirst: Boolean): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
+    private suspend fun runSyncCycle(
+        reseedFirst: Boolean,
+        scopeOverride: SyncProfileScope? = null,
+    ): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
         if (preferences.backendType.get() == SyncBackendType.NONE) {
             return@withContext Result.failure(IllegalStateException("Sync is not configured"))
         }
@@ -250,7 +283,7 @@ class SyncCoordinator(
                     if (reseedFirst) {
                         engine.reseedLocalState(onProgress = reportProgress)
                     }
-                    engine.syncNow(onProgress = reportProgress)
+                    engine.syncNow(scopeOverride = scopeOverride, onProgress = reportProgress)
                 }
             }
             if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException &&
@@ -258,11 +291,11 @@ class SyncCoordinator(
             ) {
                 throw result.exceptionOrNull()!!
             }
-            if (isAuthFailure(result.exceptionOrNull()) && trySilentGlcReauth()) {
-                reportProgress("Refreshed GLC session, retrying sync…")
+            if (shouldAttemptSilentGlcReauth(result.exceptionOrNull()) && trySilentGlcReauth()) {
+                reportProgress("Refreshed GL ID session, retrying sync…")
                 result = runCatching {
                     kotlinx.coroutines.withTimeout(SYNC_CYCLE_TIMEOUT_MS) {
-                        engine.syncNow(onProgress = reportProgress)
+                        engine.syncNow(scopeOverride = scopeOverride, onProgress = reportProgress)
                     }
                 }
                 if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException &&
@@ -282,14 +315,19 @@ class SyncCoordinator(
             val pendingCount = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
             val peers = loadPeers()
             val failure = result.exceptionOrNull()
+            if (failure == null) {
+                autoSyncBlockedUntilMs = 0L
+            } else if (isIpBanError(failure)) {
+                autoSyncBlockedUntilMs = System.currentTimeMillis() + IP_BAN_AUTO_SYNC_COOLDOWN_MS
+            } else if (isForbiddenError(failure)) {
+                autoSyncBlockedUntilMs = System.currentTimeMillis() + FORBIDDEN_AUTO_SYNC_COOLDOWN_MS
+            }
             val needsReauth = isAuthFailure(failure)
             val errorText = failure?.let { e ->
                 if (needsReauth) {
                     "Session expired or revoked (HTTP 401). Sign in again to resume syncing."
                 } else {
-                    e.message?.takeIf { it.isNotBlank() }
-                        ?: e::class.simpleName?.let { "$it (no details)" }
-                        ?: "Sync failed"
+                    formatFriendlySyncError(e)
                 }
             }
             val resultSummary = result.getOrNull()?.let { cycle ->
@@ -323,6 +361,7 @@ class SyncCoordinator(
             if (pendingResyncAfterCycle.getAndSet(false) &&
                 preferences.backendType.get() != SyncBackendType.NONE &&
                 preferences.autoSyncEnabled.get() &&
+                !isAutoSyncInCooldown() &&
                 canRunAutoNetworkWork()
             ) {
                 scheduleDebouncedSync()
@@ -348,6 +387,7 @@ class SyncCoordinator(
         }
         when (result) {
             is GlcPairingResult.Connected -> {
+                autoSyncBlockedUntilMs = 0L
                 _pendingMailboxSelection.value = null
                 _status.update { it.copy(requiresReauth = false, lastError = null) }
                 refreshStatus()
@@ -525,6 +565,7 @@ class SyncCoordinator(
 
     suspend fun disconnect() = withContext(Dispatchers.IO) {
         scheduledPushJob?.cancel()
+        autoSyncBlockedUntilMs = 0L
         if (preferences.backendType.get() == SyncBackendType.GLC_DRIVE) {
             glcAuthClient.revokeCurrentDevice()
         }
@@ -532,6 +573,7 @@ class SyncCoordinator(
         preferences.accountLabel.set("")
         preferences.lastSyncAtMs.set(0L)
         preferences.glcSub.set("")
+        preferences.glcAppApiUrl.set("")
         // Preserve custom profile E2E passphrases so reconnecting never uploads private profiles in plaintext.
         credentialStore.clearBackendSecrets()
         runCatching { syncDb.clearAllState() }
@@ -659,6 +701,69 @@ class SyncCoordinator(
         return false
     }
 
+    private fun shouldAttemptSilentGlcReauth(error: Throwable?): Boolean {
+        if (preferences.backendType.get() != SyncBackendType.GLC_DRIVE) return isAuthFailure(error)
+        if (isIpBanError(error)) return false
+        var current = error
+        while (current != null) {
+            if (current is SyncRemoteException && (current.httpStatus == 401 || current.httpStatus == 403)) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
+    private fun isIpBanError(error: Throwable?): Boolean {
+        var current = error
+        while (current != null) {
+            if (current is SyncRemoteException && current.httpStatus == 403) {
+                val msg = current.message.orEmpty()
+                if (msg.contains("banned", ignoreCase = true) ||
+                    msg.contains("blocked", ignoreCase = true) ||
+                    msg.contains("too many", ignoreCase = true)
+                ) {
+                    return true
+                }
+            }
+            current = current.cause
+        }
+        return false
+    }
+
+    private fun isForbiddenError(error: Throwable?): Boolean {
+        var current = error
+        while (current != null) {
+            if (current is SyncRemoteException && current.httpStatus == 403) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
+    private fun formatFriendlySyncError(error: Throwable): String {
+        if (isIpBanError(error)) {
+            return "Cloud Drive temporarily blocked this IP (HTTP 403). " +
+                "Auto-sync paused 35 min; switch Wi-Fi/mobile data or wait, then tap Sync."
+        }
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is SyncRemoteException) {
+                return when (current.httpStatus) {
+                    429 -> "Cloud Drive rate-limited (HTTP 429). Will retry automatically."
+                    408, 500, 502, 503, 504, 520, 521, 522, 523, 524 ->
+                        "Cloud Drive temporarily unavailable (HTTP ${current.httpStatus}). Tap Sync to retry."
+                    else -> current.message?.takeIf { it.isNotBlank() } ?: "Sync failed (HTTP ${current.httpStatus})"
+                }
+            }
+            current = current.cause
+        }
+        return error.message?.takeIf { it.isNotBlank() }
+            ?: error::class.simpleName?.let { "$it (no details)" }
+            ?: "Sync failed"
+    }
+
     private fun readBaseStatus(): SyncStatus = SyncStatus(
         backend = preferences.backendType.get(),
         accountLabel = preferences.accountLabel.get(),
@@ -669,5 +774,7 @@ class SyncCoordinator(
         private const val PUSH_DEBOUNCE_MS = 10_000L
         private const val FOREGROUND_PULL_THROTTLE_MS = 120_000L
         private const val SYNC_CYCLE_TIMEOUT_MS = 180_000L
+        private const val IP_BAN_AUTO_SYNC_COOLDOWN_MS = 35L * 60L * 1_000L
+        private const val FORBIDDEN_AUTO_SYNC_COOLDOWN_MS = 15L * 60L * 1_000L
     }
 }

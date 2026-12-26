@@ -20,6 +20,7 @@ import mihon.sync.model.SyncBackendType
 import mihon.sync.model.SyncInstalledExtension
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
+import mihon.sync.remote.SyncRemoteException
 import mihon.sync.remote.SyncRemoteStorage
 import mihon.sync.remote.SyncStorageFactory
 import org.junit.jupiter.api.Test
@@ -362,6 +363,104 @@ class SyncEngineEndToEndTest {
             listOf("snapshot-00000002.jsonl.gz", "ops/00000003-00000005.jsonl.gz")
 
         devB.syncDb.close()
+    }
+
+    @Test
+    fun `unreadable peer head json is skipped while other peers still sync`() = runTest {
+        val inner = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        inner.putPeer((1L..2L).map(::categoryOp))
+        inner.putBytes(
+            "devices/web-49521b1ed003/head.json",
+            """{"deviceId":"web-49521b1ed003"}""".toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+        inner.putBytes(
+            "devices/dev-corrupt/head.json",
+            byteArrayOf(0x00, 0x01, 0x02),
+            "application/json",
+        )
+        val remote = object : SyncRemoteStorage by inner {
+            override suspend fun getBytes(relativePath: String): ByteArray? {
+                if (relativePath.trim('/') == "devices/web-49521b1ed003/head.json") {
+                    throw SyncRemoteException(
+                        "GL Drive GET failed (520) for devices/web-49521b1ed003/head.json",
+                        520,
+                    )
+                }
+                return inner.getBytes(relativePath)
+            }
+        }
+
+        val result = devB.engine.syncNow(remote)
+        result.pulledOps shouldBe 2
+        devB.verifyCategoryAdded(1L)
+        devB.verifyCategoryAdded(2L)
+        devB.syncDb.getAllPeerCursors().map { it.deviceId } shouldContainExactly listOf("dev-a")
+        (devB.preferences.lastSyncAtMs.get() > 0L) shouldBe true
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `peer head json auth errors still fail the sync`() = runTest {
+        val inner = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        inner.putPeer((1L..1L).map(::categoryOp))
+        inner.putBytes(
+            "devices/web-peer/head.json",
+            """{"deviceId":"web-peer"}""".toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+
+        for (authCode in listOf(401, 403)) {
+            val remote = object : SyncRemoteStorage by inner {
+                override suspend fun getBytes(relativePath: String): ByteArray? {
+                    if (relativePath.trim('/') == "devices/web-peer/head.json") {
+                        throw SyncRemoteException(
+                            "GL Drive GET failed ($authCode) for devices/web-peer/head.json",
+                            authCode,
+                        )
+                    }
+                    return inner.getBytes(relativePath)
+                }
+            }
+            val err = runCatching { devB.engine.syncNow(remote) }.exceptionOrNull()
+            (err is SyncRemoteException) shouldBe true
+            (err as SyncRemoteException).httpStatus shouldBe authCode
+            devB.preferences.lastSyncAtMs.get() shouldBe 0L
+        }
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `local device upload errors still fail the sync`() = runTest {
+        val inner = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val mangaA = Manga.create().copy(id = 1L, source = 42L, url = "/m/sakamoto", title = "Sakamoto Days")
+        val chA = Chapter.create().copy(
+            id = 10L,
+            mangaId = 1L,
+            url = "/c/7",
+            name = "Chapter 7",
+            number = "7",
+            read = true,
+            lastPageRead = 21,
+        )
+        devA.recorder.recordChapterProgress(mangaA, chA, debounce = false)
+        val remote = object : SyncRemoteStorage by inner {
+            override suspend fun putBytes(relativePath: String, bytes: ByteArray, contentType: String) {
+                throw SyncRemoteException("GL Drive PUT failed (520) for $relativePath", 520)
+            }
+        }
+
+        val err = runCatching { devA.engine.syncNow(remote) }.exceptionOrNull()
+        (err is SyncRemoteException) shouldBe true
+        (err as SyncRemoteException).httpStatus shouldBe 520
+        devA.preferences.lastSyncAtMs.get() shouldBe 0L
+
+        devA.syncDb.close()
     }
 
     private suspend fun InMemoryRemoteStorage.putPeer(
@@ -942,6 +1041,91 @@ class SyncEngineEndToEndTest {
         }
         devA.engine.syncNow(remote)
         remote.head("dev-a", root = "profiles/p-a/devices").installedExtensions shouldBe null
+
+        devA.syncDb.close()
+    }
+
+    @Test
+    fun `pullPeers holds peer cursor when an op fails to apply and retries cleanly on next sync`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val devB = createDevice("dev-b")
+
+        val op = SyncOperation(
+            opId = "cat-op-1",
+            deviceId = "dev-a",
+            seq = 1,
+            timestamp = 10_000L,
+            type = SyncOpType.CATEGORY_UPSERT,
+            categoryName = "RetryMe",
+        )
+        remote.putBytes(
+            "devices/dev-a/ops/00000001-00000001.jsonl.gz",
+            DeltaCodec.encodeGzipJsonl(listOf(op), json),
+            "application/gzip",
+        )
+        val head = DeviceHead(
+            deviceId = "dev-a",
+            deviceName = "Device dev-a",
+            headSeq = 1L,
+            snapshotSeq = 0L,
+            opFiles = listOf(OpFileEntry("ops/00000001-00000001.jsonl.gz", 1L, 1L, 1)),
+            updatedAt = 10_000L,
+        )
+        remote.putBytes(
+            "devices/dev-a/head.json",
+            json.encodeToString(DeviceHead.serializer(), head).toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+
+        var shouldFail = true
+        coEvery { devB.categoryRepo.getAll() } returns emptyList()
+        coEvery { devB.categoryRepo.insert(any()) } answers {
+            if (shouldFail) throw IllegalStateException("temporary sqlite lock")
+            99L
+        }
+
+        val firstAttempt = runCatching { devB.engine.syncNow(remote) }
+        (firstAttempt.exceptionOrNull() is SyncIncompleteException) shouldBe true
+        // Peer cursor must NOT advance past seq 1 while an op failed to apply.
+        devB.syncDb.getPeerCursor("dev-a") shouldBe null
+
+        shouldFail = false
+        val secondAttempt = devB.engine.syncNow(remote)
+        secondAttempt.pulledOps shouldBe 1
+        devB.syncDb.getPeerCursor("dev-a")?.lastSeq shouldBe 1L
+
+        devA.syncDb.close()
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `syncNow honors pinned scopeOverride even after profileScopeHolder auto-locks back to Default`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val profileId = "vault_bg"
+        val vaultCat = Category(id = 55L, name = "SecretVault", order = 0L, flags = 0L)
+        coEvery { devA.categoryRepo.getAll() } returns listOf(vaultCat)
+
+        val capturedVaultScope = SyncProfileScope(
+            profileId = profileId,
+            displayName = "Vault",
+            devicesPrefix = "profiles/$profileId/devices",
+            categoryIds = setOf(55L),
+            claimedCustomCategoryIds = setOf(55L),
+            e2ePassphrase = "vault-secret-pass",
+            e2eConfigured = true,
+        )
+        // Simulate auto-lock snapping profileScopeHolder back to Default before sync runs.
+        devA.scopeHolder.setProvider {
+            SyncProfileScope.DEFAULT.copy(claimedCustomCategoryIds = setOf(55L))
+        }
+
+        val result = devA.engine.syncNow(storageOverride = remote, scopeOverride = capturedVaultScope)
+        result.pushedOps shouldBe 1
+        // Snapshot must land under the encrypted vault prefix, never under Default devices/.
+        (remote.files["profiles/$profileId/devices/dev-a/head.json"] != null) shouldBe true
+        (remote.files["devices/dev-a/head.json"] == null) shouldBe true
 
         devA.syncDb.close()
     }

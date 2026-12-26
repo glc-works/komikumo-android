@@ -97,6 +97,7 @@ class SyncEngine(
 
     suspend fun syncNow(
         storageOverride: SyncRemoteStorage? = null,
+        scopeOverride: SyncProfileScope? = null,
         onProgress: (String) -> Unit = {},
     ): SyncCycleResult =
         withContext(Dispatchers.IO) {
@@ -104,12 +105,16 @@ class SyncEngine(
                 val storage = storageOverride ?: storageFactory.currentStorage()
                     ?: error("Sync storage is not configured")
 
-                val scope = profileScopeHolder.currentScope()
+                val scope = scopeOverride ?: profileScopeHolder.currentScope()
                 if (!scope.isDefault) {
                     eventRecorder.flushPending(notify = false)
                     val pullResult = pullPeers(storage, scope, onProgress)
-                    val refreshedScope = profileScopeHolder.currentScope()
-                    val pushScope = if (refreshedScope.profileId == scope.profileId) refreshedScope else scope
+                    val pushScope = if (scopeOverride != null) {
+                        scope
+                    } else {
+                        val refreshedScope = profileScopeHolder.currentScope()
+                        if (refreshedScope.profileId == scope.profileId) refreshedScope else scope
+                    }
                     val pushed = pushCustomProfileSnapshot(storage, pushScope, onProgress)
                     pullResult.throwIfIncomplete()
                     preferences.lastSyncAtMs.set(System.currentTimeMillis())
@@ -127,16 +132,24 @@ class SyncEngine(
                 val needsBootstrap = syncDb.getMeta(SyncStateDatabase.META_BOOTSTRAPPED) != "1"
                 val pullResult = pullPeers(storage, scope, onProgress)
                 if (needsBootstrap) {
-                    val seedScope = scope.copy(
-                        claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
-                    )
+                    val seedScope = if (scopeOverride != null) {
+                        scope
+                    } else {
+                        scope.copy(
+                            claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
+                        )
+                    }
                     seedLocalSnapshotToOutbox(seedScope, onProgress)
                     syncDb.setMeta(SyncStateDatabase.META_BOOTSTRAPPED, "1")
                 }
 
-                val pushScope = scope.copy(
-                    claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
-                )
+                val pushScope = if (scopeOverride != null) {
+                    scope
+                } else {
+                    scope.copy(
+                        claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
+                    )
+                }
                 val installedExtensions = loadInstalledExtensions()
                 val (pushedOps, compacted) = pushLocalOutbox(storage, pushScope, installedExtensions, onProgress)
                 publishInstalledExtensionsIfChanged(storage, pushScope, installedExtensions)
@@ -510,7 +523,11 @@ class SyncEngine(
             syncDb.setMeta(SyncStateDatabase.META_HEAD_SEQ, endSeq.toString())
             syncDb.markOutboxPushed(endSeq, System.currentTimeMillis())
 
-            val keepSeqs = DeltaCodec.compactOperations(allOps).mapTo(HashSet()) { it.seq }
+            val keepSeqs = if (excludedMangaKeys.isEmpty() && excludedCategoryNames.isEmpty()) {
+                compactedOps.mapTo(HashSet()) { it.seq }
+            } else {
+                DeltaCodec.compactOperations(allOps).mapTo(HashSet()) { it.seq }
+            }
             runCatching { syncDb.pruneSupersededPushedOutbox(endSeq, keepSeqs) }
 
             // Clean up old op batches and previous snapshot after head.json points to the new snapshot.
@@ -668,7 +685,7 @@ class SyncEngine(
         val peerHeads = coroutineScope {
             peerDirs.map { peerId ->
                 async {
-                    val headBytes = storage.getBytes("$devicesRoot/$peerId/head.json") ?: return@async null
+                    val headBytes = storage.getPeerFile("$devicesRoot/$peerId/head.json") ?: return@async null
                     val head = runCatching {
                         json.decodeFromString(DeviceHead.serializer(), headBytes.toString(Charsets.UTF_8))
                     }.onFailure { e ->
@@ -774,6 +791,7 @@ class SyncEngine(
                 toApply += decoded.filter { isRetry || it.seq > effectiveStartSeq }
             }
 
+            var hadApplyFailure = false
             if (toApply.isNotEmpty()) {
                 val applyResult = applier.applyOperationsWithResult(
                     operations = toApply,
@@ -783,6 +801,10 @@ class SyncEngine(
                 }
                 totalApplied += applyResult.appliedOps
                 progressedMangaIds += applyResult.progressedMangaIds
+                if (applyResult.failedOps > 0) {
+                    hadApplyFailure = true
+                    failedFileCounts.merge(head.deviceName, applyResult.failedOps, Int::plus)
+                }
                 if (!scope.isDefault) {
                     val pulledCategoryNames = buildSet {
                         for (op in toApply) {
@@ -830,12 +852,15 @@ class SyncEngine(
                 if (retryLater.isNotEmpty() || previousFailures.isNotEmpty()) {
                     syncDb.setFailedPeerFiles(cursorKey, retryLater)
                 }
-                syncDb.setPeerCursor(
-                    deviceId = cursorKey,
-                    lastSeq = head.headSeq,
-                    lastHeadUpdatedAt = head.updatedAt,
-                    updatedAt = System.currentTimeMillis(),
-                )
+                // Never advance the peer cursor when any op failed to apply locally so it retries next sync.
+                if (!hadApplyFailure) {
+                    syncDb.setPeerCursor(
+                        deviceId = cursorKey,
+                        lastSeq = head.headSeq,
+                        lastHeadUpdatedAt = head.updatedAt,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                }
             }
         }
         return PullResult(
@@ -925,8 +950,13 @@ class SyncEngine(
                 putAll(categoryRepository.getCategoriesByMangaIds(chunk))
             }
         }
+        val inScopeFavorites = favorites.filter { manga ->
+            val catIds = catsByManga[manga.id].orEmpty().map { it.id }
+            scope.isMangaInScope(catIds)
+        }
+        val queriedTrackMangaIds = inScopeFavorites.mapTo(HashSet()) { it.id }
         val tracksByManga = buildMap {
-            for (chunk in favorites.map { it.id }.chunked(SQLITE_IN_CHUNK_SIZE)) {
+            for (chunk in inScopeFavorites.map { it.id }.chunked(SQLITE_IN_CHUNK_SIZE)) {
                 val batch = try {
                     trackRepository.getTracksByMangaIds(chunk)
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -938,10 +968,8 @@ class SyncEngine(
             }
         }
         val trackedMangas = linkedMapOf<Long, tachiyomi.domain.manga.model.Manga>()
-        for (manga in favorites) {
+        for (manga in inScopeFavorites) {
             val mangaCats = catsByManga[manga.id].orEmpty()
-            val catIds = mangaCats.map { it.id }
-            if (!scope.isMangaInScope(catIds)) continue
             trackedMangas[manga.id] = manga
             val ref = manga.toRef()
             val meta = manga.toMeta(tracksByManga[manga.id].orEmpty())
@@ -981,12 +1009,17 @@ class SyncEngine(
         for (chunk in mangaIds.chunked(SQLITE_IN_CHUNK_SIZE)) {
             val chaptersByManga = chapterRepository.getChaptersByMangaIds(chunk)
             val historiesByManga = historyRepository.getHistoryByMangaIds(chunk)
-            val chunkTracks = try {
-                trackRepository.getTracksByMangaIds(chunk)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Throwable) {
+            val missingTrackIds = chunk.filter { it !in queriedTrackMangaIds }
+            val chunkTracks = if (missingTrackIds.isEmpty()) {
                 emptyMap()
+            } else {
+                try {
+                    trackRepository.getTracksByMangaIds(missingTrackIds)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    emptyMap()
+                }
             }
 
             for (mangaId in chunk) {

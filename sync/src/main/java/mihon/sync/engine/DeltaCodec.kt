@@ -66,22 +66,38 @@ object DeltaCodec {
 
     fun decodeGzipJsonl(bytes: ByteArray, json: Json): List<SyncOperation> {
         if (bytes.isEmpty()) return emptyList()
-        val text = BoundedInputStream(GZIPInputStream(ByteArrayInputStream(bytes)), MAX_DECOMPRESSED_BYTES)
+        BoundedInputStream(GZIPInputStream(ByteArrayInputStream(bytes)), MAX_DECOMPRESSED_BYTES)
             .bufferedReader(Charsets.UTF_8)
-            .use { it.readText() }
-        val trimmedAll = text.trim()
-        if (trimmedAll.isEmpty()) return emptyList()
-        if (trimmedAll.startsWith("[")) {
-            return json.parseToJsonElement(trimmedAll).jsonArray
-                .mapNotNull { decodeKnownOperation(it.toString(), json) }
-        }
-        val result = mutableListOf<SyncOperation>()
-        for (line in trimmedAll.lineSequence()) {
-            val trimmed = line.trim()
-            if (trimmed.isEmpty()) continue
-            decodeKnownOperation(trimmed, json)?.let { result += it }
-        }
-        return result
+            .use { reader ->
+                var firstLine: String? = null
+                while (true) {
+                    val raw = reader.readLine() ?: return emptyList()
+                    val trimmed = raw.trim()
+                    if (trimmed.isNotEmpty()) {
+                        firstLine = trimmed
+                        break
+                    }
+                }
+                val start = firstLine ?: return emptyList()
+                if (start.startsWith("[")) {
+                    val all = StringBuilder(start)
+                    while (true) {
+                        val next = reader.readLine() ?: break
+                        all.append('\n').append(next)
+                    }
+                    return json.parseToJsonElement(all.toString()).jsonArray
+                        .mapNotNull { decodeKnownOperation(it.toString(), json) }
+                }
+                val result = mutableListOf<SyncOperation>()
+                decodeKnownOperation(start, json)?.let { result += it }
+                while (true) {
+                    val raw = reader.readLine() ?: break
+                    val trimmed = raw.trim()
+                    if (trimmed.isEmpty()) continue
+                    decodeKnownOperation(trimmed, json)?.let { result += it }
+                }
+                return result
+            }
     }
 
     /** Returns null for an operation type added by a newer app version, so it can't make the whole file unreadable. */
