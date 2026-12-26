@@ -270,6 +270,14 @@
     <string name="sync_huawei_bg_dismiss">忽略</string>
     <string name="sync_save">保存</string>
     <string name="profile_link_existing_id_toggle">高级：关联已有档案 ID</string>
+    <string name="profile_find_action">从其他设备获取档案</string>
+    <string name="profile_find_passphrase">E2E 口令</string>
+    <string name="profile_find_hint">在你的同步账号中查找使用此口令的私密档案。</string>
+    <string name="profile_find_none">此口令没有找到新档案。请检查口令，并在另一台设备上更新应用后打开一次该档案。</string>
+    <string name="profile_find_not_connected">请先连接同步。</string>
+    <string name="profile_find_pin">此设备的新 PIN 码（4–12 位数字）</string>
+    <string name="profile_find_search">查找</string>
+    <string name="profile_find_add">添加并打开</string>
     <string name="sync_connect_external_trackers">连接外部进度记录平台（MAL、AniList…）</string>
     <string name="updates_group_by_manga">按作品分组显示章节</string>
     <string name="updates_group_chapters_count">%1$d 章 · %2$s</string>

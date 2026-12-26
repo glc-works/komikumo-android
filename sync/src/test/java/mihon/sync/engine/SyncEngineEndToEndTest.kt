@@ -17,6 +17,7 @@ import mihon.sync.db.SyncStateDatabase
 import mihon.sync.model.DeviceHead
 import mihon.sync.model.OpFileEntry
 import mihon.sync.model.SyncBackendType
+import mihon.sync.model.SyncMangaRef
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
 import mihon.sync.remote.SyncRemoteException
@@ -29,8 +30,10 @@ import tachiyomi.data.chapter.ChapterRepositoryImpl
 import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.NewCategory
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Instant
 
@@ -1009,6 +1012,136 @@ class SyncEngineEndToEndTest {
         (remote.files["profiles/$profileId/devices/dev-a/head.json"] != null) shouldBe true
         (remote.files["devices/dev-a/head.json"] == null) shouldBe true
 
+        devA.syncDb.close()
+    }
+
+    private fun vaultScope(profileId: String, passphrase: String?, disabledAtMs: Long? = null) = SyncProfileScope(
+        profileId = profileId,
+        displayName = "Vault",
+        devicesPrefix = "profiles/$profileId/devices",
+        e2ePassphrase = passphrase,
+        e2eDisabledAtMs = disabledAtMs,
+        isNsfwVault = true,
+        isHidden = true,
+    )
+
+    @Test
+    fun `an encrypted profile can be found by passphrase until its encryption is turned off`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val directory = PrivateProfileDirectory(remote)
+        val infoPath = "profiles/vault_1/profile.json.mse2"
+        coEvery { devA.categoryRepo.getAll() } returns emptyList()
+
+        devA.engine.syncNow(remote, vaultScope("vault_1", "first"))
+        devA.engine.syncNow(remote, vaultScope("vault_1", "first"))
+        remote.writtenPaths.count { it == infoPath } shouldBe 1
+        directory.find("wrong") shouldBe emptyList()
+        directory.find("first") shouldBe listOf(PrivateProfileInfo("vault_1", "Vault", true, true))
+
+        devA.engine.syncNow(remote, vaultScope("vault_1", "second"))
+        directory.find("first") shouldBe emptyList()
+        directory.find("second").map { it.profileId } shouldBe listOf("vault_1")
+
+        devA.engine.syncNow(remote, vaultScope("vault_1", null, disabledAtMs = 1L))
+        remote.files.containsKey(infoPath) shouldBe false
+
+        devA.syncDb.close()
+    }
+
+    @Test
+    fun `a profile that was never encrypted is not announced`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        coEvery { devA.categoryRepo.getAll() } returns emptyList()
+
+        devA.engine.syncNow(remote, vaultScope("vault_1", null))
+        remote.files.keys.none { it.endsWith("profile.json.mse2") } shouldBe true
+
+        devA.syncDb.close()
+    }
+
+    @Test
+    fun `a private title pulled without a category stays in its profile`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val manga = Manga.create().copy(
+            id = 700L,
+            source = 123L,
+            url = "/secret/1",
+            title = "Vault Title",
+            favoriteAt = Instant.fromEpochMilliseconds(10_000L),
+        )
+        val op = SyncOperation(
+            opId = "fav-1",
+            deviceId = "web",
+            seq = 1,
+            timestamp = 10_000L,
+            type = SyncOpType.MANGA_FAVORITE,
+            manga = SyncMangaRef(source = 123L, url = "/secret/1"),
+            favorite = true,
+        )
+        val snapshot = "snapshot-00000001.jsonl.gz.mse2"
+        remote.putBytes(
+            "profiles/vault_1/devices/web/$snapshot",
+            SyncE2eCipher.encrypt("pass", DeltaCodec.encodeGzipJsonl(listOf(op), json)),
+            "application/octet-stream",
+        )
+        val head = DeviceHead(
+            deviceId = "web",
+            deviceName = "Web",
+            headSeq = 1L,
+            snapshotSeq = 1L,
+            snapshotFile = snapshot,
+            updatedAt = 10_000L,
+        )
+        remote.putBytes(
+            "profiles/vault_1/devices/web/head.json",
+            json.encodeToString(DeviceHead.serializer(), head).toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+
+        // Main already has a category with the profile's name, and it must stay Main's.
+        val categories = mutableListOf(Category(id = 1L, name = "Vault", order = 0L, flags = 0L))
+        coEvery { devB.categoryRepo.getAll() } answers { categories.toList() }
+        coEvery { devB.categoryRepo.insert(any()) } answers {
+            categories += Category(id = 2L, name = firstArg<NewCategory>().name, order = 1L, flags = 0L)
+        }
+        coEvery { devB.categoryRepo.getCategoriesByMangaIds(any()) } returns emptyMap()
+        coEvery { devB.mangaRepo.getMangaByUrlAndSourceId("/secret/1", 123L) } returns manga
+        coEvery { devB.mangaRepo.getFavorites() } returns emptyList()
+        val claimed = mutableSetOf<Long>()
+        devB.scopeHolder.setOnCategoriesPulled { _, ids -> claimed += ids }
+
+        devB.engine.syncNow(remote, vaultScope("vault_1", "pass"))
+
+        categories.map { it.name } shouldBe listOf("Vault", "Vault 2")
+        claimed shouldBe setOf(2L)
+        coVerify { devB.mangaRepo.setMangaCategories(700L, listOf(2L)) }
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `profile info written by the web app can be read`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val fromWeb = "TVNFMnv4dPMqIeWR2G6r5evZfgZqzJt2F/X4MEE37ldBT5qW/D/N6JHlxAI1/1gy563BvjhvZYaLDqeeT9AQzm3UqEaD" +
+            "q/CaIxOzMv81aHSPYeylRnYqgb/HzsdgVn9kcOFbwzj1Ncd29wUOxin1R2XuFNtm8XorVAusmTY6YNj8jlRMaNJN7NRRt5/p5ZEA" +
+            "l5S0iPgbzw=="
+        remote.files["profiles/prof_vault_1/profile.json.mse2"] = Base64.getDecoder().decode(fromWeb)
+
+        PrivateProfileDirectory(remote).find("open sesame") shouldBe
+            listOf(PrivateProfileInfo("prof_vault_1", "Vault", isNsfwVault = true, isHidden = true))
+    }
+
+    @Test
+    fun `clearing a profile's cursors leaves other profiles alone`() = runTest {
+        val devA = createDevice("dev-a")
+        listOf("vault_1:web", "vaultX1:web", "web").forEach { devA.syncDb.setPeerCursor(it, 5L, 5L, 5L) }
+
+        devA.syncDb.clearProfilePeerCursors("vault_1")
+
+        devA.syncDb.getAllPeerCursors().map { it.deviceId }.toSet() shouldBe setOf("vaultX1:web", "web")
         devA.syncDb.close()
     }
 }

@@ -105,6 +105,7 @@ data object ProfilesScreen : NavKey {
 
         var showPinDialog by remember { mutableStateOf(false) }
         var showCreateDialog by remember { mutableStateOf(false) }
+        var showFindDialog by remember { mutableStateOf(false) }
         var editingProfile by remember { mutableStateOf<ProfileConfig?>(null) }
         var deletingProfile by remember { mutableStateOf<ProfileConfig?>(null) }
         var isSaving by remember { mutableStateOf(false) }
@@ -300,6 +301,12 @@ data object ProfilesScreen : NavKey {
                     )
                 }
 
+                item(key = "find_profile") {
+                    TextButton(onClick = { showFindDialog = true }) {
+                        Text(stringResource(ForkR.string.profile_find_action))
+                    }
+                }
+
                 item(key = "isolation_info") {
                     Text(
                         text = stringResource(ForkR.string.profile_isolation_info),
@@ -309,6 +316,23 @@ data object ProfilesScreen : NavKey {
                     )
                 }
             }
+        }
+
+        if (showFindDialog) {
+            FindProfileDialog(
+                isSyncConnected = remember { viewModel.isSyncConnected() },
+                onDismiss = { showFindDialog = false },
+                onFind = viewModel::findPrivateProfiles,
+                onAdd = viewModel::addFoundProfile,
+                onAdded = { added ->
+                    showFindDialog = false
+                    Toast.makeText(
+                        context,
+                        context.getString(ForkR.string.profile_switched_toast, added.displayName),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+            )
         }
 
         if (showPinDialog) {

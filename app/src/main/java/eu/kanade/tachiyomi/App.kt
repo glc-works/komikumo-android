@@ -254,6 +254,8 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 e2ePassphrase = passphrase,
                 e2eConfigured = e2eConfigured,
                 e2eDisabledAtMs = e2eDisabledAtMs,
+                isNsfwVault = active.isNsfwVault,
+                isHidden = active.isHidden,
             )
         }
         syncProfileScopeHolder.setOnCategoriesPulled { profileId, categoryIds ->

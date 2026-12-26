@@ -7,6 +7,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,7 +15,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import mihon.sync.config.SyncCredentialStore
+import mihon.sync.db.SyncStateDatabase
+import mihon.sync.engine.PrivateProfileDirectory
+import mihon.sync.engine.PrivateProfileInfo
 import mihon.sync.engine.SyncProfileScopeHolder
+import mihon.sync.remote.SyncStorageFactory
 import tachiyomi.domain.category.interactor.CreateCategoryWithName
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category
@@ -29,6 +34,8 @@ class ProfilesViewModel(
     private val syncProfileScopeHolder: SyncProfileScopeHolder,
     private val getCategories: GetCategories,
     private val createCategoryWithName: CreateCategoryWithName,
+    private val syncStorageFactory: SyncStorageFactory,
+    private val syncStateDatabase: SyncStateDatabase,
 ) : ViewModel() {
 
     val profileState: StateFlow<ProfileState> = profileManager.state
@@ -52,6 +59,42 @@ class ProfilesViewModel(
             credentialStore.remove(SyncCredentialStore.profileE2eKey(profileId))
             credentialStore.setProfileE2eDisabledAt(profileId, null)
             syncProfileScopeHolder.notifyChanged()
+        }
+    }
+
+    fun isSyncConnected(): Boolean = syncStorageFactory.currentStorage() != null
+
+    /** Private profiles uploaded by other devices that [passphrase] opens and this device doesn't have yet. */
+    suspend fun findPrivateProfiles(passphrase: String): Result<List<PrivateProfileInfo>> = try {
+        val storage = checkNotNull(syncStorageFactory.currentStorage()) { "Sync is not connected" }
+        val found = PrivateProfileDirectory(storage).find(passphrase.trim())
+        val registry = profileManager.state.value.registry
+        Result.success(found.filter { registry.findById(it.profileId) == null })
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    /** Adds a profile returned by [findPrivateProfiles] and opens it, which starts its first download. */
+    suspend fun addFoundProfile(info: PrivateProfileInfo, passphrase: String, pin: String): Result<ProfileConfig> {
+        syncStateDatabase.clearProfilePeerCursors(info.profileId)
+        return saveProfile(
+            editingProfileId = null,
+            displayName = info.displayName,
+            customProfileId = info.profileId,
+            authPolicy = ProfileAuthPolicy.BIOMETRIC_OR_PIN,
+            pin = pin,
+            e2ePassphrase = passphrase,
+            clearE2ePassphrase = false,
+            isHidden = info.isHidden,
+            isNsfwVault = info.isNsfwVault,
+            forceSecureScreen = true,
+            autoLockOnBackground = true,
+            selectedCategoryIds = emptySet(),
+            autoCreateCategory = false,
+        ).onSuccess {
+            withContext(Dispatchers.Default) { profileManager.unlockByPin(pin) }
         }
     }
 
