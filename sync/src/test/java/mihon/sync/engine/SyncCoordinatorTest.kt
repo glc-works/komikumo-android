@@ -21,6 +21,7 @@ import kotlinx.serialization.json.Json
 import mihon.sync.auth.GlcOidcAuthClient
 import mihon.sync.config.SyncCredentialStore
 import mihon.sync.config.SyncPreferences
+import mihon.sync.crypto.E2ePassphraseRequiredException
 import mihon.sync.db.SyncStateDatabase
 import mihon.sync.model.SyncBackendType
 import mihon.sync.remote.SyncRemoteException
@@ -428,5 +429,68 @@ class SyncCoordinatorTest {
         coordinator.status.value.requiresReauth shouldBe false
         coordinator.status.value.lastError shouldContain "HTTP 503"
         syncDb.close()
+    }
+
+    @Test
+    fun `leaving the app syncs the open vault even though it locks right away`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.CUSTOM_WEBDAV)
+        }
+        val syncDb = mockk<SyncStateDatabase>(relaxed = true)
+        coEvery { syncDb.getPendingOutboxCount() } returns 1
+        val vault = SyncProfileScope(profileId = "p-vault", displayName = "Vault")
+        val synced = CompletableDeferred<SyncProfileScope>()
+        val engine = mockk<SyncEngine>()
+        every { engine.activeScope() } returns vault
+        coEvery { engine.syncProfile(any(), any(), any()) } coAnswers {
+            synced.complete(firstArg())
+            throw E2ePassphraseRequiredException("Wrong passphrase for Vault")
+        }
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            syncDb = syncDb,
+            engine = engine,
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
+            scope = backgroundScope,
+        )
+
+        coordinator.onAppBackground()
+        every { engine.activeScope() } returns SyncProfileScope.DEFAULT
+
+        synced.await() shouldBe vault
+        coordinator.status.first { !it.isSyncing }.lastError shouldBe null
+        coVerify(exactly = 0) { engine.syncNow(any(), any()) }
+    }
+
+    @Test
+    fun `opening a private profile syncs it`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.CUSTOM_WEBDAV)
+        }
+        val synced = CompletableDeferred<Unit>()
+        val engine = mockk<SyncEngine>()
+        coEvery { engine.syncNow(any(), any()) } coAnswers {
+            synced.complete(Unit)
+            SyncCycleResult(pushedOps = 0, pulledOps = 1, compacted = false)
+        }
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            syncDb = mockk<SyncStateDatabase>(relaxed = true),
+            engine = engine,
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
+            scope = backgroundScope,
+        )
+
+        coordinator.onPrivateProfileOpened()
+
+        synced.await()
     }
 }

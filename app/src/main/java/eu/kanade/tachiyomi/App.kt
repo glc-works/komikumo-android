@@ -54,7 +54,10 @@ import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.notify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import logcat.AndroidLogcatLogger
@@ -66,6 +69,7 @@ import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.GraphProvider
 import mihon.core.migration.Migration
 import mihon.core.migration.Migrator
+import mihon.feature.profile.DEFAULT_PROFILE_ID
 import mihon.feature.profile.ProfileManager
 import mihon.sync.config.SyncCredentialStore
 import mihon.sync.engine.SyncCoordinator
@@ -256,6 +260,12 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             profileManager.attachCategoriesToProfile(profileId, categoryIds)
         }
         syncCoordinator.start()
+        profileManager.state
+            .map { it.activeProfile.profileId }
+            .distinctUntilChanged()
+            .filter { it != DEFAULT_PROFILE_ID }
+            .onEach { syncCoordinator.onPrivateProfileOpened() }
+            .launchIn(scope)
         cloudTrackerBridge.start()
         catalogContributionBridge.start()
         // <-- FORK

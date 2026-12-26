@@ -92,16 +92,31 @@ class SyncEngine(
         val progressedMangaIds: Set<Long> = emptySet(),
     )
 
+    fun activeScope(): SyncProfileScope = profileScopeHolder.currentScope()
+
     suspend fun syncNow(
         storageOverride: SyncRemoteStorage? = null,
         onProgress: (String) -> Unit = {},
+    ): SyncCycleResult = sync(storageOverride, onProgress, ::activeScope)
+
+    /** Syncs [scope] even if another profile becomes active before the cycle starts. */
+    suspend fun syncProfile(
+        scope: SyncProfileScope,
+        storageOverride: SyncRemoteStorage? = null,
+        onProgress: (String) -> Unit = {},
+    ): SyncCycleResult = sync(storageOverride, onProgress) { scope }
+
+    private suspend fun sync(
+        storageOverride: SyncRemoteStorage?,
+        onProgress: (String) -> Unit,
+        resolveScope: () -> SyncProfileScope,
     ): SyncCycleResult =
         withContext(Dispatchers.IO) {
             syncMutex.withLock {
                 val storage = storageOverride ?: storageFactory.currentStorage()
                     ?: error("Sync storage is not configured")
 
-                val scope = profileScopeHolder.currentScope()
+                val scope = resolveScope()
                 if (!scope.isDefault) {
                     eventRecorder.flushPending(notify = false)
                     val pullResult = pullPeers(storage, scope, onProgress)
