@@ -627,8 +627,7 @@ class SyncEngineEndToEndTest {
         devB.scopeHolder.setOnCategoriesPulled { pulledProfileId, ids ->
             if (pulledProfileId == profileId) claimedByDevB += ids
         }
-        coEvery { devB.categoryRepo.getAll() } returns
-            listOf(Category(id = 88L, name = "Secret Vault", order = 1L, flags = 0L))
+        devB.keepCategories(nextId = 88L)
 
         val failedPull = runCatching { devB.engine.syncNow(remote) }
         (failedPull.exceptionOrNull() is mihon.sync.crypto.E2ePassphraseRequiredException) shouldBe true
@@ -1102,11 +1101,10 @@ class SyncEngineEndToEndTest {
         )
 
         // Main already has a category with the profile's name, and it must stay Main's.
-        val categories = mutableListOf(Category(id = 1L, name = "Vault", order = 0L, flags = 0L))
-        coEvery { devB.categoryRepo.getAll() } answers { categories.toList() }
-        coEvery { devB.categoryRepo.insert(any()) } answers {
-            categories += Category(id = 2L, name = firstArg<NewCategory>().name, order = 1L, flags = 0L)
-        }
+        val categories = devB.keepCategories(
+            Category(id = 1L, name = "Vault", order = 0L, flags = 0L),
+            nextId = 2L,
+        )
         coEvery { devB.categoryRepo.getCategoriesByMangaIds(any()) } returns emptyMap()
         coEvery { devB.mangaRepo.getMangaByUrlAndSourceId("/secret/1", 123L) } returns manga
         coEvery { devB.mangaRepo.getFavorites() } returns emptyList()
@@ -1143,5 +1141,155 @@ class SyncEngineEndToEndTest {
 
         devA.syncDb.getAllPeerCursors().map { it.deviceId }.toSet() shouldBe setOf("vaultX1:web", "web")
         devA.syncDb.close()
+    }
+
+    /** Backs the category repository with a list that inserts add to. */
+    private fun DeviceNode.keepCategories(vararg initial: Category, nextId: Long): MutableList<Category> {
+        val categories = initial.toMutableList()
+        var id = nextId
+        fun add(new: NewCategory) {
+            categories += Category(id = id++, name = new.name, order = categories.size.toLong(), flags = new.flags)
+        }
+        coEvery { categoryRepo.getAll() } answers { categories.toList() }
+        coEvery { categoryRepo.insert(any()) } answers { add(firstArg()) }
+        coEvery { categoryRepo.insertAll(any()) } answers { firstArg<List<NewCategory>>().forEach(::add) }
+        return categories
+    }
+
+    @Test
+    fun `a private category never takes over a Main category with the same name`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val devB = createDevice("dev-b")
+        val manga = Manga.create().copy(
+            id = 700L,
+            source = 123L,
+            url = "/secret/1",
+            title = "Vault Title",
+            favoriteAt = Instant.fromEpochMilliseconds(10_000L),
+        )
+        val privateReading = Category(id = 5L, name = "Reading", order = 0L, flags = 3L)
+        coEvery { devA.categoryRepo.getAll() } returns listOf(privateReading)
+        coEvery { devA.mangaRepo.getFavorites() } returns listOf(manga)
+        coEvery { devA.categoryRepo.getCategoriesByMangaIds(any()) } returns mapOf(700L to listOf(privateReading))
+        devA.engine.syncNow(remote, vaultScope("vault_1", "pass").copy(categoryIds = setOf(5L)))
+
+        val categories = devB.keepCategories(Category(id = 1L, name = "Reading", order = 0L, flags = 0L), nextId = 2L)
+        coEvery { devB.mangaRepo.getMangaByUrlAndSourceId("/secret/1", 123L) } returns manga
+        coEvery { devB.mangaRepo.getFavorites() } returns listOf(manga)
+        coEvery { devB.categoryRepo.getCategoriesByMangaIds(any()) } answers { mapOf(700L to categories.drop(1)) }
+        val claimed = mutableSetOf<Long>()
+        devB.scopeHolder.setProvider { vaultScope("vault_1", "pass").copy(categoryIds = claimed.toSet()) }
+        devB.scopeHolder.setOnCategoriesPulled { _, ids -> claimed += ids }
+
+        devB.engine.syncNow(remote)
+
+        categories.map { it.name } shouldBe listOf("Reading", "Reading 2")
+        claimed shouldBe setOf(2L)
+        coVerify { devB.mangaRepo.setMangaCategories(700L, listOf(2L)) }
+        coVerify { devB.categoryRepo.updateFlags(2L, 3L) }
+        coVerify(exactly = 0) { devB.categoryRepo.updateFlags(1L, any()) }
+
+        // The local name stays on this device.
+        val uploaded = remote.files.entries.single { it.key.startsWith("profiles/vault_1/devices/dev-b/snapshot-") }
+        val ops = DeltaCodec.decodeGzipJsonl(SyncE2eCipher.decrypt("pass", uploaded.value), json)
+        ops.flatMap { listOfNotNull(it.categoryName) + it.categoryNames.orEmpty() }.toSet() shouldBe setOf("Reading")
+
+        // A device read again from the start keeps using the same local category.
+        devB.engine.prepareProfileReturn("vault_1") shouldBe setOf(2L)
+        devB.engine.syncNow(remote)
+        categories.map { it.name } shouldBe listOf("Reading", "Reading 2")
+        claimed shouldBe setOf(2L)
+
+        devA.syncDb.close()
+        devB.syncDb.close()
+    }
+
+    private fun categoryOp(type: SyncOpType, name: String) = SyncOperation(
+        opId = "$type-$name",
+        deviceId = "dev-a",
+        seq = 1L,
+        timestamp = 10_000L,
+        type = type,
+        categoryName = name,
+    )
+
+    private suspend fun InMemoryRemoteStorage.putVaultSnapshot(seq: Long, vararg ops: SyncOperation) {
+        val dir = "profiles/vault_1/devices/dev-a"
+        val snapshot = "snapshot-$seq.jsonl.gz.mse2"
+        val head = DeviceHead(
+            deviceId = "dev-a",
+            deviceName = "Device dev-a",
+            headSeq = seq,
+            snapshotSeq = seq,
+            snapshotFile = snapshot,
+            updatedAt = seq,
+        )
+        val bytes = SyncE2eCipher.encrypt(
+            "pass",
+            DeltaCodec.encodeGzipJsonl(ops.map { it.copy(seq = seq) }, json),
+        )
+        putBytes("$dir/$snapshot", bytes, "application/octet-stream")
+        putBytes(
+            "$dir/head.json",
+            json.encodeToString(DeviceHead.serializer(), head).toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+    }
+
+    @Test
+    fun `deleting a private category elsewhere keeps the Main category with the same name`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        remote.putVaultSnapshot(1L, categoryOp(SyncOpType.CATEGORY_DELETE, "Reading"))
+        val categories = devB.keepCategories(Category(id = 1L, name = "Reading", order = 0L, flags = 0L), nextId = 2L)
+
+        devB.engine.syncNow(remote, vaultScope("vault_1", "pass"))
+
+        categories.map { it.name } shouldBe listOf("Reading")
+        coVerify(exactly = 0) { devB.categoryRepo.delete(any()) }
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `a delete never hits the local name of another private category`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val categories = devB.keepCategories(Category(id = 1L, name = "Reading", order = 0L, flags = 0L), nextId = 2L)
+        val claimed = mutableSetOf<Long>()
+        devB.scopeHolder.setProvider { vaultScope("vault_1", "pass").copy(categoryIds = claimed.toSet()) }
+        devB.scopeHolder.setOnCategoriesPulled { _, ids -> claimed += ids }
+
+        remote.putVaultSnapshot(1L, categoryOp(SyncOpType.CATEGORY_UPSERT, "Reading"))
+        devB.engine.syncNow(remote)
+        remote.putVaultSnapshot(2L, categoryOp(SyncOpType.CATEGORY_DELETE, "Reading 2"))
+        devB.engine.syncNow(remote)
+
+        categories.map { it.name } shouldBe listOf("Reading", "Reading 2")
+        coVerify(exactly = 0) { devB.categoryRepo.delete(any()) }
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `a returning profile does not claim a new category that reuses an old name`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val categories = devB.keepCategories(nextId = 5L)
+        remote.putVaultSnapshot(1L, categoryOp(SyncOpType.CATEGORY_UPSERT, "Reading"))
+        devB.engine.syncNow(remote, vaultScope("vault_1", "pass"))
+        devB.engine.prepareProfileReturn("vault_1") shouldBe setOf(5L)
+
+        categories.clear()
+        categories += Category(id = 6L, name = "Reading", order = 0L, flags = 0L)
+        devB.engine.prepareProfileReturn("vault_1") shouldBe emptySet()
+
+        // SQLite may also reuse the deleted category's ID.
+        categories[0] = categories[0].copy(id = 5L)
+        devB.recorder.recordCategoryDelete("Reading")
+        devB.engine.prepareProfileReturn("vault_1") shouldBe emptySet()
+
+        devB.syncDb.close()
     }
 }
