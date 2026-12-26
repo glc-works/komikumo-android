@@ -1205,39 +1205,85 @@ class SyncEngineEndToEndTest {
         devB.syncDb.close()
     }
 
+    private fun categoryOp(type: SyncOpType, name: String) = SyncOperation(
+        opId = "$type-$name",
+        deviceId = "dev-a",
+        seq = 1L,
+        timestamp = 10_000L,
+        type = type,
+        categoryName = name,
+    )
+
+    private suspend fun InMemoryRemoteStorage.putVaultSnapshot(seq: Long, vararg ops: SyncOperation) {
+        val dir = "profiles/vault_1/devices/dev-a"
+        val snapshot = "snapshot-$seq.jsonl.gz.mse2"
+        val head = DeviceHead(
+            deviceId = "dev-a",
+            deviceName = "Device dev-a",
+            headSeq = seq,
+            snapshotSeq = seq,
+            snapshotFile = snapshot,
+            updatedAt = seq,
+        )
+        val bytes = SyncE2eCipher.encrypt(
+            "pass",
+            DeltaCodec.encodeGzipJsonl(ops.map { it.copy(seq = seq) }, json),
+        )
+        putBytes("$dir/$snapshot", bytes, "application/octet-stream")
+        putBytes(
+            "$dir/head.json",
+            json.encodeToString(DeviceHead.serializer(), head).toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+    }
+
     @Test
     fun `deleting a private category elsewhere keeps the Main category with the same name`() = runTest {
         val remote = InMemoryRemoteStorage()
         val devB = createDevice("dev-b")
-        val dir = "profiles/vault_1/devices/dev-a"
-        val snapshot = "snapshot-00000001.jsonl.gz.mse2"
-        val delete = SyncOperation(
-            opId = "delete-reading",
-            deviceId = "dev-a",
-            seq = 1L,
-            timestamp = 10_000L,
-            type = SyncOpType.CATEGORY_DELETE,
-            categoryName = "Reading",
-        )
-        remote.putBytes(
-            "$dir/$snapshot",
-            SyncE2eCipher.encrypt("pass", DeltaCodec.encodeGzipJsonl(listOf(delete), json)),
-            "application/octet-stream",
-        )
-        val head = DeviceHead(
-            deviceId = "dev-a",
-            deviceName = "Device dev-a",
-            headSeq = 1L,
-            snapshotSeq = 1L,
-            snapshotFile = snapshot,
-        )
-        remote.putBytes("$dir/head.json", json.encodeToString(head).encodeToByteArray(), "application/json")
+        remote.putVaultSnapshot(1L, categoryOp(SyncOpType.CATEGORY_DELETE, "Reading"))
         val categories = devB.keepCategories(Category(id = 1L, name = "Reading", order = 0L, flags = 0L), nextId = 2L)
 
         devB.engine.syncNow(remote, vaultScope("vault_1", "pass"))
 
         categories.map { it.name } shouldBe listOf("Reading")
         coVerify(exactly = 0) { devB.categoryRepo.delete(any()) }
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `a delete never hits the local name of another private category`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val categories = devB.keepCategories(Category(id = 1L, name = "Reading", order = 0L, flags = 0L), nextId = 2L)
+        val claimed = mutableSetOf<Long>()
+        devB.scopeHolder.setProvider { vaultScope("vault_1", "pass").copy(categoryIds = claimed.toSet()) }
+        devB.scopeHolder.setOnCategoriesPulled { _, ids -> claimed += ids }
+
+        remote.putVaultSnapshot(1L, categoryOp(SyncOpType.CATEGORY_UPSERT, "Reading"))
+        devB.engine.syncNow(remote)
+        remote.putVaultSnapshot(2L, categoryOp(SyncOpType.CATEGORY_DELETE, "Reading 2"))
+        devB.engine.syncNow(remote)
+
+        categories.map { it.name } shouldBe listOf("Reading", "Reading 2")
+        coVerify(exactly = 0) { devB.categoryRepo.delete(any()) }
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `a returning profile does not claim a new category that reuses an old name`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val categories = devB.keepCategories(nextId = 5L)
+        remote.putVaultSnapshot(1L, categoryOp(SyncOpType.CATEGORY_UPSERT, "Reading"))
+        devB.engine.syncNow(remote, vaultScope("vault_1", "pass"))
+        devB.engine.prepareProfileReturn("vault_1") shouldBe setOf(5L)
+
+        categories.clear()
+        categories += Category(id = 6L, name = "Reading", order = 0L, flags = 0L)
+
         devB.engine.prepareProfileReturn("vault_1") shouldBe emptySet()
 
         devB.syncDb.close()

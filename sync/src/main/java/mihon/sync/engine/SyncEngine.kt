@@ -5,6 +5,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -833,6 +834,9 @@ class SyncEngine(
                 }
             }
         }
+        if (!scope.isDefault) {
+            saveMetaStringSet(ownCategoryIdsKey(scope.profileId), ownCategoryIds.mapTo(HashSet()) { it.toString() })
+        }
         return PullResult(
             appliedOps = totalApplied,
             cryptoErrors = cryptoErrors,
@@ -1106,12 +1110,13 @@ class SyncEngine(
     }
 
     /** Claims the new categories right away, so an interrupted sync never leaves them in Main. */
-    private suspend fun createProfileCategories(scope: SyncProfileScope, names: List<String>): Set<Long> {
-        categoryRepository.insertAll(names.map { NewCategory(name = it, flags = 0L) })
-        val ids = categoryRepository.getAll().filter { it.name in names }.mapTo(LinkedHashSet()) { it.id }
-        profileScopeHolder.notifyCategoriesPulled(scope.profileId, ids)
-        return ids
-    }
+    private suspend fun createProfileCategories(scope: SyncProfileScope, names: List<String>): Set<Long> =
+        withContext(NonCancellable) {
+            categoryRepository.insertAll(names.map { NewCategory(name = it, flags = 0L) })
+            val ids = categoryRepository.getAll().filter { it.name in names }.mapTo(LinkedHashSet()) { it.id }
+            profileScopeHolder.notifyCategoriesPulled(scope.profileId, ids)
+            ids
+        }
 
     private fun freeCategoryName(name: String, takenNames: Set<String>): String =
         generateSequence(1) { it + 1 }
@@ -1135,25 +1140,28 @@ class SyncEngine(
         val aliases = loadCategoryAliases(scope.profileId).toMutableMap()
         val ownNames = categoryRepository.getAll().filter { it.id in ownCategoryIds }.map { it.name }
         val appliedOpIds = syncDb.getAppliedOpIds(pulledOps.map { it.opId })
-        val usedNames = pulledOps.filter { it.opId !in appliedOpIds }.flatMap { op ->
+        val newOps = pulledOps.filter { it.opId !in appliedOpIds }
+        val usedNames = newOps.flatMap { op ->
             when (op.type) {
                 SyncOpType.CATEGORY_UPSERT -> listOfNotNull(op.categoryName)
                 SyncOpType.MANGA_CATEGORIES, SyncOpType.MANGA_MIGRATED -> op.categoryNames.orEmpty()
                 else -> emptyList()
             }
         }.filter { it.isNotBlank() }.distinct()
-        val takenNames = (foreignNames + ownNames + aliases.values + usedNames).toHashSet()
-        for (name in usedNames) {
+        // Deletes and renames count too, or they could hit another category's local name.
+        val pulledNames = newOps
+            .flatMap { listOfNotNull(it.categoryName, it.previousCategoryName) + it.categoryNames.orEmpty() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val takenNames = (foreignNames + ownNames + aliases.values + pulledNames).toHashSet()
+        for (name in pulledNames) {
             val isAliasOfAnother = name !in aliases && name in aliases.values
             if (!isAliasOfAnother && (aliases[name] ?: name) !in foreignNames) continue
             aliases[name] = freeCategoryName(name, takenNames).also { takenNames += it }
         }
         saveCategoryAliases(scope.profileId, aliases)
 
-        val renamedOps = pulledOps.map { op ->
-            val renamed = op.renameCategories(aliases)
-            if (renamed.previousCategoryName in foreignNames) renamed.copy(previousCategoryName = null) else renamed
-        }
+        val renamedOps = pulledOps.map { it.renameCategories(aliases) }
         val renameTargets = renamedOps.filter { it.previousCategoryName != null }.mapTo(HashSet()) { it.categoryName }
         val missingNames = usedNames.map { aliases[it] ?: it }.filter { name ->
             name !in ownNames &&
@@ -1186,6 +1194,8 @@ class SyncEngine(
         syncDb.setMeta(categoryAliasesKey(profileId), json.encodeToString(CATEGORY_ALIASES_SERIALIZER, aliases))
     }
 
+    private fun ownCategoryIdsKey(profileId: String) = "profile:$profileId:category_ids"
+
     private fun categoryAliasesKey(profileId: String) = "profile:$profileId:category_aliases"
 
     /**
@@ -1196,9 +1206,9 @@ class SyncEngine(
     suspend fun prepareProfileReturn(profileId: String): Set<Long> = syncMutex.withLock {
         syncDb.clearProfilePeerCursors(profileId)
         val knownNames = loadMetaStringSet("profile:$profileId:known_category_names")
-        if (knownNames.isEmpty()) return@withLock emptySet()
+        val ownIds = loadMetaStringSet(ownCategoryIdsKey(profileId))
         categoryRepository.getAll()
-            .filter { !it.isSystemCategory && it.name in knownNames }
+            .filter { !it.isSystemCategory && it.id.toString() in ownIds && it.name in knownNames }
             .mapTo(HashSet()) { it.id }
     }
 
