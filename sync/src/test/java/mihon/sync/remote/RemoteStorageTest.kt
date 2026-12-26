@@ -498,4 +498,96 @@ class RemoteStorageTest {
         err.message shouldStartWith "GL Drive GET failed (520) for devices/web-49521b1ed003/head.json"
         attempts shouldBe 3
     }
+
+    @Test
+    fun `S3Storage paginates ListObjectsV2 via NextContinuationToken and retries transient 503`() = runTest {
+        var attempts = 0
+        val seenTokens = mutableListOf<String?>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    attempts++
+                    val token = chain.request().url.queryParameter("continuation-token")
+                    seenTokens += token
+                    if (attempts == 1) {
+                        return@Interceptor Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(503)
+                            .message("Slow Down")
+                            .body("retry".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                    }
+                    val xml = if (token == null) {
+                        """
+                        <ListBucketResult>
+                          <IsTruncated>true</IsTruncated>
+                          <NextContinuationToken>tok&amp;page2</NextContinuationToken>
+                          <CommonPrefixes><Prefix>MihonSync/devices/dev-1/</Prefix></CommonPrefixes>
+                        </ListBucketResult>
+                        """.trimIndent()
+                    } else {
+                        """
+                        <ListBucketResult>
+                          <IsTruncated>false</IsTruncated>
+                          <CommonPrefixes><Prefix>MihonSync/devices/dev-2/</Prefix></CommonPrefixes>
+                        </ListBucketResult>
+                        """.trimIndent()
+                    }
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(xml.toResponseBody("application/xml".toMediaType()))
+                        .build()
+                },
+            )
+            .build()
+
+        val storage = S3Storage(
+            httpClient = client,
+            endpointUrl = "https://r2.example.com",
+            bucket = "sync-bucket",
+            region = "auto",
+            prefix = "MihonSync",
+            accessKeyId = "AKIA",
+            secretAccessKey = "SECRET",
+            retryDelaysMs = listOf(0L, 0L),
+        )
+
+        storage.listDirectories("devices") shouldContainExactly listOf("dev-1", "dev-2")
+        attempts shouldBe 3
+        seenTokens shouldContainExactly listOf(null, null, "tok&page2")
+    }
+
+    @Test
+    fun `SyncStorageFactory caches storage instance across calls and invalidates on credential or prefix change`() {
+        val prefs = SyncPreferences(InMemoryPreferenceStore())
+        prefs.backendType.set(SyncBackendType.GLC_DRIVE)
+        prefs.webdavUrl.set("https://drive.glcode.id/")
+        prefs.webdavUsername.set("reader@glmail.id~0123")
+        prefs.remotePrefix.set("apps/komikumo")
+
+        var activeSecret = "token-v1"
+        val credStore = mockk<SyncCredentialStore> {
+            every { getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD) } answers { activeSecret }
+        }
+        val factory = SyncStorageFactory(prefs, credStore, OkHttpClient())
+
+        val first = factory.currentStorage()!!
+        val second = factory.currentStorage()!!
+        (first === second) shouldBe true
+
+        activeSecret = "token-v2"
+        val afterTokenRotation = factory.currentStorage()!!
+        (afterTokenRotation === first) shouldBe false
+
+        prefs.remotePrefix.set("apps/komikumo-v2")
+        val afterPrefixChange = factory.currentStorage()!!
+        (afterPrefixChange === afterTokenRotation) shouldBe false
+
+        prefs.backendType.set(SyncBackendType.NONE)
+        factory.currentStorage() shouldBe null
+    }
 }

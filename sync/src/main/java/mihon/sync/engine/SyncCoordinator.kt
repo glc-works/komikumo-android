@@ -66,6 +66,7 @@ class SyncCoordinator(
     private val storageFactory: SyncStorageFactory,
     private val glcAuthClient: GlcOidcAuthClient,
     @AppCoroutineScope private val scope: CoroutineScope,
+    private val profileScopeHolder: SyncProfileScopeHolder = SyncProfileScopeHolder(),
 ) {
     private val _status = MutableStateFlow(readBaseStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
@@ -145,17 +146,20 @@ class SyncCoordinator(
 
     fun onAppBackground() {
         if (preferences.backendType.get() == SyncBackendType.NONE) return
+        // Capture active profile scope synchronously before App.onStop() triggers auto-lock back to Default.
+        val capturedScope = profileScopeHolder.currentScope()
         scope.launch {
             runCatching {
                 eventRecorder.flushPending(notify = false)
                 if (preferences.autoSyncEnabled.get() &&
                     !isAutoSyncInCooldown() &&
                     canRunAutoNetworkWork() &&
-                    syncDb.getPendingOutboxCount() > 0
+                    (!capturedScope.isDefault || syncDb.getPendingOutboxCount() > 0)
                 ) {
-                    syncNow()
+                    runSyncCycle(reseedFirst = false, scopeOverride = capturedScope)
                 }
             }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 logcat(LogPriority.WARN, e) { "Background sync flush failed" }
             }
         }
@@ -247,7 +251,10 @@ class SyncCoordinator(
         logcat(LogPriority.WARN, e) { "Silent GLC re-auth retry failed" }
     }.getOrDefault(false)
 
-    private suspend fun runSyncCycle(reseedFirst: Boolean): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
+    private suspend fun runSyncCycle(
+        reseedFirst: Boolean,
+        scopeOverride: SyncProfileScope? = null,
+    ): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
         if (preferences.backendType.get() == SyncBackendType.NONE) {
             return@withContext Result.failure(IllegalStateException("Sync is not configured"))
         }
@@ -272,7 +279,7 @@ class SyncCoordinator(
                     if (reseedFirst) {
                         engine.reseedLocalState(onProgress = reportProgress)
                     }
-                    engine.syncNow(onProgress = reportProgress)
+                    engine.syncNow(scopeOverride = scopeOverride, onProgress = reportProgress)
                 }
             }
             if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException &&
@@ -284,7 +291,7 @@ class SyncCoordinator(
                 reportProgress("Refreshed GL ID session, retrying sync…")
                 result = runCatching {
                     kotlinx.coroutines.withTimeout(SYNC_CYCLE_TIMEOUT_MS) {
-                        engine.syncNow(onProgress = reportProgress)
+                        engine.syncNow(scopeOverride = scopeOverride, onProgress = reportProgress)
                     }
                 }
                 if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException &&

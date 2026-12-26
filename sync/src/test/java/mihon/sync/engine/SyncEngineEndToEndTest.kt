@@ -926,4 +926,89 @@ class SyncEngineEndToEndTest {
         devA.syncDb.close()
         devB.syncDb.close()
     }
+
+    @Test
+    fun `pullPeers holds peer cursor when an op fails to apply and retries cleanly on next sync`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val devB = createDevice("dev-b")
+
+        val op = SyncOperation(
+            opId = "cat-op-1",
+            deviceId = "dev-a",
+            seq = 1,
+            timestamp = 10_000L,
+            type = SyncOpType.CATEGORY_UPSERT,
+            categoryName = "RetryMe",
+        )
+        remote.putBytes(
+            "devices/dev-a/ops/00000001-00000001.jsonl.gz",
+            DeltaCodec.encodeGzipJsonl(listOf(op), json),
+            "application/gzip",
+        )
+        val head = DeviceHead(
+            deviceId = "dev-a",
+            deviceName = "Device dev-a",
+            headSeq = 1L,
+            snapshotSeq = 0L,
+            opFiles = listOf(OpFileEntry("ops/00000001-00000001.jsonl.gz", 1L, 1L, 1)),
+            updatedAt = 10_000L,
+        )
+        remote.putBytes(
+            "devices/dev-a/head.json",
+            json.encodeToString(DeviceHead.serializer(), head).toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+
+        var shouldFail = true
+        coEvery { devB.categoryRepo.getAll() } returns emptyList()
+        coEvery { devB.categoryRepo.insert(any()) } answers {
+            if (shouldFail) throw IllegalStateException("temporary sqlite lock")
+            99L
+        }
+
+        val firstAttempt = runCatching { devB.engine.syncNow(remote) }
+        (firstAttempt.exceptionOrNull() is SyncIncompleteException) shouldBe true
+        // Peer cursor must NOT advance past seq 1 while an op failed to apply.
+        devB.syncDb.getPeerCursor("dev-a") shouldBe null
+
+        shouldFail = false
+        val secondAttempt = devB.engine.syncNow(remote)
+        secondAttempt.pulledOps shouldBe 1
+        devB.syncDb.getPeerCursor("dev-a")?.lastSeq shouldBe 1L
+
+        devA.syncDb.close()
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `syncNow honors pinned scopeOverride even after profileScopeHolder auto-locks back to Default`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val profileId = "vault_bg"
+        val vaultCat = Category(id = 55L, name = "SecretVault", order = 0L, flags = 0L)
+        coEvery { devA.categoryRepo.getAll() } returns listOf(vaultCat)
+
+        val capturedVaultScope = SyncProfileScope(
+            profileId = profileId,
+            displayName = "Vault",
+            devicesPrefix = "profiles/$profileId/devices",
+            categoryIds = setOf(55L),
+            claimedCustomCategoryIds = setOf(55L),
+            e2ePassphrase = "vault-secret-pass",
+            e2eConfigured = true,
+        )
+        // Simulate auto-lock snapping profileScopeHolder back to Default before sync runs.
+        devA.scopeHolder.setProvider {
+            SyncProfileScope.DEFAULT.copy(claimedCustomCategoryIds = setOf(55L))
+        }
+
+        val result = devA.engine.syncNow(storageOverride = remote, scopeOverride = capturedVaultScope)
+        result.pushedOps shouldBe 1
+        // Snapshot must land under the encrypted vault prefix, never under Default devices/.
+        (remote.files["profiles/$profileId/devices/dev-a/head.json"] != null) shouldBe true
+        (remote.files["devices/dev-a/head.json"] == null) shouldBe true
+
+        devA.syncDb.close()
+    }
 }

@@ -56,13 +56,13 @@ class SyncCoordinatorTest {
             scope = backgroundScope,
         )
 
-        coEvery { engine.syncNow(any(), any()) } throws SyncRemoteException("WebDAV PROPFIND failed (401)", 401)
+        coEvery { engine.syncNow(any(), any(), any()) } throws SyncRemoteException("WebDAV PROPFIND failed (401)", 401)
         val failed = coordinator.syncNow()
         failed.isFailure shouldBe true
         coordinator.status.value.requiresReauth shouldBe true
         coordinator.status.value.lastError.orEmpty() shouldContain "401"
 
-        coEvery { engine.syncNow(any(), any()) } returns
+        coEvery { engine.syncNow(any(), any(), any()) } returns
             SyncCycleResult(pushedOps = 3, pulledOps = 1, compacted = false)
         val recovered = coordinator.syncNow()
         recovered.isSuccess shouldBe true
@@ -91,7 +91,8 @@ class SyncCoordinatorTest {
             glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
             scope = backgroundScope,
         )
-        coEvery { engine.syncNow(any(), any()) } throws SyncIncompleteException("Couldn't read 1 sync file", setOf(7L))
+        coEvery { engine.syncNow(any(), any(), any()) } throws
+            SyncIncompleteException("Couldn't read 1 sync file", setOf(7L))
 
         val progressed = async(start = CoroutineStart.UNDISPATCHED) { coordinator.pulledProgressedMangaIds.first() }
         coordinator.syncNow().isFailure shouldBe true
@@ -158,7 +159,7 @@ class SyncCoordinatorTest {
         }
         val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
         val engine = mockk<SyncEngine>(relaxed = true)
-        coEvery { engine.syncNow(any(), any()) } returns
+        coEvery { engine.syncNow(any(), any(), any()) } returns
             SyncCycleResult(pushedOps = 10, pulledOps = 0, compacted = true)
 
         val coordinator = SyncCoordinator(
@@ -176,7 +177,7 @@ class SyncCoordinatorTest {
         val result = coordinator.forceReseedAndSync()
         result.isSuccess shouldBe true
         coVerify(exactly = 1) { engine.reseedLocalState(any()) }
-        coVerify(exactly = 1) { engine.syncNow(any(), any()) }
+        coVerify(exactly = 1) { engine.syncNow(any(), any(), any()) }
 
         syncDb.close()
     }
@@ -189,7 +190,7 @@ class SyncCoordinatorTest {
         val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
         val started = CompletableDeferred<Unit>()
         val engine = mockk<SyncEngine>(relaxed = true)
-        coEvery { engine.syncNow(any(), any()) } coAnswers {
+        coEvery { engine.syncNow(any(), any(), any()) } coAnswers {
             started.complete(Unit)
             awaitCancellation()
         }
@@ -229,7 +230,7 @@ class SyncCoordinatorTest {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val engine = mockk<SyncEngine>(relaxed = true)
-        coEvery { engine.syncNow(any(), any()) } coAnswers {
+        coEvery { engine.syncNow(any(), any(), any()) } coAnswers {
             started.complete(Unit)
             release.await()
             SyncCycleResult(pushedOps = 1, pulledOps = 0, compacted = false)
@@ -255,7 +256,7 @@ class SyncCoordinatorTest {
 
         coordinator.status.value.isSyncing shouldBe false
         coordinator.status.value.lastResultSummary shouldBe "Synced: uploaded 1, downloaded 0"
-        coVerify(exactly = 1) { engine.syncNow(any(), any()) }
+        coVerify(exactly = 1) { engine.syncNow(any(), any(), any()) }
 
         syncDb.close()
     }
@@ -336,7 +337,7 @@ class SyncCoordinatorTest {
         }
         val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
         val engine = mockk<SyncEngine>()
-        coEvery { engine.syncNow(any(), any()) } throws SyncRemoteException("Forbidden", 403)
+        coEvery { engine.syncNow(any(), any(), any()) } throws SyncRemoteException("Forbidden", 403)
 
         val coordinator = SyncCoordinator(
             context = mockk<Context>(relaxed = true),
@@ -365,7 +366,7 @@ class SyncCoordinatorTest {
         val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
         val engine = mockk<SyncEngine>()
         var calls = 0
-        coEvery { engine.syncNow(any(), any()) } answers {
+        coEvery { engine.syncNow(any(), any(), any()) } answers {
             calls++
             if (calls == 1) {
                 throw SyncRemoteException("WebDAV PROPFIND failed (403)", 403)
@@ -413,7 +414,7 @@ class SyncCoordinatorTest {
         coordinator.isAutoSyncInCooldown() shouldBe false
         io.mockk.coVerify(exactly = 1) { glcAuthClient.revokeDeviceToken("gld_old_token") }
 
-        coEvery { engine.syncNow(any(), any()) } throws
+        coEvery { engine.syncNow(any(), any(), any()) } throws
             SyncRemoteException("WebDAV PROPFIND failed (403): Your IP is banned", 403)
         val bannedFailure = coordinator.syncNow()
         bannedFailure.isFailure shouldBe true
@@ -422,7 +423,7 @@ class SyncCoordinatorTest {
         coordinator.status.value.lastError shouldContain "blocked this IP"
         io.mockk.coVerify(exactly = 1) { glcAuthClient.obtainFreshAccessToken(forceRefresh = true) }
 
-        coEvery { engine.syncNow(any(), any()) } throws SyncRemoteException("WebDAV PROPFIND failed (503)", 503)
+        coEvery { engine.syncNow(any(), any(), any()) } throws SyncRemoteException("WebDAV PROPFIND failed (503)", 503)
         val transientFailure = coordinator.syncNow()
         transientFailure.isFailure shouldBe true
         coordinator.status.value.requiresReauth shouldBe false
