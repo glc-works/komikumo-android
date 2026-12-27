@@ -55,6 +55,7 @@ data class LibraryUpdateRunSummary(
     val sources: List<SourceUpdateDiagnostics>,
     val failedMangaIds: List<Long>,
     val succeededMangaIds: List<Long> = emptyList(),
+    val streakFailedMangaIds: List<Long> = failedMangaIds,
 ) {
     fun formatConciseSummary(): String {
         val parts = mutableListOf<String>()
@@ -154,6 +155,23 @@ object UpdateErrorClassifier {
         UpdateFailureCategory.OTHER,
         -> false
     }
+
+    /**
+     * Only persistent source/content errors should increment the cross-run dead-source streak.
+     * Transient network/rate-limit/Cloudflare errors and collateral circuit-breaker skips must not
+     * permanently flag healthy or completed manga for migration.
+     */
+    fun isDeadSourceStreakFailure(category: UpdateFailureCategory): Boolean = when (category) {
+        UpdateFailureCategory.SOURCE_NOT_INSTALLED,
+        UpdateFailureCategory.NO_CHAPTERS,
+        UpdateFailureCategory.OTHER,
+        -> true
+        UpdateFailureCategory.HTTP_429,
+        UpdateFailureCategory.TIMEOUT,
+        UpdateFailureCategory.CHALLENGE_REQUIRED,
+        UpdateFailureCategory.CIRCUIT_OPEN,
+        -> false
+    }
 }
 
 /**
@@ -214,6 +232,7 @@ class LibraryUpdateRunRecorder(
     private val lock = Any()
     private val bySource = linkedMapOf<Long, MutableSourceStats>()
     private val succeededMangaIds = linkedSetOf<Long>()
+    private val streakFailedMangaIds = linkedSetOf<Long>()
 
     fun recordSuccess(
         sourceId: Long,
@@ -240,6 +259,9 @@ class LibraryUpdateRunRecorder(
             stats.failedByCategory[category] = (stats.failedByCategory[category] ?: 0) + 1
             if (circuitTripped) stats.circuitTripped = true
             stats.failedMangaIds += mangaId
+            if (UpdateErrorClassifier.isDeadSourceStreakFailure(category)) {
+                streakFailedMangaIds += mangaId
+            }
         }
     }
 
@@ -272,6 +294,7 @@ class LibraryUpdateRunRecorder(
                 sources = sourceSummaries,
                 failedMangaIds = allFailedIds,
                 succeededMangaIds = succeededMangaIds.toList(),
+                streakFailedMangaIds = streakFailedMangaIds.toList(),
             )
         }
     }
@@ -317,12 +340,12 @@ class LibraryUpdateDiagnosticsStore(
 
     fun publish(summary: LibraryUpdateRunSummary) {
         _lastSummary.value = summary
-        if (summary.succeededMangaIds.isNotEmpty() || summary.failedMangaIds.isNotEmpty()) {
+        if (summary.succeededMangaIds.isNotEmpty() || summary.streakFailedMangaIds.isNotEmpty()) {
             synchronized(streakLock) {
                 val updated = computeNextWorkFailureStreaks(
                     previousStreaks = workFailureStreaks,
                     succeededMangaIds = summary.succeededMangaIds,
-                    failedMangaIds = summary.failedMangaIds,
+                    failedMangaIds = summary.streakFailedMangaIds,
                 )
                 workFailureStreaks.clear()
                 workFailureStreaks.putAll(updated)
