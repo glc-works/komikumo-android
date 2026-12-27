@@ -15,9 +15,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import mihon.sync.config.SyncCredentialStore
-import mihon.sync.db.SyncStateDatabase
 import mihon.sync.engine.PrivateProfileDirectory
 import mihon.sync.engine.PrivateProfileInfo
+import mihon.sync.engine.SyncEngine
 import mihon.sync.engine.SyncProfileScopeHolder
 import mihon.sync.remote.SyncStorageFactory
 import tachiyomi.domain.category.interactor.CreateCategoryWithName
@@ -35,7 +35,7 @@ class ProfilesViewModel(
     private val getCategories: GetCategories,
     private val createCategoryWithName: CreateCategoryWithName,
     private val syncStorageFactory: SyncStorageFactory,
-    private val syncStateDatabase: SyncStateDatabase,
+    private val syncEngine: SyncEngine,
 ) : ViewModel() {
 
     val profileState: StateFlow<ProfileState> = profileManager.state
@@ -78,7 +78,8 @@ class ProfilesViewModel(
 
     /** Adds a profile returned by [findPrivateProfiles] and opens it, which starts its first download. */
     suspend fun addFoundProfile(info: PrivateProfileInfo, passphrase: String, pin: String): Result<ProfileConfig> {
-        syncStateDatabase.clearProfilePeerCursors(info.profileId)
+        val leftoverCategoryIds = syncEngine.prepareProfileReturn(info.profileId) -
+            profileManager.state.value.claimedCustomCategoryIds
         return saveProfile(
             editingProfileId = null,
             displayName = info.displayName,
@@ -91,7 +92,7 @@ class ProfilesViewModel(
             isNsfwVault = info.isNsfwVault,
             forceSecureScreen = true,
             autoLockOnBackground = true,
-            selectedCategoryIds = emptySet(),
+            selectedCategoryIds = leftoverCategoryIds,
             autoCreateCategory = false,
         ).onSuccess {
             withContext(Dispatchers.Default) { profileManager.unlockByPin(pin) }

@@ -1,7 +1,7 @@
 package mihon.feature.profile
 
 import io.kotest.matchers.shouldBe
-import io.mockk.coVerify
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -15,8 +15,8 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import mihon.sync.config.SyncCredentialStore
 import mihon.sync.crypto.SyncE2eCipher
-import mihon.sync.db.SyncStateDatabase
 import mihon.sync.engine.PrivateProfileInfo
+import mihon.sync.engine.SyncEngine
 import mihon.sync.engine.SyncProfileScopeHolder
 import mihon.sync.remote.SyncRemoteStorage
 import mihon.sync.remote.SyncStorageFactory
@@ -31,7 +31,7 @@ class ProfilesViewModelTest {
 
     private val profileManager = ProfileManager(InMemoryPreferenceStore(), Json { ignoreUnknownKeys = true })
     private val credentialStore = mockk<SyncCredentialStore>(relaxed = true)
-    private val syncDb = mockk<SyncStateDatabase>(relaxed = true)
+    private val syncEngine = mockk<SyncEngine>()
     private val storageFactory = mockk<SyncStorageFactory>()
 
     @BeforeEach
@@ -48,12 +48,14 @@ class ProfilesViewModelTest {
         getCategories = mockk<GetCategories> { every { subscribe() } returns flowOf(emptyList()) },
         createCategoryWithName = mockk(),
         syncStorageFactory = storageFactory,
-        syncStateDatabase = syncDb,
+        syncEngine = syncEngine,
     )
 
     @Test
     fun `a found hidden profile is added under the same ID and opened`() = runTest {
         every { storageFactory.currentStorage() } returns storageWith("vault_1")
+        profileManager.createProfile("Other", ProfileAuthPolicy.NONE, categoryIds = setOf(8L))
+        coEvery { syncEngine.prepareProfileReturn("vault_1") } returns setOf(7L, 8L)
         val viewModel = createViewModel()
 
         val found = viewModel.findPrivateProfiles(" pass ").getOrThrow()
@@ -65,7 +67,7 @@ class ProfilesViewModelTest {
         active.isHidden shouldBe true
         active.isNsfwVault shouldBe true
         verify { credentialStore.putSecret(SyncCredentialStore.profileE2eKey("vault_1"), "pass") }
-        coVerify { syncDb.clearProfilePeerCursors("vault_1") }
+        active.categoryIds shouldBe setOf(7L)
 
         viewModel.findPrivateProfiles("pass").getOrThrow() shouldBe emptyList()
     }
