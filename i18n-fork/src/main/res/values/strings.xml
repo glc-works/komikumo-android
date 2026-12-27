@@ -710,9 +710,11 @@
     <string name="dead_source_alert_clear_action">Dismiss</string>
     <string name="source_assistant_banner_title">%1$d synced titles need sources</string>
     <string name="source_assistant_banner_subtitle">Missing %1$d source(s) on this device. Install repos or migrate titles.</string>
+    <string name="source_assistant_banner_subtitle_install">Missing %1$d source(s) in this app. Install their extensions to use the titles again.</string>
     <string name="source_assistant_open_action">Fix sources</string>
     <string name="source_assistant_sheet_title">Source Assistant</string>
     <string name="source_assistant_sheet_subtitle">These library titles come from sources not installed on this device yet.</string>
+    <string name="source_assistant_sheet_subtitle_install">The extensions for these titles aren\'t active in this app. Install them first, and the titles work again as they are. Migrating moves titles to another source, also on your other synced devices.</string>
     <string name="source_assistant_group_meta">%1$d titles · Source #%2$d</string>
     <string name="source_assistant_add_repo_action">Add / Manage Repos</string>
     <string name="source_assistant_migrate_all_action">Smart Migrate All (%1$d)</string>

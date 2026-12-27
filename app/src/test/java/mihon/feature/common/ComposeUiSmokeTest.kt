@@ -21,6 +21,9 @@ import eu.kanade.presentation.more.NewUpdateScreen
 import eu.kanade.presentation.more.settings.screen.browse.components.ExtensionStoresContent
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreenModel
 import mihon.domain.extension.model.ExtensionStore
+import mihon.feature.library.MissingSourceGroup
+import mihon.feature.library.MissingSourcesReport
+import mihon.feature.library.SourceAssistantBanner
 import mihon.feature.sync.MoreAccountSyncCard
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.RocketLaunch
@@ -79,6 +82,27 @@ class ComposeUiSmokeTest {
 
         composeRule.onNodeWithText("Getting started").assertIsDisplayed()
         composeRule.onNodeWithText("Onboarding card #0").assertIsDisplayed()
+    }
+
+    @Test
+    fun sourceAssistantBannerOffersInstallingBeforeMigrating() {
+        composeRule.setContent {
+            MaterialTheme {
+                SourceAssistantBanner(
+                    report = MissingSourcesReport(
+                        groups = listOf(MissingSourceGroup(1L, "Asura Scans", listOf(1L, 2L), listOf("Title"))),
+                        totalMissingManga = 2,
+                    ),
+                    canInstallExtensions = true,
+                    onOpenAssistant = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Missing 1 source(s) in this app. Install their extensions to use the titles again.")
+            .assertIsDisplayed()
     }
 
     @Test
