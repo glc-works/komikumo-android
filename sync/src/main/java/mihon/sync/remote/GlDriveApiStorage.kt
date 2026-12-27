@@ -159,7 +159,7 @@ class GlDriveApiStorage(
         val url = buildEndpointUrl("file", clean)
         val isCacheableMeta = clean.endsWith(".json", ignoreCase = true)
         val cached = if (isCacheableMeta) headCache[clean] else null
-        executeWithRetry(
+        val result = executeWithRetry(
             requestFactory = {
                 Request.Builder()
                     .url(url)
@@ -180,6 +180,10 @@ class GlDriveApiStorage(
                 headCache.remove(clean)
                 return@executeWithRetry null
             }
+            if (response.code == 405 && fallback != null) {
+                useFallback.set(true)
+                return@executeWithRetry null
+            }
             if (!response.isSuccessful) {
                 val detail = formatErrorSuffix(response)
                 throw SyncRemoteException("GL Drive GET failed (${response.code}) for $clean$detail", response.code)
@@ -198,6 +202,10 @@ class GlDriveApiStorage(
             }
             bytes
         }
+        if (result == null && useFallback.get() && fallback != null) {
+            return@withContext fallback.getBytes(relativePath)
+        }
+        result
     }
 
     override suspend fun putBytes(relativePath: String, bytes: ByteArray, contentType: String) =

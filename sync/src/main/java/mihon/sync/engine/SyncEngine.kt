@@ -311,10 +311,20 @@ class SyncEngine(
                         op.categoryName !in currentCategoryNames
                 }
                 SyncOpType.MANGA_MIGRATED -> {
-                    op.manga?.key() in trackedMangaKeys || op.targetManga?.key() in trackedMangaKeys
+                    val oldKey = op.manga?.key()
+                    (oldKey in trackedMangaKeys || op.targetManga?.key() in trackedMangaKeys) &&
+                        oldKey !in currentMangaKeys
                 }
                 SyncOpType.TRACK_DELETE -> {
-                    op.manga?.key() in trackedMangaKeys
+                    val mangaKey = op.manga?.key()
+                    val trackerId = op.trackerId ?: op.track?.trackerId
+                    mangaKey != null &&
+                        mangaKey in trackedMangaKeys &&
+                        positiveOps.none { pos ->
+                            pos.type == SyncOpType.TRACK_UPSERT &&
+                                pos.manga?.key() == mangaKey &&
+                                (trackerId == null || (pos.track?.trackerId ?: pos.trackerId) == trackerId)
+                        }
                 }
                 else -> false
             }
@@ -778,6 +788,7 @@ class SyncEngine(
                 val applyResult = applier.applyOperationsWithResult(
                     operations = toApply,
                     protectedCategoryIds = protectedCategoryIds,
+                    profileId = scope.profileId,
                 ) { done, total ->
                     onProgress("Applying $done / $total changes…")
                 }
@@ -918,7 +929,7 @@ class SyncEngine(
         if (preferences.syncPortableRepos.get()) {
             val bridge = portableRepoSyncBridgeHolder.get()
             if (bridge != null) {
-                for (repo in bridge.listReposForActiveProfile()) {
+                for (repo in bridge.listReposForProfile(scope.profileId)) {
                     out += "portable_repo:${repo.indexUrl}" to SyncOperation(
                         opId = UUID.randomUUID().toString(),
                         deviceId = deviceId,
@@ -1105,7 +1116,7 @@ class SyncEngine(
         pulledOps: List<SyncOperation>,
         ownCategoryIds: MutableSet<Long>,
     ) {
-        val favoriteIds = pulledOps.mapNotNull { it.manga }
+        val favoriteIds = pulledOps.flatMap { listOfNotNull(it.manga, it.targetManga) }
             .distinctBy { it.key() }
             .mapNotNull { ref -> mangaRepository.getMangaByUrlAndSourceId(ref.url, ref.source) }
             .filter { it.favorite }
@@ -1157,13 +1168,20 @@ class SyncEngine(
         val ownNames = categoryRepository.getAll().filter { it.id in ownCategoryIds }.map { it.name }
         val appliedOpIds = syncDb.getAppliedOpIds(pulledOps.map { it.opId })
         val newOps = pulledOps.filter { it.opId !in appliedOpIds }
-        val usedNames = newOps.flatMap { op ->
-            when (op.type) {
+        val latestUseTsBySharedName = mutableMapOf<String, Long>()
+        for (op in newOps) {
+            val names = when (op.type) {
                 SyncOpType.CATEGORY_UPSERT -> listOfNotNull(op.categoryName)
                 SyncOpType.MANGA_CATEGORIES, SyncOpType.MANGA_MIGRATED -> op.categoryNames.orEmpty()
                 else -> emptyList()
             }
-        }.filter { it.isNotBlank() }.distinct()
+            for (n in names) {
+                if (n.isNotBlank()) {
+                    latestUseTsBySharedName[n] = maxOf(latestUseTsBySharedName[n] ?: Long.MIN_VALUE, op.timestamp)
+                }
+            }
+        }
+        val usedNames = latestUseTsBySharedName.keys.toList()
         // Deletes and renames count too, or they could hit another category's local name.
         val pulledNames = newOps
             .flatMap { listOfNotNull(it.categoryName, it.previousCategoryName) + it.categoryNames.orEmpty() }
@@ -1179,10 +1197,22 @@ class SyncEngine(
 
         val renamedOps = pulledOps.map { it.renameCategories(aliases) }
         val renameTargets = renamedOps.filter { it.previousCategoryName != null }.mapTo(HashSet()) { it.categoryName }
-        val missingNames = usedNames.map { aliases[it] ?: it }.filter { name ->
-            name !in ownNames &&
-                name !in renameTargets &&
-                syncDb.getTombstone(name, TombstoneKind.CATEGORY_DELETED) == null
+        val deletedInBatch = renamedOps.filter { it.type == SyncOpType.CATEGORY_DELETE }
+            .mapNotNull { op -> op.categoryName?.let { it to op.timestamp } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, tsList) -> tsList.max() }
+        val missingNames = usedNames.mapNotNull { sharedName ->
+            val localName = aliases[sharedName] ?: sharedName
+            val useTs = latestUseTsBySharedName[sharedName] ?: 0L
+            val deletedAt = maxOf(
+                syncDb.getTombstone(localName, TombstoneKind.CATEGORY_DELETED) ?: Long.MIN_VALUE,
+                deletedInBatch[localName] ?: Long.MIN_VALUE,
+            )
+            if (localName !in ownNames && localName !in renameTargets && useTs > deletedAt) {
+                localName
+            } else {
+                null
+            }
         }
         if (missingNames.isNotEmpty()) ownCategoryIds += createProfileCategories(scope, missingNames)
         return renamedOps

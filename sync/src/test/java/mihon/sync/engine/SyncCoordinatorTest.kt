@@ -494,4 +494,85 @@ class SyncCoordinatorTest {
 
         synced.await()
     }
+
+    @Test
+    fun `disconnect rotates deviceId so reconnecting never collides with stale peer cursors`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.GLC_DRIVE)
+        }
+        val originalDeviceId = prefs.deviceId()
+        val syncDb = SyncStateDatabase(BundledSQLiteDriver(), ":memory:", json)
+        val credStore = mockk<SyncCredentialStore>(relaxed = true)
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = credStore,
+            syncDb = syncDb,
+            engine = mockk<SyncEngine>(relaxed = true),
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
+            scope = backgroundScope,
+        )
+
+        coordinator.disconnect()
+        val rotatedDeviceId = prefs.deviceId()
+        (rotatedDeviceId != originalDeviceId) shouldBe true
+        prefs.backendType.get() shouldBe SyncBackendType.NONE
+
+        syncDb.close()
+    }
+
+    @Test
+    fun `background vault sync during active default sync queues and runs after active sync finishes`() = runTest {
+        val prefs = SyncPreferences(InMemoryPreferenceStore()).apply {
+            backendType.set(SyncBackendType.CUSTOM_WEBDAV)
+        }
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val vaultSynced = CompletableDeferred<Unit>()
+        val syncedProfiles = mutableListOf<String>()
+        val vault = SyncProfileScope(profileId = "p-vault", displayName = "Vault")
+        var activeScope = SyncProfileScope.DEFAULT
+        val engine = mockk<SyncEngine>()
+        coEvery { engine.syncNow(any(), any(), any()) } coAnswers {
+            val scopeId = secondArg<SyncProfileScope?>()?.profileId ?: SyncProfileScope.DEFAULT_PROFILE_ID
+            syncedProfiles += scopeId
+            if (scopeId == SyncProfileScope.DEFAULT_PROFILE_ID) {
+                firstStarted.complete(Unit)
+                releaseFirst.await()
+            } else if (scopeId == "p-vault") {
+                vaultSynced.complete(Unit)
+            }
+            SyncCycleResult(pushedOps = 0, pulledOps = 0, compacted = false)
+        }
+
+        val coordinator = SyncCoordinator(
+            context = mockk<Context>(relaxed = true),
+            preferences = prefs,
+            credentialStore = mockk<SyncCredentialStore>(relaxed = true),
+            syncDb = mockk<SyncStateDatabase>(relaxed = true),
+            engine = engine,
+            eventRecorder = mockk<SyncEventRecorder>(relaxed = true),
+            storageFactory = mockk<SyncStorageFactory>(relaxed = true),
+            glcAuthClient = mockk<GlcOidcAuthClient>(relaxed = true),
+            scope = backgroundScope,
+            profileScopeHolder = SyncProfileScopeHolder().apply { setProvider { activeScope } },
+        )
+
+        val firstJob = launch { coordinator.syncNow() }
+        firstStarted.await()
+
+        // Switch to vault, trigger background flush while default sync is active, then auto-lock to default
+        activeScope = vault
+        coordinator.onAppBackground()
+        activeScope = SyncProfileScope.DEFAULT
+        testScheduler.runCurrent()
+
+        releaseFirst.complete(Unit)
+        firstJob.join()
+        testScheduler.runCurrent()
+        vaultSynced.await()
+        syncedProfiles shouldBe listOf(SyncProfileScope.DEFAULT_PROFILE_ID, "p-vault")
+    }
 }

@@ -148,4 +148,31 @@ class DeltaCodecTest {
         decoded[1].read shouldBe true
         decoded[1].lastPageRead shouldBe 15
     }
+
+    @Test
+    fun `compaction drops superseded CATEGORY_DELETED when the same category is re-created later`() {
+        val ops = listOf(
+            SyncOperation(
+                opId = "1",
+                deviceId = "dev-a",
+                seq = 1,
+                timestamp = 1000L,
+                type = SyncOpType.CATEGORY_DELETE,
+                categoryName = "Action",
+            ),
+            SyncOperation(
+                opId = "2",
+                deviceId = "dev-a",
+                seq = 2,
+                timestamp = 2000L,
+                type = SyncOpType.CATEGORY_UPSERT,
+                categoryName = "Action",
+            ),
+        )
+
+        val compacted = DeltaCodec.compactOperations(ops)
+        compacted shouldHaveSize 1
+        compacted.first().type shouldBe SyncOpType.CATEGORY_UPSERT
+        compacted.first().categoryName shouldBe "Action"
+    }
 }

@@ -86,6 +86,8 @@ class SyncCoordinator(
     private var autoSyncBlockedUntilMs = 0L
     private val syncInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val pendingResyncAfterCycle = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val pendingQueuedScope = java.util.concurrent.atomic.AtomicReference<SyncProfileScope?>(null)
+    private val pendingQueuedReseed = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun isAutoSyncInCooldown(nowMs: Long = System.currentTimeMillis()): Boolean = nowMs < autoSyncBlockedUntilMs
 
@@ -266,47 +268,45 @@ class SyncCoordinator(
     private suspend fun runSyncCycle(
         reseedFirst: Boolean,
         scopeOverride: SyncProfileScope? = null,
-    ): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
+    ): Result<SyncCycleResult> {
         if (preferences.backendType.get() == SyncBackendType.NONE) {
-            return@withContext Result.failure(IllegalStateException("Sync is not configured"))
+            return Result.failure(IllegalStateException("Sync is not configured"))
         }
         if (!syncInProgress.compareAndSet(false, true)) {
-            return@withContext Result.success(SyncCycleResult(pushedOps = 0, pulledOps = 0, compacted = false))
+            if (scopeOverride != null) {
+                pendingQueuedScope.set(scopeOverride)
+            }
+            if (reseedFirst) {
+                pendingQueuedReseed.set(true)
+            }
+            if (scopeOverride != null || reseedFirst) {
+                pendingResyncAfterCycle.set(true)
+            }
+            return Result.success(SyncCycleResult(pushedOps = 0, pulledOps = 0, compacted = false))
         }
-        // A vault that has locked must not show its name in the sync status.
-        val hidesProfileName = scopeOverride?.isDefault == false
-        try {
-            val reportProgress: (String) -> Unit = { msg ->
-                if (!hidesProfileName) {
-                    _status.update { current ->
-                        if (current.isSyncing) current.copy(progressMessage = msg) else current
+        return withContext(Dispatchers.IO) {
+            // A vault that has locked must not show its name in the sync status.
+            val hidesProfileName = scopeOverride?.isDefault == false
+            try {
+                val reportProgress: (String) -> Unit = { msg ->
+                    if (!hidesProfileName) {
+                        _status.update { current ->
+                            if (current.isSyncing) current.copy(progressMessage = msg) else current
+                        }
                     }
                 }
-            }
-            _status.update {
-                it.copy(
-                    isSyncing = true,
-                    progressMessage = if (reseedFirst) "Rescanning local library…" else "Starting sync…",
-                    lastError = null,
-                )
-            }
-            var result = runCatching {
-                kotlinx.coroutines.withTimeout(SYNC_CYCLE_TIMEOUT_MS) {
-                    if (reseedFirst) {
-                        engine.reseedLocalState(onProgress = reportProgress)
-                    }
-                    engine.syncNow(scopeOverride = scopeOverride, onProgress = reportProgress)
+                _status.update {
+                    it.copy(
+                        isSyncing = true,
+                        progressMessage = if (reseedFirst) "Rescanning local library…" else "Starting sync…",
+                        lastError = null,
+                    )
                 }
-            }
-            if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException &&
-                result.exceptionOrNull() !is kotlinx.coroutines.TimeoutCancellationException
-            ) {
-                throw result.exceptionOrNull()!!
-            }
-            if (shouldAttemptSilentGlcReauth(result.exceptionOrNull()) && trySilentGlcReauth()) {
-                reportProgress("Refreshed GL ID session, retrying sync…")
-                result = runCatching {
+                var result = runCatching {
                     kotlinx.coroutines.withTimeout(SYNC_CYCLE_TIMEOUT_MS) {
+                        if (reseedFirst) {
+                            engine.reseedLocalState(onProgress = reportProgress)
+                        }
                         engine.syncNow(scopeOverride = scopeOverride, onProgress = reportProgress)
                     }
                 }
@@ -315,71 +315,91 @@ class SyncCoordinator(
                 ) {
                     throw result.exceptionOrNull()!!
                 }
-            }
-            result.onFailure { e ->
-                logcat(LogPriority.WARN, e) { "Sync cycle failed" }
-            }
-            val progressedMangaIds = result.getOrNull()?.progressedMangaIds
-                ?: (result.exceptionOrNull() as? SyncIncompleteException)?.progressedMangaIds
-            progressedMangaIds?.takeIf { it.isNotEmpty() }?.let { progressed ->
-                _pulledProgressedMangaIds.tryEmit(progressed)
-            }
-            val pendingCount = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
-            val peers = loadPeers()
-            val failure = result.exceptionOrNull()
-            if (failure == null) {
-                autoSyncBlockedUntilMs = 0L
-            } else if (isIpBanError(failure)) {
-                autoSyncBlockedUntilMs = System.currentTimeMillis() + IP_BAN_AUTO_SYNC_COOLDOWN_MS
-            } else if (isForbiddenError(failure)) {
-                autoSyncBlockedUntilMs = System.currentTimeMillis() + FORBIDDEN_AUTO_SYNC_COOLDOWN_MS
-            }
-            val needsReauth = isAuthFailure(failure)
-            val errorText = failure?.let { e ->
-                if (hidesProfileName && e is E2ePassphraseRequiredException) {
-                    // Names the vault, which is locked by now. It shows again when the vault is opened.
-                    null
-                } else if (needsReauth) {
-                    "Session expired or revoked (HTTP 401). Sign in again to resume syncing."
-                } else {
-                    formatFriendlySyncError(e)
+                if (shouldAttemptSilentGlcReauth(result.exceptionOrNull()) && trySilentGlcReauth()) {
+                    reportProgress("Refreshed GL ID session, retrying sync…")
+                    result = runCatching {
+                        kotlinx.coroutines.withTimeout(SYNC_CYCLE_TIMEOUT_MS) {
+                            engine.syncNow(scopeOverride = scopeOverride, onProgress = reportProgress)
+                        }
+                    }
+                    if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException &&
+                        result.exceptionOrNull() !is kotlinx.coroutines.TimeoutCancellationException
+                    ) {
+                        throw result.exceptionOrNull()!!
+                    }
                 }
-            }
-            val resultSummary = result.getOrNull()?.let { cycle ->
-                if (cycle.pushedOps == 0 && cycle.pulledOps == 0) {
-                    "Up to date (0 uploaded, 0 downloaded)"
-                } else {
-                    "Synced: uploaded ${cycle.pushedOps}, downloaded ${cycle.pulledOps}"
+                result.onFailure { e ->
+                    logcat(LogPriority.WARN, e) { "Sync cycle failed" }
                 }
-            }
-            _status.update {
-                readBaseStatus().copy(
-                    isSyncing = false,
-                    progressMessage = null,
-                    lastResultSummary = resultSummary,
-                    pendingOutboxCount = pendingCount,
-                    lastError = errorText,
-                    requiresReauth = needsReauth,
-                    peers = peers,
-                )
-            }
-            result
-        } finally {
-            syncInProgress.set(false)
-            _status.update { current ->
-                if (current.isSyncing) {
-                    current.copy(isSyncing = false, progressMessage = null)
-                } else {
-                    current
+                val progressedMangaIds = result.getOrNull()?.progressedMangaIds
+                    ?: (result.exceptionOrNull() as? SyncIncompleteException)?.progressedMangaIds
+                progressedMangaIds?.takeIf { it.isNotEmpty() }?.let { progressed ->
+                    _pulledProgressedMangaIds.tryEmit(progressed)
                 }
-            }
-            if (pendingResyncAfterCycle.getAndSet(false) &&
-                preferences.backendType.get() != SyncBackendType.NONE &&
-                preferences.autoSyncEnabled.get() &&
-                !isAutoSyncInCooldown() &&
-                canRunAutoNetworkWork()
-            ) {
-                scheduleDebouncedSync()
+                val pendingCount = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
+                val peers = loadPeers()
+                val failure = result.exceptionOrNull()
+                if (failure == null) {
+                    autoSyncBlockedUntilMs = 0L
+                } else if (isIpBanError(failure)) {
+                    autoSyncBlockedUntilMs = System.currentTimeMillis() + IP_BAN_AUTO_SYNC_COOLDOWN_MS
+                } else if (isForbiddenError(failure)) {
+                    autoSyncBlockedUntilMs = System.currentTimeMillis() + FORBIDDEN_AUTO_SYNC_COOLDOWN_MS
+                }
+                val needsReauth = isAuthFailure(failure)
+                val errorText = failure?.let { e ->
+                    if (hidesProfileName && e is E2ePassphraseRequiredException) {
+                        // Names the vault, which is locked by now. It shows again when the vault is opened.
+                        null
+                    } else if (needsReauth) {
+                        "Session expired or revoked (HTTP 401). Sign in again to resume syncing."
+                    } else {
+                        formatFriendlySyncError(e)
+                    }
+                }
+                val resultSummary = result.getOrNull()?.let { cycle ->
+                    if (cycle.pushedOps == 0 && cycle.pulledOps == 0) {
+                        "Up to date (0 uploaded, 0 downloaded)"
+                    } else {
+                        "Synced: uploaded ${cycle.pushedOps}, downloaded ${cycle.pulledOps}"
+                    }
+                }
+                _status.update {
+                    readBaseStatus().copy(
+                        isSyncing = false,
+                        progressMessage = null,
+                        lastResultSummary = resultSummary,
+                        pendingOutboxCount = pendingCount,
+                        lastError = errorText,
+                        requiresReauth = needsReauth,
+                        peers = peers,
+                    )
+                }
+                result
+            } finally {
+                syncInProgress.set(false)
+                _status.update { current ->
+                    if (current.isSyncing) {
+                        current.copy(isSyncing = false, progressMessage = null)
+                    } else {
+                        current
+                    }
+                }
+                val queuedScope = pendingQueuedScope.getAndSet(null)
+                val queuedReseed = pendingQueuedReseed.getAndSet(false)
+                if ((queuedScope != null || queuedReseed) && preferences.backendType.get() != SyncBackendType.NONE) {
+                    pendingResyncAfterCycle.set(false)
+                    scope.launch {
+                        runSyncCycle(reseedFirst = queuedReseed, scopeOverride = queuedScope)
+                    }
+                } else if (pendingResyncAfterCycle.getAndSet(false) &&
+                    preferences.backendType.get() != SyncBackendType.NONE &&
+                    preferences.autoSyncEnabled.get() &&
+                    !isAutoSyncInCooldown() &&
+                    canRunAutoNetworkWork()
+                ) {
+                    scheduleDebouncedSync()
+                }
             }
         }
     }
@@ -392,6 +412,8 @@ class SyncCoordinator(
         error: String?,
         appVersion: String,
     ): GlcPairingResult = withContext(Dispatchers.IO) {
+        val prevSub = preferences.glcSub.get()
+        val prevAccount = preferences.accountLabel.get()
         val result = try {
             glcAuthClient.handleCallback(code, state, error, appVersion)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -402,6 +424,15 @@ class SyncCoordinator(
         }
         when (result) {
             is GlcPairingResult.Connected -> {
+                val newSub = preferences.glcSub.get()
+                val newAccount = preferences.accountLabel.get()
+                val switchedAccount = (prevSub.isNotBlank() && newSub.isNotBlank() && prevSub != newSub) ||
+                    (prevAccount.isNotBlank() && newAccount.isNotBlank() && prevAccount != newAccount)
+                if (switchedAccount) {
+                    runCatching { syncDb.clearAllState() }
+                        .onFailure { e -> logcat(LogPriority.WARN, e) { "Failed clearing syncDb on account switch" } }
+                    preferences.rotateDeviceId()
+                }
                 autoSyncBlockedUntilMs = 0L
                 _pendingMailboxSelection.value = null
                 _status.update { it.copy(requiresReauth = false, lastError = null) }
@@ -425,6 +456,7 @@ class SyncCoordinator(
 
     suspend fun completeMailboxSelection(mailboxAddress: String, appVersion: String): GlcPairingResult =
         withContext(Dispatchers.IO) {
+            val prevAccount = preferences.accountLabel.get()
             val pending = _pendingMailboxSelection.value
                 ?: return@withContext GlcPairingResult.Error("No pending mailbox selection")
             val result = runCatching {
@@ -439,6 +471,12 @@ class SyncCoordinator(
                 GlcPairingResult.Error(e.message ?: "Unexpected pairing error")
             }
             if (result is GlcPairingResult.Connected) {
+                val newAccount = preferences.accountLabel.get()
+                if (prevAccount.isNotBlank() && newAccount.isNotBlank() && prevAccount != newAccount) {
+                    runCatching { syncDb.clearAllState() }
+                        .onFailure { e -> logcat(LogPriority.WARN, e) { "Failed clearing syncDb on mailbox switch" } }
+                    preferences.rotateDeviceId()
+                }
                 _pendingMailboxSelection.value = null
                 _status.update { it.copy(requiresReauth = false, lastError = null) }
                 refreshStatus()
@@ -593,6 +631,8 @@ class SyncCoordinator(
         credentialStore.clearBackendSecrets()
         runCatching { syncDb.clearAllState() }
             .onFailure { e -> logcat(LogPriority.WARN, e) { "Failed to clear sync state DB on disconnect" } }
+        // Rotate deviceId after clearing local seq counters so peers with cached cursors never skip new pushes.
+        preferences.rotateDeviceId()
         updatePeriodicSchedule()
         _status.value = readBaseStatus()
     }

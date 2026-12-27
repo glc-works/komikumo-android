@@ -140,6 +140,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     @Inject
     private lateinit var catalogContributionBridge: mihon.feature.social.CatalogContributionBridge
+
+    // Eagerly initialized so PortableRepoSyncBridge is registered before background SyncWorker runs.
+    @Inject
+    private lateinit var portablePluginManager: mihon.feature.portable.PortablePluginManager
     // <-- FORK
 
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
@@ -304,8 +308,15 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 add(MangaCoverFetcher.MangaCoverFactory(callFactoryLazy, coverCache, sourceManager))
                 add(MangaCoverFetcher.MangaFactory(callFactoryLazy, coverCache, sourceManager))
                 add(MangaCoverFetcher.ChapterThumbnailFactory(callFactoryLazy, sourceManager))
-                add(ExtensionIconFetcher.ExtensionFactory(context))
-                add(ExtensionIconFetcher.SourceFactory(context, extensionManager))
+                add(ExtensionIconFetcher.ExtensionFactory(context, lazyOf(portablePluginManager), callFactoryLazy))
+                add(
+                    ExtensionIconFetcher.SourceFactory(
+                        context = context,
+                        extensionManager = extensionManager,
+                        portablePluginManager = lazyOf(portablePluginManager),
+                        callFactoryLazy = callFactoryLazy,
+                    ),
+                )
                 // Keyer
                 add(MangaCoverKeyer(coverCache))
                 add(MangaKeyer(coverCache))

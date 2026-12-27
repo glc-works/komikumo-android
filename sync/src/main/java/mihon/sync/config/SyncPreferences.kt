@@ -24,6 +24,12 @@ class SyncPreferences(
         return generated
     }
 
+    fun rotateDeviceId(): String {
+        val generated = UUID.randomUUID().toString()
+        deviceIdPref.set(generated)
+        return generated
+    }
+
     val deviceName = preferenceStore.getString(
         "sync_device_name",
         "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android Device" },

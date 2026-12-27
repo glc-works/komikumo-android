@@ -701,4 +701,51 @@ class RemoteStorageTest {
         storage.deleteBatch(listOf("devices/dev-a/ops/3.jsonl.gz", "devices/dev-a/ops/4.jsonl.gz"))
         singleDeletes shouldContainExactly listOf("devices/dev-a/ops/3.jsonl.gz", "devices/dev-a/ops/4.jsonl.gz")
     }
+
+    @Test
+    fun `GlDriveApiStorage getBytes falls back to WebDAV when REST file endpoint returns 405`() = runTest {
+        val seenRequests = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    val req = chain.request()
+                    seenRequests += "${req.method} ${req.url.encodedPath}"
+                    val (code, body) = when (req.url.encodedPath) {
+                        "/api/drive/app/v1/file" -> 405 to """{"error":"method_not_allowed"}"""
+                        else -> 200 to """{"headSeq":9}"""
+                    }
+                    Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(code)
+                        .message("Mock")
+                        .body(body.toResponseBody("application/json".toMediaType()))
+                        .build()
+                },
+            )
+            .build()
+
+        val fallback = WebDavStorage(
+            httpClient = client,
+            baseUrl = "https://drive.glcode.id/dav",
+            prefix = "apps/mihon-sync",
+            username = "u",
+            password = "p",
+            retryDelaysMs = listOf(0L),
+        )
+        val storage = GlDriveApiStorage(
+            httpClient = client,
+            json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true },
+            apiBaseUrl = "https://panel.glcode.id/api/drive/app/v1",
+            bearerToken = "gld_test_token",
+            fallback = fallback,
+            retryDelaysMs = listOf(0L),
+        )
+
+        storage.getBytes("devices/peer/head.json")?.decodeToString() shouldBe """{"headSeq":9}"""
+        seenRequests shouldContainExactly listOf(
+            "GET /api/drive/app/v1/file",
+            "GET /dav/apps/mihon-sync/devices/peer/head.json",
+        )
+    }
 }

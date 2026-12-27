@@ -102,9 +102,10 @@ class PortablePluginManager(
     init {
         portableRepoSyncBridgeHolder.register(
             object : mihon.sync.engine.PortableRepoSyncBridge {
-                override suspend fun listReposForActiveProfile(): List<mihon.sync.engine.SyncedPortableRepo> {
-                    val active = profileManager.activeProfile
-                    val store = synchronized(storeLock) { readProfileStore(active.profileId) }
+                override suspend fun listReposForProfile(
+                    profileId: String,
+                ): List<mihon.sync.engine.SyncedPortableRepo> {
+                    val store = synchronized(storeLock) { readProfileStore(profileId) }
                     val emittedTombstones = mutableSetOf<String>()
                     return store.repos.mapIndexed { idx, repo ->
                         val isLast = idx == store.repos.lastIndex
@@ -122,28 +123,36 @@ class PortablePluginManager(
                     }
                 }
 
-                override suspend fun onRemoteRepoUpserted(repo: mihon.sync.engine.SyncedPortableRepo) {
-                    val active = profileManager.activeProfile
+                override suspend fun onRemoteRepoUpserted(
+                    profileId: String,
+                    repo: mihon.sync.engine.SyncedPortableRepo,
+                ) {
                     val exists = synchronized(storeLock) {
-                        readProfileStore(active.profileId).repos.any { it.indexUrl == repo.indexUrl }
+                        readProfileStore(profileId).repos.any { it.indexUrl == repo.indexUrl }
                     }
                     if (!exists) {
                         addAndVerifyRepo(
                             indexUrl = repo.indexUrl,
                             expectedSigningKeyHex = repo.signingKeyHex,
                             recordSyncEvent = false,
+                            profileIdOverride = profileId,
                         )
                     }
                     if (repo.installedPlugins.isNotEmpty()) {
                         reconcileRemoteInstalledPlugins(
                             repoIndexUrl = repo.indexUrl,
                             remotePlugins = repo.installedPlugins,
+                            profileIdOverride = profileId,
                         )
                     }
                 }
 
-                override suspend fun onRemoteRepoDeleted(indexUrl: String) {
-                    removeRepo(indexUrl = indexUrl, recordSyncEvent = false)
+                override suspend fun onRemoteRepoDeleted(profileId: String, indexUrl: String) {
+                    removeRepo(
+                        indexUrl = indexUrl,
+                        recordSyncEvent = false,
+                        profileIdOverride = profileId,
+                    )
                 }
             },
         )
@@ -151,6 +160,22 @@ class PortablePluginManager(
             profileManager.state.collectLatest {
                 _state.value = loadUiStateForActiveProfile()
             }
+        }
+    }
+
+    private fun resolveProfileAccess(profileIdOverride: String?): Pair<String, Boolean> {
+        val clean = profileIdOverride?.trim().orEmpty()
+        if (clean.isEmpty()) {
+            val active = profileManager.activeProfile
+            return active.profileId to active.isNsfwVault
+        }
+        val cfg = profileManager.state.value.registry.findById(clean)
+        return clean to (cfg?.isNsfwVault ?: false)
+    }
+
+    private fun refreshUiStateIfActive(targetProfileId: String) {
+        if (targetProfileId == profileManager.activeProfile.profileId) {
+            _state.value = loadUiStateForActiveProfile()
         }
     }
 
@@ -184,6 +209,49 @@ class PortablePluginManager(
         )
     }
 
+    fun resolveIconModelForSource(sourceId: Long): Any? {
+        val active = profileManager.activeProfile
+        val store = synchronized(storeLock) { readProfileStore(active.profileId) }
+        val plugin = store.installedPlugins.firstOrNull { rec ->
+            (active.isNsfwVault || !rec.manifest.isNsfw) &&
+                PortableHttpSource.generateSourceId(rec.manifest.pluginId, rec.manifest.lang, rec.kind) == sourceId
+        } ?: return null
+        return resolveIconModelForInstalled(active.profileId, plugin)
+    }
+
+    fun resolveIconModelForPackage(pkgName: String): Any? {
+        if (!PortableExtensionAdapter.isPortablePkg(pkgName)) return null
+        val pluginId = PortableExtensionAdapter.pluginIdFromPkg(pkgName)
+        val active = profileManager.activeProfile
+        val store = synchronized(storeLock) { readProfileStore(active.profileId) }
+        val plugin = store.installedPlugins.firstOrNull { rec ->
+            (active.isNsfwVault || !rec.manifest.isNsfw) && rec.manifest.pluginId == pluginId
+        } ?: return null
+        return resolveIconModelForInstalled(active.profileId, plugin)
+    }
+
+    private fun resolveIconModelForInstalled(profileId: String, plugin: InstalledPortablePlugin): Any? {
+        // Lazily extract Icon.png from already-installed .aix archives if localIconPath was never cached.
+        val aixBundle = plugin.bundle as? PluginBundle.AidokuAix
+        if (aixBundle != null && plugin.localIconPath.isBlank()) {
+            val cachedFile = iconFileFor(profileId, plugin.manifest.pluginId)
+            if (cachedFile.exists() && cachedFile.length() > 0L) {
+                return cachedFile
+            }
+            val aixFile = File(aixBundle.aixFilePath)
+            if (aixFile.exists() && aixFile.isFile) {
+                val pngBytes = runCatching { extractIconPngFromAixFile(aixFile) }.getOrNull()
+                if (pngBytes != null && pngBytes.isNotEmpty() && pngBytes.size <= MAX_ICON_BYTES) {
+                    val savedPath = writeIconBytesAtomic(profileId, plugin.manifest.pluginId, pngBytes)
+                    if (savedPath.isNotEmpty()) {
+                        return File(savedPath)
+                    }
+                }
+            }
+        }
+        return plugin.resolvedIconModel()
+    }
+
     fun clearError() {
         _state.update { it.copy(lastError = null) }
     }
@@ -193,10 +261,14 @@ class PortablePluginManager(
         expectedSigningKeyHex: String? = null,
         httpClient: OkHttpClient = networkHelper.client,
         recordSyncEvent: Boolean = true,
+        profileIdOverride: String? = null,
     ): Result<SavedPortableRepo> {
         val cleanUrl = indexUrl.trim()
-        val active = profileManager.activeProfile
-        _state.update { it.copy(isBusy = true, lastError = null) }
+        val (targetProfileId, allowNsfw) = resolveProfileAccess(profileIdOverride)
+        val isActiveTarget = targetProfileId == profileManager.activeProfile.profileId
+        if (isActiveTarget) {
+            _state.update { it.copy(isBusy = true, lastError = null) }
+        }
         return try {
             val (saved, autoInstalled) = withContext(Dispatchers.IO) {
                 withTimeout(NETWORK_TIMEOUT_MS) {
@@ -204,17 +276,17 @@ class PortablePluginManager(
                         httpClient = httpClient,
                         rawUrl = cleanUrl,
                         expectedSigningKeyHex = expectedSigningKeyHex,
-                        allowNsfw = active.isNsfwVault,
+                        allowNsfw = allowNsfw,
                     )
                 }
             }
             synchronized(storeLock) {
-                val current = readProfileStore(active.profileId)
+                val current = readProfileStore(targetProfileId)
                 val nextRepos = listOf(saved) + current.repos.filterNot { it.indexUrl == saved.indexUrl }
-                writeProfileStore(active.profileId, current.copy(repos = nextRepos))
+                writeProfileStore(targetProfileId, current.copy(repos = nextRepos))
             }
             if (autoInstalled != null) {
-                persistInstalledPlugin(active.profileId, autoInstalled)
+                persistInstalledPlugin(targetProfileId, autoInstalled)
             }
             if (recordSyncEvent) {
                 syncEventRecorder.recordPortableRepoUpsert(
@@ -223,14 +295,14 @@ class PortablePluginManager(
                     signingKeyHex = saved.signingKeyHex.takeIf { it.isNotBlank() },
                 )
             }
-            _state.value = loadUiStateForActiveProfile()
+            refreshUiStateIfActive(targetProfileId)
             Result.success(saved)
         } catch (e: CancellationException) {
-            _state.update { it.copy(isBusy = false) }
+            if (isActiveTarget) _state.update { it.copy(isBusy = false) }
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: e::class.simpleName ?: "Unknown error"
-            _state.update { it.copy(isBusy = false, lastError = msg) }
+            if (isActiveTarget) _state.update { it.copy(isBusy = false, lastError = msg) }
             Result.failure(e)
         }
     }
@@ -325,10 +397,15 @@ class PortablePluginManager(
         }
     }
 
-    fun removeRepo(indexUrl: String, recordSyncEvent: Boolean = true) {
-        val active = profileManager.activeProfile
+    fun removeRepo(
+        indexUrl: String,
+        recordSyncEvent: Boolean = true,
+        profileIdOverride: String? = null,
+    ) {
+        val (targetProfileId, _) = resolveProfileAccess(profileIdOverride)
+        val removedIconPaths = mutableListOf<String>()
         synchronized(storeLock) {
-            val current = readProfileStore(active.profileId)
+            val current = readProfileStore(targetProfileId)
             val removedRepo = current.repos.firstOrNull { it.indexUrl == indexUrl }
             val isDirectOpenSource = removedRepo != null && (
                 removedRepo.format == PortableRepoFormat.OPDS_FEED ||
@@ -338,7 +415,11 @@ class PortablePluginManager(
             val nextInstalled = if (isDirectOpenSource) {
                 val removedIds = removedRepo.plugins.map { it.manifest.pluginId }.toSet()
                 current.installedPlugins.filterNot {
-                    it.repoIndexUrl == indexUrl || it.manifest.pluginId in removedIds
+                    val remove = it.repoIndexUrl == indexUrl || it.manifest.pluginId in removedIds
+                    if (remove && it.localIconPath.isNotBlank()) {
+                        removedIconPaths += it.localIconPath
+                    }
+                    remove
                 }
             } else {
                 current.installedPlugins
@@ -354,7 +435,7 @@ class PortablePluginManager(
                 current.installedPluginTombstones
             }
             writeProfileStore(
-                active.profileId,
+                targetProfileId,
                 current.copy(
                     repos = current.repos.filterNot { it.indexUrl == indexUrl },
                     installedPlugins = nextInstalled,
@@ -362,10 +443,11 @@ class PortablePluginManager(
                 ),
             )
         }
+        removedIconPaths.forEach { path -> runCatching { File(path).delete() } }
         if (recordSyncEvent) {
             syncEventRecorder.recordPortableRepoDelete(indexUrl)
         }
-        _state.value = loadUiStateForActiveProfile()
+        refreshUiStateIfActive(targetProfileId)
     }
 
     suspend fun installFromRepoEntry(
@@ -373,17 +455,21 @@ class PortablePluginManager(
         httpClient: OkHttpClient = networkHelper.client,
         repoIndexUrl: String? = null,
         recordSyncEvent: Boolean = true,
+        profileIdOverride: String? = null,
     ): Result<InstalledPortablePlugin> {
-        val active = profileManager.activeProfile
-        val resolvedRepoUrl = repoIndexUrl ?: findRepoUrlForEntry(active.profileId, entry)
-        _state.update { it.copy(isBusy = true, lastError = null) }
+        val (targetProfileId, allowNsfw) = resolveProfileAccess(profileIdOverride)
+        val isActiveTarget = targetProfileId == profileManager.activeProfile.profileId
+        val resolvedRepoUrl = repoIndexUrl ?: findRepoUrlForEntry(targetProfileId, entry)
+        if (isActiveTarget) {
+            _state.update { it.copy(isBusy = true, lastError = null) }
+        }
         return try {
             val installed = withContext(Dispatchers.IO) {
                 withTimeout(NETWORK_TIMEOUT_MS) {
                     when (entry.kind) {
                         SourcePluginKind.AIDOKU_AIX -> installAidokuEntry(
-                            profileId = active.profileId,
-                            allowNsfw = active.isNsfwVault,
+                            profileId = targetProfileId,
+                            allowNsfw = allowNsfw,
                             entry = entry,
                             httpClient = httpClient,
                         ).copy(
@@ -420,9 +506,12 @@ class PortablePluginManager(
                                 bundleJson = bundleJson,
                                 expectedSha256Hex = entry.sha256Hex,
                             )
-                            if (verified.manifest.isNsfw && !active.isNsfwVault) {
+                            if (verified.manifest.isNsfw && !allowNsfw) {
                                 throw PortablePluginException.NsfwBlocked(verified.manifest.pluginId)
                             }
+                            val resolvedIconUrl = sanitizePublicHttpsIconUrl(entry.iconUrl)
+                                ?: sanitizePublicHttpsIconUrl(verified.manifest.iconUrl)
+                                ?: ""
                             InstalledPortablePlugin(
                                 manifest = verified.manifest,
                                 kind = verified.kind,
@@ -431,23 +520,24 @@ class PortablePluginManager(
                                 installedAtMs = System.currentTimeMillis(),
                                 repoIndexUrl = resolvedRepoUrl,
                                 pluginUrl = entry.pluginUrl,
+                                iconUrl = resolvedIconUrl,
                             )
                         }
                     }
                 }
             }
-            persistInstalledPlugin(active.profileId, installed)
+            persistInstalledPlugin(targetProfileId, installed)
             if (recordSyncEvent && resolvedRepoUrl != null) {
-                emitRepoSyncUpsert(active.profileId, resolvedRepoUrl)
+                emitRepoSyncUpsert(targetProfileId, resolvedRepoUrl)
             }
-            _state.value = loadUiStateForActiveProfile()
+            refreshUiStateIfActive(targetProfileId)
             Result.success(installed)
         } catch (e: CancellationException) {
-            _state.update { it.copy(isBusy = false) }
+            if (isActiveTarget) _state.update { it.copy(isBusy = false) }
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: e::class.simpleName ?: "Unknown error"
-            _state.update { it.copy(isBusy = false, lastError = msg) }
+            if (isActiveTarget) _state.update { it.copy(isBusy = false, lastError = msg) }
             Result.failure(e)
         }
     }
@@ -465,6 +555,7 @@ class PortablePluginManager(
                 sha256Hex = verified.sha256Hex,
                 bundle = verified.bundle,
                 installedAtMs = System.currentTimeMillis(),
+                iconUrl = sanitizePublicHttpsIconUrl(verified.manifest.iconUrl).orEmpty(),
             )
             persistInstalledPlugin(active.profileId, installed)
             _state.value = loadUiStateForActiveProfile()
@@ -480,14 +571,17 @@ class PortablePluginManager(
         pluginId: String,
         recordSyncEvent: Boolean = true,
         tombstoneAtMs: Long = System.currentTimeMillis(),
+        profileIdOverride: String? = null,
     ) {
-        val active = profileManager.activeProfile
+        val (targetProfileId, _) = resolveProfileAccess(profileIdOverride)
         var removedAixPath: String? = null
+        var removedIconPath: String? = null
         var targetRepoUrl: String? = null
         synchronized(storeLock) {
-            val current = readProfileStore(active.profileId)
+            val current = readProfileStore(targetProfileId)
             val removed = current.installedPlugins.firstOrNull { it.manifest.pluginId == pluginId }
             removedAixPath = (removed?.bundle as? PluginBundle.AidokuAix)?.aixFilePath
+            removedIconPath = removed?.localIconPath?.takeIf { it.isNotBlank() }
             targetRepoUrl = removed?.repoIndexUrl
                 ?: current.repos.firstOrNull { r -> r.plugins.any { it.manifest.pluginId == pluginId } }?.indexUrl
                 ?: current.repos.firstOrNull()?.indexUrl
@@ -495,7 +589,7 @@ class PortablePluginManager(
                 put(pluginId, maxOf(this[pluginId] ?: 0L, tombstoneAtMs))
             }
             writeProfileStore(
-                active.profileId,
+                targetProfileId,
                 current.copy(
                     installedPlugins = current.installedPlugins.filterNot { it.manifest.pluginId == pluginId },
                     installedPluginTombstones = nextTombstones,
@@ -505,22 +599,27 @@ class PortablePluginManager(
         removedAixPath?.let { path ->
             runCatching { File(path).delete() }
         }
-        if (recordSyncEvent && targetRepoUrl != null) {
-            emitRepoSyncUpsert(active.profileId, targetRepoUrl!!)
+        removedIconPath?.let { path ->
+            runCatching { File(path).delete() }
         }
-        _state.value = loadUiStateForActiveProfile()
+        val repoUrl = targetRepoUrl
+        if (recordSyncEvent && repoUrl != null) {
+            emitRepoSyncUpsert(targetProfileId, repoUrl)
+        }
+        refreshUiStateIfActive(targetProfileId)
     }
 
     /**
-     * Reconciles remote installed-plugin states against the active profile's verified repository
+     * Reconciles remote installed-plugin states against the target profile's verified repository
      * index using LWW timestamps, strict SHA-256 verification, and NSFW vault isolation.
      */
     internal suspend fun reconcileRemoteInstalledPlugins(
         repoIndexUrl: String,
         remotePlugins: List<mihon.sync.model.SyncPortableInstalledPlugin>,
         httpClient: OkHttpClient = networkHelper.client,
+        profileIdOverride: String? = null,
     ): Int {
-        val active = profileManager.activeProfile
+        val (targetProfileId, allowNsfw) = resolveProfileAccess(profileIdOverride)
         var applied = 0
         for (remote in remotePlugins) {
             val pid = remote.pluginId.trim()
@@ -530,36 +629,41 @@ class PortablePluginManager(
             if (remote.deleted) {
                 var shouldUninstall = false
                 synchronized(storeLock) {
-                    val store = readProfileStore(active.profileId)
+                    val store = readProfileStore(targetProfileId)
                     val localInstalled = store.installedPlugins.firstOrNull { it.manifest.pluginId == pid }
                     val localTombstone = store.installedPluginTombstones[pid] ?: 0L
                     if (remoteTs > localTombstone) {
                         val nextTombstones = store.installedPluginTombstones.toMutableMap().apply {
                             put(pid, remoteTs)
                         }
-                        writeProfileStore(active.profileId, store.copy(installedPluginTombstones = nextTombstones))
+                        writeProfileStore(targetProfileId, store.copy(installedPluginTombstones = nextTombstones))
                     }
                     if (localInstalled != null && remoteTs >= localInstalled.installedAtMs) {
                         shouldUninstall = true
                     }
                 }
                 if (shouldUninstall) {
-                    uninstallPlugin(pluginId = pid, recordSyncEvent = false, tombstoneAtMs = remoteTs)
+                    uninstallPlugin(
+                        pluginId = pid,
+                        recordSyncEvent = false,
+                        tombstoneAtMs = remoteTs,
+                        profileIdOverride = targetProfileId,
+                    )
                     applied += 1
                 }
                 continue
             }
 
-            if (remote.isNsfw && !active.isNsfwVault) continue
+            if (remote.isNsfw && !allowNsfw) continue
 
-            val snapshot = synchronized(storeLock) { readProfileStore(active.profileId) }
+            val snapshot = synchronized(storeLock) { readProfileStore(targetProfileId) }
             val localTombstone = snapshot.installedPluginTombstones[pid] ?: 0L
             if (localTombstone > remoteTs) continue
 
             // Security anchor: only auto-install plugins listed in the locally verified repository index.
             val verifiedRepo = snapshot.repos.firstOrNull { it.indexUrl == repoIndexUrl } ?: continue
             val repoEntry = verifiedRepo.plugins.firstOrNull { it.manifest.pluginId == pid } ?: continue
-            if (repoEntry.manifest.isNsfw && !active.isNsfwVault) continue
+            if (repoEntry.manifest.isNsfw && !allowNsfw) continue
 
             val expectedSha = repoEntry.sha256Hex.ifBlank { remote.sha256Hex.orEmpty() }
             val existing = snapshot.installedPlugins.firstOrNull { it.manifest.pluginId == pid }
@@ -578,6 +682,7 @@ class PortablePluginManager(
                 httpClient = httpClient,
                 repoIndexUrl = repoIndexUrl,
                 recordSyncEvent = false,
+                profileIdOverride = targetProfileId,
             )
             if (result.isSuccess) {
                 applied += 1
@@ -684,6 +789,17 @@ class PortablePluginManager(
             tmpFile.delete()
         }
 
+        val pngBytes = info.iconPngBase64
+            ?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+            ?.takeIf { it.isNotEmpty() && it.size <= MAX_ICON_BYTES }
+            ?: runCatching { extractIconPngFromAixBytes(aixBytes) }.getOrNull()
+        val localIconPath = if (pngBytes != null && pngBytes.isNotEmpty() && pngBytes.size <= MAX_ICON_BYTES) {
+            writeIconBytesAtomic(profileId, info.id, pngBytes)
+        } else {
+            ""
+        }
+
         val resolvedBaseUrl = info.baseUrl?.takeIf { it.startsWith("https://") }
             ?: entry.manifest.allowedHosts.firstOrNull()?.let { "https://$it" }
             ?: "https://$downloadHost"
@@ -695,8 +811,17 @@ class PortablePluginManager(
             if (isEmpty()) add(downloadHost)
         }.distinct()
 
-        val lang = normalizeAidokuLang(info.languages)
+        // Preserve existing installed lang on Aidoku updates so source.id does not shift and orphan library manga.
+        val existingLang = synchronized(storeLock) {
+            readProfileStore(profileId).installedPlugins
+                .firstOrNull { it.manifest.pluginId == info.id }
+                ?.manifest
+                ?.lang
+                ?.takeIf { it.isNotBlank() }
+        }
+        val lang = existingLang ?: normalizeAidokuLang(info.languages)
         val versionNum = info.version.coerceAtLeast(entry.aidokuVersion).coerceAtLeast(1)
+        val safeIconUrl = sanitizePublicHttpsIconUrl(entry.iconUrl).orEmpty()
         val manifest = SourcePluginManifest(
             pluginId = info.id,
             name = info.name.ifBlank { entry.manifest.name },
@@ -704,13 +829,14 @@ class PortablePluginManager(
             version = "v$versionNum",
             isNsfw = isNsfw,
             allowedHosts = allowedHosts,
+            iconUrl = safeIconUrl.takeIf { it.isNotEmpty() },
         )
         val bundle = PluginBundle.AidokuAix(
             manifest = manifest,
             baseUrl = resolvedBaseUrl,
             aixFilePath = targetFile.absolutePath,
             sourceVersion = versionNum,
-            iconUrl = entry.iconUrl,
+            iconUrl = safeIconUrl,
         )
         return InstalledPortablePlugin(
             manifest = manifest,
@@ -718,6 +844,8 @@ class PortablePluginManager(
             sha256Hex = PortablePluginSecurity.sha256Hex(aixBytes),
             bundle = bundle,
             installedAtMs = System.currentTimeMillis(),
+            iconUrl = safeIconUrl,
+            localIconPath = localIconPath,
         )
     }
 
@@ -937,6 +1065,7 @@ class PortablePluginManager(
         val title = parsed.title.ifBlank { host }
         val siteHost = parsed.siteUrl?.let { runCatching { PortablePluginSecurity.extractHttpsHost(it) }.getOrNull() }
         val allowedHosts = listOfNotNull(host, siteHost).distinct()
+        val safeIconUrl = sanitizePublicHttpsIconUrl(parsed.iconUrl)
         val manifest = SourcePluginManifest(
             pluginId = pluginId,
             name = title,
@@ -944,6 +1073,7 @@ class PortablePluginManager(
             version = "1.0",
             isNsfw = false,
             allowedHosts = allowedHosts,
+            iconUrl = safeIconUrl,
         )
         val bundle = PluginBundle.RssWebcomic(
             manifest = manifest,
@@ -957,6 +1087,7 @@ class PortablePluginManager(
             kind = SourcePluginKind.RSS_WEBCOMIC,
             pluginUrl = feedUrl,
             sha256Hex = sha,
+            iconUrl = safeIconUrl.orEmpty(),
         )
         val repo = SavedPortableRepo(
             indexUrl = feedUrl,
@@ -976,6 +1107,7 @@ class PortablePluginManager(
             installedAtMs = System.currentTimeMillis(),
             repoIndexUrl = feedUrl,
             pluginUrl = feedUrl,
+            iconUrl = safeIconUrl.orEmpty(),
         )
         return repo to installed
     }
@@ -1069,6 +1201,7 @@ class PortablePluginManager(
             }
             val hosts = listOfNotNull(baseHost, downloadHost).distinct()
             val lang = normalizeAidokuLang(src.languages)
+            val safeIconUrl = sanitizePublicHttpsIconUrl(src.iconUrl).orEmpty()
             val manifest = SourcePluginManifest(
                 pluginId = src.id,
                 name = src.name,
@@ -1076,13 +1209,14 @@ class PortablePluginManager(
                 version = "v${src.version.coerceAtLeast(1)}",
                 isNsfw = src.isNsfw,
                 allowedHosts = hosts,
+                iconUrl = safeIconUrl.takeIf { it.isNotEmpty() },
             )
             PluginRepoEntry(
                 manifest = manifest,
                 kind = SourcePluginKind.AIDOKU_AIX,
                 pluginUrl = src.downloadUrl,
                 sha256Hex = "",
-                iconUrl = src.iconUrl,
+                iconUrl = safeIconUrl,
                 aidokuVersion = src.version.coerceAtLeast(1),
             )
         }
@@ -1108,6 +1242,75 @@ class PortablePluginManager(
 
     private fun safePathSegment(raw: String): String {
         return raw.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "default" }
+    }
+
+    private fun iconFileFor(profileId: String, pluginId: String): File {
+        val dir = File(context.filesDir, "portable_icons/${safePathSegment(profileId)}")
+        return File(dir, "${safePathSegment(pluginId)}.png")
+    }
+
+    private fun writeIconBytesAtomic(profileId: String, pluginId: String, bytes: ByteArray): String {
+        return runCatching {
+            val target = iconFileFor(profileId, pluginId)
+            target.parentFile?.mkdirs()
+            val tmp = File(target.parentFile, "${target.name}.part")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(target)) {
+                target.writeBytes(bytes)
+                tmp.delete()
+            }
+            target.absolutePath
+        }.getOrDefault("")
+    }
+
+    private fun extractIconPngFromAixBytes(aixBytes: ByteArray): ByteArray? {
+        java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(aixBytes)).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                val normalized = entry.name.trimStart('/').replace('\\', '/').lowercase()
+                if (!entry.isDirectory && (normalized == "payload/icon.png" || normalized == "icon.png")) {
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(4096)
+                    var total = 0
+                    while (true) {
+                        val read = zis.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_ICON_BYTES) return null
+                        out.write(buf, 0, read)
+                    }
+                    return out.toByteArray().takeIf { it.isNotEmpty() }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun extractIconPngFromAixFile(aixFile: File): ByteArray? {
+        java.util.zip.ZipFile(aixFile).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                val normalized = entry.name.trimStart('/').replace('\\', '/').lowercase()
+                if (!entry.isDirectory && (normalized == "payload/icon.png" || normalized == "icon.png")) {
+                    if (entry.size > MAX_ICON_BYTES) return null
+                    zip.getInputStream(entry).use { input ->
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(4096)
+                        var total = 0
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            total += read
+                            if (total > MAX_ICON_BYTES) return null
+                            out.write(buf, 0, read)
+                        }
+                        return out.toByteArray().takeIf { it.isNotEmpty() }
+                    }
+                }
+            }
+        }
+        return null
     }
 
     private fun persistInstalledPlugin(profileId: String, plugin: InstalledPortablePlugin) {
@@ -1205,5 +1408,6 @@ class PortablePluginManager(
     companion object {
         private const val NETWORK_TIMEOUT_MS = 30_000L
         private const val MAX_AIX_BYTES = 20 * 1024 * 1024
+        private const val MAX_ICON_BYTES = 2 * 1024 * 1024
     }
 }

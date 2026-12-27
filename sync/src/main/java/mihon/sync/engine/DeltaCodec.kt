@@ -163,6 +163,7 @@ object DeltaCodec {
                     if (prevName != null && prevName != op.categoryName) {
                         latestByKey.remove("cat:$prevName")
                     }
+                    latestByKey.remove("cat_del:${op.categoryName}")
                     latestByKey["cat:${op.categoryName}"] = op
                 }
                 SyncOpType.CATEGORY_DELETE -> {

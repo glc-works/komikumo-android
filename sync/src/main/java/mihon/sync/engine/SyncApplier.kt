@@ -90,16 +90,19 @@ class SyncApplier(
     suspend fun applyOperations(
         operations: List<SyncOperation>,
         protectedCategoryIds: Set<Long> = emptySet(),
+        profileId: String = "default",
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): Int = applyOperationsWithResult(
         operations = operations,
         protectedCategoryIds = protectedCategoryIds,
+        profileId = profileId,
         onProgress = onProgress,
     ).appliedOps
 
     suspend fun applyOperationsWithResult(
         operations: List<SyncOperation>,
         protectedCategoryIds: Set<Long> = emptySet(),
+        profileId: String = "default",
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): SyncApplyResult {
         if (operations.isEmpty()) return SyncApplyResult(0, emptySet(), 0)
@@ -128,7 +131,7 @@ class SyncApplier(
                     try {
                         transactionRunner.runInTransaction {
                             for (op in batch) {
-                                applySingle(op, cache, protectedCategoryIds)
+                                applySingle(op, cache, protectedCategoryIds, profileId)
                                 recordOpSyncedKeys(op, cache, applyNow)
                                 batchAppliedIds += op.opId
                             }
@@ -156,7 +159,7 @@ class SyncApplier(
                 if (!usedBatchTx) {
                     for (op in batch) {
                         try {
-                            applySingle(op, cache, protectedCategoryIds)
+                            applySingle(op, cache, protectedCategoryIds, profileId)
                             recordOpSyncedKeys(op, cache, applyNow)
                             batchAppliedIds += op.opId
                             applied++
@@ -227,6 +230,7 @@ class SyncApplier(
         op: SyncOperation,
         cache: ApplyCache,
         protectedCategoryIds: Set<Long>,
+        profileId: String,
     ) {
         when (op.type) {
             SyncOpType.HISTORY_UPSERT -> applyHistoryUpsert(op, cache)
@@ -245,8 +249,8 @@ class SyncApplier(
             SyncOpType.WORK_SPLIT -> applyWorkMergeOrSplit(op, cache, "work_split")
             SyncOpType.TRACK_UPSERT -> applyTrackUpsert(op, cache)
             SyncOpType.TRACK_DELETE -> applyTrackDelete(op, cache)
-            SyncOpType.PORTABLE_REPO_UPSERT -> applyPortableRepoUpsert(op, cache)
-            SyncOpType.PORTABLE_REPO_DELETE -> applyPortableRepoDelete(op, cache)
+            SyncOpType.PORTABLE_REPO_UPSERT -> applyPortableRepoUpsert(op, cache, profileId)
+            SyncOpType.PORTABLE_REPO_DELETE -> applyPortableRepoDelete(op, cache, profileId)
         }
     }
 
@@ -534,12 +538,13 @@ class SyncApplier(
         extensionStoreRepository.remove(url)
     }
 
-    private suspend fun applyPortableRepoUpsert(op: SyncOperation, cache: ApplyCache) {
+    private suspend fun applyPortableRepoUpsert(op: SyncOperation, cache: ApplyCache, profileId: String) {
         val url = op.portableRepoUrl?.takeIf { it.isNotBlank() } ?: return
         val deletedAt = cache.getTombstone(url, TombstoneKind.PORTABLE_REPO_DELETED)
         if (deletedAt != null && op.timestamp <= deletedAt) return
         portableRepoSyncBridgeHolder.get()?.onRemoteRepoUpserted(
-            SyncedPortableRepo(
+            profileId = profileId,
+            repo = SyncedPortableRepo(
                 indexUrl = url,
                 name = op.portableRepoName ?: url,
                 signingKeyHex = op.portableRepoSigningKey,
@@ -548,10 +553,10 @@ class SyncApplier(
         )
     }
 
-    private suspend fun applyPortableRepoDelete(op: SyncOperation, cache: ApplyCache) {
+    private suspend fun applyPortableRepoDelete(op: SyncOperation, cache: ApplyCache, profileId: String) {
         val url = op.portableRepoUrl?.takeIf { it.isNotBlank() } ?: return
         cache.recordTombstone(url, TombstoneKind.PORTABLE_REPO_DELETED, op.timestamp)
-        portableRepoSyncBridgeHolder.get()?.onRemoteRepoDeleted(url)
+        portableRepoSyncBridgeHolder.get()?.onRemoteRepoDeleted(profileId = profileId, indexUrl = url)
     }
 
     /**
