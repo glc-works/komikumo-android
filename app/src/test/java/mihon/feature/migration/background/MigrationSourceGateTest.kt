@@ -5,7 +5,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.assertThrows
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MigrationSourceGateTest {
@@ -56,7 +59,7 @@ class MigrationSourceGateTest {
             throw HttpException(429)
         }
 
-        repeat(2) { assertEquals(Answer.Failed, gate.query(SOURCE, canWait = false, request)) }
+        repeat(2) { assertEquals(Answer.Failed, gate.query(SOURCE, canWait = false, request = request)) }
 
         assertEquals(1, requests)
         assertEquals(0L, currentTime)
@@ -79,6 +82,47 @@ class MigrationSourceGateTest {
 
         assertEquals(List(3) { Answer.Success("found") }, answers)
         assertEquals(1.minutes.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun `asks sources on one site for at most three things at the same time`() = runTest {
+        val gate = gate()
+        var running = 0
+        var most = 0
+
+        List(9) { index ->
+            async {
+                gate.query(sourceId = index.toLong(), site = "example.org") {
+                    most = maxOf(most, ++running)
+                    delay(1.seconds)
+                    running--
+                }
+            }
+        }.awaitAll()
+
+        assertEquals(3, most)
+        assertEquals(3.seconds.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun `asks nothing more once a source rests, even if it was waiting for its turn`() = runTest {
+        val gate = gate()
+
+        val answers = List(6) { index ->
+            async {
+                gate.query(SOURCE) {
+                    requests++
+                    delay(1.seconds)
+                    if (currentTime < 1.minutes.inWholeMilliseconds) throw HttpException(429)
+                    "found $index"
+                }
+            }
+        }
+        advanceTimeBy(30.seconds)
+        assertEquals(3, requests)
+
+        assertEquals(List(6) { Answer.Success("found $it") }, answers.awaitAll())
+        assertEquals(9, requests)
     }
 
     @Test

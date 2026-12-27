@@ -42,6 +42,7 @@ import tachiyomi.domain.chapter.model.ChapterSummary
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import java.io.File
 import java.net.UnknownHostException
@@ -467,7 +468,7 @@ class MigrationRunnerTest {
     }
 
     @Test
-    fun `searches at most three titles at the same time`() = test {
+    fun `asks a source for at most three titles at the same time`() = test {
         var running = 0
         var most = 0
         val lock = Any()
@@ -486,6 +487,63 @@ class MigrationRunnerTest {
 
         assertEquals(3, most)
         assertEquals(ids.size, queue.current().entries.count { it.state == State.NOT_FOUND })
+    }
+
+    @Test
+    fun `goes on with other titles while a source is busy`() = test {
+        val running = ConcurrentHashMap<Long, Int>()
+        var mostPerSource = 0
+        var mostAtOnce = 0
+        val lock = Any()
+        listOf(SOURCE, OTHER_SOURCE).forEach { id ->
+            sourcesById[id] = source(id) {
+                synchronized(lock) {
+                    running.merge(id, 1, Int::plus)
+                    mostPerSource = maxOf(mostPerSource, running.values.max())
+                    mostAtOnce = maxOf(mostAtOnce, running.values.sum())
+                }
+                delay(50)
+                synchronized(lock) { running.merge(id, -1, Int::plus) }
+                emptyList()
+            }
+        }
+        val ids = (1L..12L).toList()
+        ids.forEach { library[it] = manga(it, source = OLD_SOURCE) }
+        val queue = queue()
+        queue.add(ids, "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE)))
+
+        runner(queue).run()
+
+        assertEquals(3, mostPerSource)
+        assertTrue(mostAtOnce > 3)
+    }
+
+    @Test
+    fun `asks the same site under another engine first`() = test {
+        sourcesById[OLD_SOURCE] = StubSource(id = OLD_SOURCE, language = "en", name = "Asura Scans")
+        sourcesById[SOURCE] = source(SOURCE) { error("Not needed") }
+        otherSourceWithMatch(chapterCount = 10, name = "AsuraScans")
+        val queue = queue()
+        queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE)))
+
+        runner(queue).run()
+
+        assertEquals(OTHER_TARGET, queue.current()[1L]?.target?.mangaId)
+        assertEquals(false, queue.current()[1L]?.incomplete)
+    }
+
+    @Test
+    fun `keeps the user's order when the same site is behind the title`() = test {
+        chapterCounts[1L] = 12
+        sourcesById[OLD_SOURCE] = StubSource(id = OLD_SOURCE, language = "en", name = "Asura Scans")
+        sourcesById[OTHER_SOURCE] = source(OTHER_SOURCE, name = "Asura Scans") { error("Not needed") }
+        availability = listOf(CloudSourceAvailabilityRecord("mihon:$OTHER_SOURCE", latestChapter = 10.0))
+        val queue = queue()
+        queue.add(listOf(1L), "main", MigrationSearch(listOf(SOURCE, OTHER_SOURCE)))
+
+        runner(queue).run()
+
+        assertEquals(TARGET, queue.current()[1L]?.target?.mangaId)
     }
 
     @Test
@@ -533,10 +591,10 @@ class MigrationRunnerTest {
         withTimeout(30.seconds) { block() }
     }
 
-    private fun otherSourceWithMatch(chapterCount: Long) {
+    private fun otherSourceWithMatch(chapterCount: Long, name: String = "Source $OTHER_SOURCE") {
         library[OTHER_TARGET] = manga(OTHER_TARGET, source = OTHER_SOURCE, favoriteAt = null, url = TARGET_URL)
         chapterCounts[OTHER_TARGET] = chapterCount
-        sourcesById[OTHER_SOURCE] = source(OTHER_SOURCE) { listOf(result()) }
+        sourcesById[OTHER_SOURCE] = source(OTHER_SOURCE, name) { listOf(result()) }
     }
 
     private suspend fun MigrationQueue.confirmedMatch(
@@ -559,6 +617,9 @@ class MigrationRunnerTest {
     private fun runner(queue: MigrationQueue): MigrationRunner {
         val sourceManager = mockk<SourceManager> {
             coEvery { this@mockk.get(any()) } answers { sourcesById[firstArg()] }
+            coEvery { getOrStub(any()) } answers {
+                sourcesById[firstArg()] ?: StubSource(id = firstArg(), language = "", name = "")
+            }
         }
         val getManga = mockk<GetManga> {
             coEvery { await(any()) } answers { library[firstArg()] }
@@ -605,8 +666,15 @@ class MigrationRunnerTest {
         )
     }
 
-    private fun source(id: Long, search: suspend () -> List<SManga>) = mockk<Source> {
+    @Suppress("DEPRECATION")
+    private fun source(
+        id: Long,
+        name: String = "Source $id",
+        search: suspend () -> List<SManga>,
+    ) = mockk<Source> {
         every { this@mockk.id } returns id
+        every { this@mockk.name } returns name
+        every { lang } returns "en"
         every { getFilterList() } returns FilterList()
         coEvery { getSearchManga(any(), any(), any()) } coAnswers { MangasPage(search(), hasNextPage = false) }
     }
