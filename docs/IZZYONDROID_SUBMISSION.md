@@ -20,5 +20,6 @@ MSync publishes a dedicated **`nogms`** build (`mihon-sync-v*-nogms_arm64-v8a.ap
 - **Summary**: Isolated fork of Mihon with zero-server multi-device cloud sync (GLC Drive, WebDAV, S3), encrypted Private Vaults, batch source migration, and opt-in spoiler-safe chapter comments.
 - **Anti-Feature Notes**:
   - `nogms` builds strip Google Play Services and Firebase completely.
-  - Community catalog/comments (`msync-cloud`) and optional anonymous Umami pings are strictly opt-in / toggleable and disabled in Private Vaults.
+  - Community catalog and comments (`msync-cloud`) ask on first run and stay off until the user says yes. Vault, hidden and locked profiles never send titles.
+  - Anonymous usage statistics (Umami) can be turned off in Settings → Security and privacy.
   - No bundled manga sources (BYOR — Bring Your Own Repository).

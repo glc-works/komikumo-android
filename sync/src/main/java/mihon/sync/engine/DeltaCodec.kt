@@ -1,6 +1,10 @@
 package mihon.sync.engine
 
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
 import java.io.ByteArrayInputStream
@@ -62,24 +66,47 @@ object DeltaCodec {
 
     fun decodeGzipJsonl(bytes: ByteArray, json: Json): List<SyncOperation> {
         if (bytes.isEmpty()) return emptyList()
-        val text = BoundedInputStream(GZIPInputStream(ByteArrayInputStream(bytes)), MAX_DECOMPRESSED_BYTES)
+        BoundedInputStream(GZIPInputStream(ByteArrayInputStream(bytes)), MAX_DECOMPRESSED_BYTES)
             .bufferedReader(Charsets.UTF_8)
-            .use { it.readText() }
-        val trimmedAll = text.trim()
-        if (trimmedAll.isEmpty()) return emptyList()
-        if (trimmedAll.startsWith("[")) {
-            return json.decodeFromString(
-                kotlinx.serialization.builtins.ListSerializer(SyncOperation.serializer()),
-                trimmedAll,
-            )
-        }
-        val result = mutableListOf<SyncOperation>()
-        for (line in trimmedAll.lineSequence()) {
-            val trimmed = line.trim()
-            if (trimmed.isEmpty()) continue
-            result += json.decodeFromString(SyncOperation.serializer(), trimmed)
-        }
-        return result
+            .use { reader ->
+                var firstLine: String? = null
+                while (true) {
+                    val raw = reader.readLine() ?: return emptyList()
+                    val trimmed = raw.trim()
+                    if (trimmed.isNotEmpty()) {
+                        firstLine = trimmed
+                        break
+                    }
+                }
+                val start = firstLine ?: return emptyList()
+                if (start.startsWith("[")) {
+                    val all = StringBuilder(start)
+                    while (true) {
+                        val next = reader.readLine() ?: break
+                        all.append('\n').append(next)
+                    }
+                    return json.parseToJsonElement(all.toString()).jsonArray
+                        .mapNotNull { decodeKnownOperation(it.toString(), json) }
+                }
+                val result = mutableListOf<SyncOperation>()
+                decodeKnownOperation(start, json)?.let { result += it }
+                while (true) {
+                    val raw = reader.readLine() ?: break
+                    val trimmed = raw.trim()
+                    if (trimmed.isEmpty()) continue
+                    decodeKnownOperation(trimmed, json)?.let { result += it }
+                }
+                return result
+            }
+    }
+
+    /** Returns null for an operation type added by a newer app version, so it can't make the whole file unreadable. */
+    private fun decodeKnownOperation(text: String, json: Json): SyncOperation? = try {
+        json.decodeFromString(SyncOperation.serializer(), text)
+    } catch (e: SerializationException) {
+        val type = (json.parseToJsonElement(text) as? JsonObject)?.get("type") as? JsonPrimitive
+        if (type == null || !type.isString || SyncOpType.entries.any { it.name == type.content }) throw e
+        null
     }
 
     /**
@@ -136,6 +163,7 @@ object DeltaCodec {
                     if (prevName != null && prevName != op.categoryName) {
                         latestByKey.remove("cat:$prevName")
                     }
+                    latestByKey.remove("cat_del:${op.categoryName}")
                     latestByKey["cat:${op.categoryName}"] = op
                 }
                 SyncOpType.CATEGORY_DELETE -> {

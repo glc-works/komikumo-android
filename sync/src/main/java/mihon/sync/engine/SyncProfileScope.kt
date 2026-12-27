@@ -24,6 +24,8 @@ data class SyncProfileScope(
     val e2ePassphrase: String? = null,
     val e2eConfigured: Boolean = !e2ePassphrase.isNullOrEmpty(),
     val e2eDisabledAtMs: Long? = null,
+    val isNsfwVault: Boolean = false,
+    val isHidden: Boolean = false,
 ) {
     val isDefault: Boolean
         get() = profileId == DEFAULT_PROFILE_ID

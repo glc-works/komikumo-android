@@ -315,4 +315,111 @@ class SyncApplierAntiZombieTest {
         }
         syncDb.close()
     }
+
+    @Test
+    fun `applyCategoryReorder keeps protected vault categories fixed in place`() = runTest {
+        val syncDb = inMemorySyncDb()
+        val mangaRepo = mockk<MangaRepositoryImpl>(relaxed = true)
+        val chapterRepo = mockk<ChapterRepositoryImpl>(relaxed = true)
+        val historyRepo = mockk<HistoryRepositoryImpl>(relaxed = true)
+        val categoryRepo = mockk<CategoryRepositoryImpl>(relaxed = true)
+        val extRepo = mockk<ExtensionStoreRepositoryImpl>(relaxed = true)
+
+        coEvery { categoryRepo.getAll() } returns listOf(
+            tachiyomi.domain.category.model.Category(id = 1L, name = "Action", order = 0L, flags = 0L),
+            tachiyomi.domain.category.model.Category(id = 2L, name = "Vault", order = 1L, flags = 0L),
+            tachiyomi.domain.category.model.Category(id = 3L, name = "Comedy", order = 2L, flags = 0L),
+        )
+
+        val applier =
+            SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo, mockk(relaxed = true))
+        val reorderOp = SyncOperation(
+            opId = "reorder-1",
+            deviceId = "dev-a",
+            seq = 1,
+            timestamp = 5000L,
+            type = SyncOpType.CATEGORY_REORDER,
+            categoryNames = listOf("Vault", "Comedy", "Action"),
+        )
+
+        val result = applier.applyOperationsWithResult(
+            operations = listOf(reorderOp),
+            protectedCategoryIds = setOf(2L),
+        )
+
+        result.appliedOps shouldBe 1
+        result.failedOps shouldBe 0
+        // Vault (id=2) stays pinned at index 1 while Comedy (3) and Action (1) swap around it.
+        coVerify(exactly = 1) { categoryRepo.updateAllOrders(listOf(3L, 2L, 1L)) }
+        syncDb.close()
+    }
+
+    @Test
+    fun `applyOperationsWithResult tracks failedOps without marking failed op applied`() = runTest {
+        val syncDb = inMemorySyncDb()
+        val mangaRepo = mockk<MangaRepositoryImpl>(relaxed = true)
+        val chapterRepo = mockk<ChapterRepositoryImpl>(relaxed = true)
+        val historyRepo = mockk<HistoryRepositoryImpl>(relaxed = true)
+        val categoryRepo = mockk<CategoryRepositoryImpl>(relaxed = true)
+        val extRepo = mockk<ExtensionStoreRepositoryImpl>(relaxed = true)
+
+        coEvery { categoryRepo.getAll() } returns emptyList()
+        coEvery { categoryRepo.insert(match { it.name == "Broken" }) } throws IllegalStateException("disk busy")
+
+        val applier =
+            SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo, mockk(relaxed = true))
+        val ops = listOf(
+            SyncOperation("ok-1", "dev-a", 1, 1000L, SyncOpType.CATEGORY_UPSERT, categoryName = "Healthy"),
+            SyncOperation("bad-2", "dev-a", 2, 1001L, SyncOpType.CATEGORY_UPSERT, categoryName = "Broken"),
+        )
+
+        val result = applier.applyOperationsWithResult(ops)
+        result.appliedOps shouldBe 1
+        result.failedOps shouldBe 1
+        syncDb.getAppliedOpIds(listOf("ok-1", "bad-2")) shouldBe setOf("ok-1")
+        syncDb.close()
+    }
+
+    @Test
+    fun `batched DatabaseTransactionRunner rolls back on error and falls back to per-op apply`() = runTest {
+        val syncDb = inMemorySyncDb()
+        val mangaRepo = mockk<MangaRepositoryImpl>(relaxed = true)
+        val chapterRepo = mockk<ChapterRepositoryImpl>(relaxed = true)
+        val historyRepo = mockk<HistoryRepositoryImpl>(relaxed = true)
+        val categoryRepo = mockk<CategoryRepositoryImpl>(relaxed = true)
+        val extRepo = mockk<ExtensionStoreRepositoryImpl>(relaxed = true)
+        var txCalls = 0
+        val txRunner = object : tachiyomi.data.DatabaseTransactionRunner {
+            override suspend fun <T> runInTransaction(block: suspend () -> T): T {
+                txCalls++
+                return block()
+            }
+        }
+        coEvery { categoryRepo.getAll() } returns emptyList()
+        coEvery { categoryRepo.insert(match { it.name == "BadCat" }) } throws IllegalStateException("constraint")
+
+        val applier = SyncApplier(
+            syncDb = syncDb,
+            mangaRepository = mangaRepo,
+            chapterRepository = chapterRepo,
+            historyRepository = historyRepo,
+            categoryRepository = categoryRepo,
+            extensionStoreRepository = extRepo,
+            trackRepository = mockk(relaxed = true),
+            portableRepoSyncBridgeHolder = PortableRepoSyncBridgeHolder(),
+            transactionRunner = txRunner,
+        )
+        val ops = listOf(
+            SyncOperation("b-1", "dev-a", 1, 1000L, SyncOpType.CATEGORY_UPSERT, categoryName = "GoodCat1"),
+            SyncOperation("b-2", "dev-a", 2, 1001L, SyncOpType.CATEGORY_UPSERT, categoryName = "BadCat"),
+            SyncOperation("b-3", "dev-a", 3, 1002L, SyncOpType.CATEGORY_UPSERT, categoryName = "GoodCat2"),
+        )
+
+        val result = applier.applyOperationsWithResult(ops)
+        txCalls shouldBe 1
+        result.appliedOps shouldBe 2
+        result.failedOps shouldBe 1
+        syncDb.getAppliedOpIds(listOf("b-1", "b-2", "b-3")) shouldBe setOf("b-1", "b-3")
+        syncDb.close()
+    }
 }

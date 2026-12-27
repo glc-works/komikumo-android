@@ -15,7 +15,12 @@ import mihon.sync.config.SyncPreferences
 import mihon.sync.crypto.SyncE2eCipher
 import mihon.sync.db.SyncStateDatabase
 import mihon.sync.model.DeviceHead
+import mihon.sync.model.OpFileEntry
 import mihon.sync.model.SyncBackendType
+import mihon.sync.model.SyncMangaRef
+import mihon.sync.model.SyncOpType
+import mihon.sync.model.SyncOperation
+import mihon.sync.remote.SyncRemoteException
 import mihon.sync.remote.SyncRemoteStorage
 import mihon.sync.remote.SyncStorageFactory
 import org.junit.jupiter.api.Test
@@ -25,8 +30,10 @@ import tachiyomi.data.chapter.ChapterRepositoryImpl
 import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.NewCategory
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Instant
 
@@ -291,7 +298,7 @@ class SyncEngineEndToEndTest {
     }
 
     @Test
-    fun `corrupt peer delta files are skipped without crashing sync`() = runTest {
+    fun `corrupt peer files are reported and kept for retry`() = runTest {
         val remote = InMemoryRemoteStorage()
         val devB = createDevice("dev-b")
 
@@ -303,7 +310,7 @@ class SyncEngineEndToEndTest {
             snapshotSeq = 2L,
             snapshotFile = "snapshot-00000002.jsonl.gz",
             opFiles = listOf(
-                mihon.sync.model.OpFileEntry(
+                OpFileEntry(
                     file = "ops/00000003-00000005.jsonl.gz",
                     startSeq = 3L,
                     endSeq = 5L,
@@ -328,9 +335,228 @@ class SyncEngineEndToEndTest {
             "application/gzip",
         )
 
+        val outcome = runCatching { devB.engine.syncNow(remote) }
+        (outcome.exceptionOrNull() is SyncIncompleteException) shouldBe true
+        outcome.exceptionOrNull()?.message shouldBe
+            "Couldn't read 2 sync files from Broken Peer. Some changes are missing. Will retry on the next sync."
+        devB.preferences.lastSyncAtMs.get() shouldBe 0L
+        devB.syncDb.getFailedPeerFiles("dev-corrupt").map { it.file } shouldContainExactly
+            listOf("snapshot-00000002.jsonl.gz", "ops/00000003-00000005.jsonl.gz")
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `unreadable peer head json is skipped while other peers still sync`() = runTest {
+        val inner = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        inner.putPeer((1L..2L).map(::categoryOp))
+        inner.putBytes(
+            "devices/web-49521b1ed003/head.json",
+            """{"deviceId":"web-49521b1ed003"}""".toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+        inner.putBytes(
+            "devices/dev-corrupt/head.json",
+            byteArrayOf(0x00, 0x01, 0x02),
+            "application/json",
+        )
+        val remote = object : SyncRemoteStorage by inner {
+            override suspend fun getBytes(relativePath: String): ByteArray? {
+                if (relativePath.trim('/') == "devices/web-49521b1ed003/head.json") {
+                    throw SyncRemoteException(
+                        "GL Drive GET failed (520) for devices/web-49521b1ed003/head.json",
+                        520,
+                    )
+                }
+                return inner.getBytes(relativePath)
+            }
+        }
+
         val result = devB.engine.syncNow(remote)
-        result.pulledOps shouldBe 0
-        devB.syncDb.getPeerCursor("dev-corrupt")?.lastSeq shouldBe 5L
+        result.pulledOps shouldBe 2
+        devB.verifyCategoryAdded(1L)
+        devB.verifyCategoryAdded(2L)
+        devB.syncDb.getAllPeerCursors().map { it.deviceId } shouldContainExactly listOf("dev-a")
+        (devB.preferences.lastSyncAtMs.get() > 0L) shouldBe true
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `peer head json auth errors still fail the sync`() = runTest {
+        val inner = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        inner.putPeer((1L..1L).map(::categoryOp))
+        inner.putBytes(
+            "devices/web-peer/head.json",
+            """{"deviceId":"web-peer"}""".toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+
+        for (authCode in listOf(401, 403)) {
+            val remote = object : SyncRemoteStorage by inner {
+                override suspend fun getBytes(relativePath: String): ByteArray? {
+                    if (relativePath.trim('/') == "devices/web-peer/head.json") {
+                        throw SyncRemoteException(
+                            "GL Drive GET failed ($authCode) for devices/web-peer/head.json",
+                            authCode,
+                        )
+                    }
+                    return inner.getBytes(relativePath)
+                }
+            }
+            val err = runCatching { devB.engine.syncNow(remote) }.exceptionOrNull()
+            (err is SyncRemoteException) shouldBe true
+            (err as SyncRemoteException).httpStatus shouldBe authCode
+            devB.preferences.lastSyncAtMs.get() shouldBe 0L
+        }
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `local device upload errors still fail the sync`() = runTest {
+        val inner = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val mangaA = Manga.create().copy(id = 1L, source = 42L, url = "/m/sakamoto", title = "Sakamoto Days")
+        val chA = Chapter.create().copy(
+            id = 10L,
+            mangaId = 1L,
+            url = "/c/7",
+            name = "Chapter 7",
+            number = "7",
+            read = true,
+            lastPageRead = 21,
+        )
+        devA.recorder.recordChapterProgress(mangaA, chA, debounce = false)
+        val remote = object : SyncRemoteStorage by inner {
+            override suspend fun putBytes(relativePath: String, bytes: ByteArray, contentType: String) {
+                throw SyncRemoteException("GL Drive PUT failed (520) for $relativePath", 520)
+            }
+        }
+
+        val err = runCatching { devA.engine.syncNow(remote) }.exceptionOrNull()
+        (err is SyncRemoteException) shouldBe true
+        (err as SyncRemoteException).httpStatus shouldBe 520
+        devA.preferences.lastSyncAtMs.get() shouldBe 0L
+
+        devA.syncDb.close()
+    }
+
+    private suspend fun InMemoryRemoteStorage.putPeer(
+        ops: List<SyncOperation>,
+        snapshotSeq: Long = 0L,
+    ): List<String> {
+        val dir = "devices/dev-a"
+        val snapshotFile = "snapshot-$snapshotSeq.jsonl.gz".takeIf { snapshotSeq > 0L }
+        if (snapshotFile != null) {
+            val covered = ops.filter { it.seq <= snapshotSeq }
+            putBytes("$dir/$snapshotFile", DeltaCodec.encodeGzipJsonl(covered, json), "application/gzip")
+        }
+        val opFiles = ops.filter { it.seq > snapshotSeq }.map { op ->
+            putBytes("$dir/ops/${op.seq}.jsonl.gz", DeltaCodec.encodeGzipJsonl(listOf(op), json), "application/gzip")
+            OpFileEntry(file = "ops/${op.seq}.jsonl.gz", startSeq = op.seq, endSeq = op.seq, count = 1)
+        }
+        val head = DeviceHead(
+            deviceId = "dev-a",
+            deviceName = "Pixel 9",
+            headSeq = ops.maxOf { it.seq },
+            snapshotSeq = snapshotSeq,
+            snapshotFile = snapshotFile,
+            opFiles = opFiles,
+            updatedAt = ops.maxOf { it.seq },
+        )
+        putBytes("$dir/head.json", json.encodeToString(DeviceHead.serializer(), head).toByteArray(), "application/json")
+        return listOfNotNull(snapshotFile).plus(opFiles.map { it.file }).map { "$dir/$it" }
+    }
+
+    private fun categoryOp(seq: Long) = SyncOperation(
+        opId = "op-$seq",
+        deviceId = "dev-a",
+        seq = seq,
+        timestamp = 1_000L + seq,
+        type = SyncOpType.CATEGORY_UPSERT,
+        categoryName = "Category $seq",
+    )
+
+    private fun DeviceNode.verifyCategoryAdded(seq: Long, times: Int = 1) {
+        coVerify(exactly = times) { categoryRepo.insert(match { it.name == "Category $seq" }) }
+    }
+
+    @Test
+    fun `peer file missing on one sync is applied by the next`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val missing = remote.putPeer((1L..3L).map(::categoryOp))[1]
+        val bytes = remote.files.remove(missing)!!
+
+        runCatching { devB.engine.syncNow(remote) }
+        devB.verifyCategoryAdded(1L)
+        devB.verifyCategoryAdded(3L)
+
+        remote.files[missing] = bytes
+        devB.engine.syncNow(remote)
+        devB.verifyCategoryAdded(2L)
+        devB.verifyCategoryAdded(3L)
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `peer snapshot unreadable on one sync is applied by the next`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val snapshot = remote.putPeer((1L..3L).map(::categoryOp), snapshotSeq = 2L).first()
+        val bytes = remote.files.put(snapshot, byteArrayOf(1, 2, 3, 4))!!
+
+        runCatching { devB.engine.syncNow(remote) }
+        devB.verifyCategoryAdded(3L)
+
+        remote.files[snapshot] = bytes
+        devB.engine.syncNow(remote)
+        devB.verifyCategoryAdded(1L)
+        devB.verifyCategoryAdded(2L)
+        devB.verifyCategoryAdded(3L)
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `permanently missing peer file is skipped after the grace period`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        remote.files.remove(remote.putPeer((1L..3L).map(::categoryOp))[1])
+
+        repeat(SyncEngine.FAILED_FILE_MIN_ATTEMPTS) {
+            val outcome = runCatching { devB.engine.syncNow(remote) }
+            (outcome.exceptionOrNull() is SyncIncompleteException) shouldBe true
+        }
+        devB.verifyCategoryAdded(3L)
+
+        val failed = devB.syncDb.getFailedPeerFiles("dev-a").single()
+        failed.attempts shouldBe SyncEngine.FAILED_FILE_MIN_ATTEMPTS
+        devB.syncDb.setFailedPeerFiles(
+            "dev-a",
+            listOf(failed.copy(firstFailedAtMs = failed.firstFailedAtMs - SyncEngine.FAILED_FILE_GRACE_MS)),
+        )
+        devB.engine.syncNow(remote)
+        devB.syncDb.getFailedPeerFiles("dev-a") shouldBe emptyList()
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `new peer snapshot replaces a missing file`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        remote.files.remove(remote.putPeer((1L..3L).map(::categoryOp))[1])
+        runCatching { devB.engine.syncNow(remote) }
+
+        remote.putPeer((1L..4L).map(::categoryOp), snapshotSeq = 4L)
+        devB.engine.syncNow(remote)
+        devB.verifyCategoryAdded(2L)
+        devB.syncDb.getFailedPeerFiles("dev-a") shouldBe emptyList()
 
         devB.syncDb.close()
     }
@@ -401,8 +627,7 @@ class SyncEngineEndToEndTest {
         devB.scopeHolder.setOnCategoriesPulled { pulledProfileId, ids ->
             if (pulledProfileId == profileId) claimedByDevB += ids
         }
-        coEvery { devB.categoryRepo.getAll() } returns
-            listOf(Category(id = 88L, name = "Secret Vault", order = 1L, flags = 0L))
+        devB.keepCategories(nextId = 88L)
 
         val failedPull = runCatching { devB.engine.syncNow(remote) }
         (failedPull.exceptionOrNull() is mihon.sync.crypto.E2ePassphraseRequiredException) shouldBe true
@@ -701,6 +926,370 @@ class SyncEngineEndToEndTest {
         devB.syncDb.getPeerCursor("$profileId:dev-a")?.lastSeq shouldBe 1L
 
         devA.syncDb.close()
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `pullPeers holds peer cursor when an op fails to apply and retries cleanly on next sync`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val devB = createDevice("dev-b")
+
+        val op = SyncOperation(
+            opId = "cat-op-1",
+            deviceId = "dev-a",
+            seq = 1,
+            timestamp = 10_000L,
+            type = SyncOpType.CATEGORY_UPSERT,
+            categoryName = "RetryMe",
+        )
+        remote.putBytes(
+            "devices/dev-a/ops/00000001-00000001.jsonl.gz",
+            DeltaCodec.encodeGzipJsonl(listOf(op), json),
+            "application/gzip",
+        )
+        val head = DeviceHead(
+            deviceId = "dev-a",
+            deviceName = "Device dev-a",
+            headSeq = 1L,
+            snapshotSeq = 0L,
+            opFiles = listOf(OpFileEntry("ops/00000001-00000001.jsonl.gz", 1L, 1L, 1)),
+            updatedAt = 10_000L,
+        )
+        remote.putBytes(
+            "devices/dev-a/head.json",
+            json.encodeToString(DeviceHead.serializer(), head).toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+
+        var shouldFail = true
+        coEvery { devB.categoryRepo.getAll() } returns emptyList()
+        coEvery { devB.categoryRepo.insert(any()) } answers {
+            if (shouldFail) throw IllegalStateException("temporary sqlite lock")
+            99L
+        }
+
+        val firstAttempt = runCatching { devB.engine.syncNow(remote) }
+        (firstAttempt.exceptionOrNull() is SyncIncompleteException) shouldBe true
+        // Peer cursor must NOT advance past seq 1 while an op failed to apply.
+        devB.syncDb.getPeerCursor("dev-a") shouldBe null
+
+        shouldFail = false
+        val secondAttempt = devB.engine.syncNow(remote)
+        secondAttempt.pulledOps shouldBe 1
+        devB.syncDb.getPeerCursor("dev-a")?.lastSeq shouldBe 1L
+
+        devA.syncDb.close()
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `syncNow honors pinned scopeOverride even after profileScopeHolder auto-locks back to Default`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val profileId = "vault_bg"
+        val vaultCat = Category(id = 55L, name = "SecretVault", order = 0L, flags = 0L)
+        coEvery { devA.categoryRepo.getAll() } returns listOf(vaultCat)
+
+        val capturedVaultScope = SyncProfileScope(
+            profileId = profileId,
+            displayName = "Vault",
+            devicesPrefix = "profiles/$profileId/devices",
+            categoryIds = setOf(55L),
+            claimedCustomCategoryIds = setOf(55L),
+            e2ePassphrase = "vault-secret-pass",
+            e2eConfigured = true,
+        )
+        // Simulate auto-lock snapping profileScopeHolder back to Default before sync runs.
+        devA.scopeHolder.setProvider {
+            SyncProfileScope.DEFAULT.copy(claimedCustomCategoryIds = setOf(55L))
+        }
+
+        val result = devA.engine.syncNow(storageOverride = remote, scopeOverride = capturedVaultScope)
+        result.pushedOps shouldBe 1
+        // Snapshot must land under the encrypted vault prefix, never under Default devices/.
+        (remote.files["profiles/$profileId/devices/dev-a/head.json"] != null) shouldBe true
+        (remote.files["devices/dev-a/head.json"] == null) shouldBe true
+
+        devA.syncDb.close()
+    }
+
+    private fun vaultScope(profileId: String, passphrase: String?, disabledAtMs: Long? = null) = SyncProfileScope(
+        profileId = profileId,
+        displayName = "Vault",
+        devicesPrefix = "profiles/$profileId/devices",
+        e2ePassphrase = passphrase,
+        e2eDisabledAtMs = disabledAtMs,
+        isNsfwVault = true,
+        isHidden = true,
+    )
+
+    @Test
+    fun `an encrypted profile can be found by passphrase until its encryption is turned off`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val directory = PrivateProfileDirectory(remote)
+        val infoPath = "profiles/vault_1/profile.json.mse2"
+        coEvery { devA.categoryRepo.getAll() } returns emptyList()
+
+        devA.engine.syncNow(remote, vaultScope("vault_1", "first"))
+        devA.engine.syncNow(remote, vaultScope("vault_1", "first"))
+        remote.writtenPaths.count { it == infoPath } shouldBe 1
+        directory.find("wrong") shouldBe emptyList()
+        directory.find("first") shouldBe listOf(PrivateProfileInfo("vault_1", "Vault", true, true))
+
+        devA.engine.syncNow(remote, vaultScope("vault_1", "second"))
+        directory.find("first") shouldBe emptyList()
+        directory.find("second").map { it.profileId } shouldBe listOf("vault_1")
+
+        devA.engine.syncNow(remote, vaultScope("vault_1", null, disabledAtMs = 1L))
+        remote.files.containsKey(infoPath) shouldBe false
+
+        devA.syncDb.close()
+    }
+
+    @Test
+    fun `a profile that was never encrypted is not announced`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        coEvery { devA.categoryRepo.getAll() } returns emptyList()
+
+        devA.engine.syncNow(remote, vaultScope("vault_1", null))
+        remote.files.keys.none { it.endsWith("profile.json.mse2") } shouldBe true
+
+        devA.syncDb.close()
+    }
+
+    @Test
+    fun `a private title pulled without a category stays in its profile`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val manga = Manga.create().copy(
+            id = 700L,
+            source = 123L,
+            url = "/secret/1",
+            title = "Vault Title",
+            favoriteAt = Instant.fromEpochMilliseconds(10_000L),
+        )
+        val op = SyncOperation(
+            opId = "fav-1",
+            deviceId = "web",
+            seq = 1,
+            timestamp = 10_000L,
+            type = SyncOpType.MANGA_FAVORITE,
+            manga = SyncMangaRef(source = 123L, url = "/secret/1"),
+            favorite = true,
+        )
+        val snapshot = "snapshot-00000001.jsonl.gz.mse2"
+        remote.putBytes(
+            "profiles/vault_1/devices/web/$snapshot",
+            SyncE2eCipher.encrypt("pass", DeltaCodec.encodeGzipJsonl(listOf(op), json)),
+            "application/octet-stream",
+        )
+        val head = DeviceHead(
+            deviceId = "web",
+            deviceName = "Web",
+            headSeq = 1L,
+            snapshotSeq = 1L,
+            snapshotFile = snapshot,
+            updatedAt = 10_000L,
+        )
+        remote.putBytes(
+            "profiles/vault_1/devices/web/head.json",
+            json.encodeToString(DeviceHead.serializer(), head).toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+
+        // Main already has a category with the profile's name, and it must stay Main's.
+        val categories = devB.keepCategories(
+            Category(id = 1L, name = "Vault", order = 0L, flags = 0L),
+            nextId = 2L,
+        )
+        coEvery { devB.categoryRepo.getCategoriesByMangaIds(any()) } returns emptyMap()
+        coEvery { devB.mangaRepo.getMangaByUrlAndSourceId("/secret/1", 123L) } returns manga
+        coEvery { devB.mangaRepo.getFavorites() } returns emptyList()
+        val claimed = mutableSetOf<Long>()
+        devB.scopeHolder.setOnCategoriesPulled { _, ids -> claimed += ids }
+
+        devB.engine.syncNow(remote, vaultScope("vault_1", "pass"))
+
+        categories.map { it.name } shouldBe listOf("Vault", "Vault 2")
+        claimed shouldBe setOf(2L)
+        coVerify { devB.mangaRepo.setMangaCategories(700L, listOf(2L)) }
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `profile info written by the web app can be read`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val fromWeb = "TVNFMnv4dPMqIeWR2G6r5evZfgZqzJt2F/X4MEE37ldBT5qW/D/N6JHlxAI1/1gy563BvjhvZYaLDqeeT9AQzm3UqEaD" +
+            "q/CaIxOzMv81aHSPYeylRnYqgb/HzsdgVn9kcOFbwzj1Ncd29wUOxin1R2XuFNtm8XorVAusmTY6YNj8jlRMaNJN7NRRt5/p5ZEA" +
+            "l5S0iPgbzw=="
+        remote.files["profiles/prof_vault_1/profile.json.mse2"] = Base64.getDecoder().decode(fromWeb)
+
+        PrivateProfileDirectory(remote).find("open sesame") shouldBe
+            listOf(PrivateProfileInfo("prof_vault_1", "Vault", isNsfwVault = true, isHidden = true))
+    }
+
+    @Test
+    fun `clearing a profile's cursors leaves other profiles alone`() = runTest {
+        val devA = createDevice("dev-a")
+        listOf("vault_1:web", "vaultX1:web", "web").forEach { devA.syncDb.setPeerCursor(it, 5L, 5L, 5L) }
+
+        devA.syncDb.clearProfilePeerCursors("vault_1")
+
+        devA.syncDb.getAllPeerCursors().map { it.deviceId }.toSet() shouldBe setOf("vaultX1:web", "web")
+        devA.syncDb.close()
+    }
+
+    /** Backs the category repository with a list that inserts add to. */
+    private fun DeviceNode.keepCategories(vararg initial: Category, nextId: Long): MutableList<Category> {
+        val categories = initial.toMutableList()
+        var id = nextId
+        fun add(new: NewCategory) {
+            categories += Category(id = id++, name = new.name, order = categories.size.toLong(), flags = new.flags)
+        }
+        coEvery { categoryRepo.getAll() } answers { categories.toList() }
+        coEvery { categoryRepo.insert(any()) } answers { add(firstArg()) }
+        coEvery { categoryRepo.insertAll(any()) } answers { firstArg<List<NewCategory>>().forEach(::add) }
+        return categories
+    }
+
+    @Test
+    fun `a private category never takes over a Main category with the same name`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val devB = createDevice("dev-b")
+        val manga = Manga.create().copy(
+            id = 700L,
+            source = 123L,
+            url = "/secret/1",
+            title = "Vault Title",
+            favoriteAt = Instant.fromEpochMilliseconds(10_000L),
+        )
+        val privateReading = Category(id = 5L, name = "Reading", order = 0L, flags = 3L)
+        coEvery { devA.categoryRepo.getAll() } returns listOf(privateReading)
+        coEvery { devA.mangaRepo.getFavorites() } returns listOf(manga)
+        coEvery { devA.categoryRepo.getCategoriesByMangaIds(any()) } returns mapOf(700L to listOf(privateReading))
+        devA.engine.syncNow(remote, vaultScope("vault_1", "pass").copy(categoryIds = setOf(5L)))
+
+        val categories = devB.keepCategories(Category(id = 1L, name = "Reading", order = 0L, flags = 0L), nextId = 2L)
+        coEvery { devB.mangaRepo.getMangaByUrlAndSourceId("/secret/1", 123L) } returns manga
+        coEvery { devB.mangaRepo.getFavorites() } returns listOf(manga)
+        coEvery { devB.categoryRepo.getCategoriesByMangaIds(any()) } answers { mapOf(700L to categories.drop(1)) }
+        val claimed = mutableSetOf<Long>()
+        devB.scopeHolder.setProvider { vaultScope("vault_1", "pass").copy(categoryIds = claimed.toSet()) }
+        devB.scopeHolder.setOnCategoriesPulled { _, ids -> claimed += ids }
+
+        devB.engine.syncNow(remote)
+
+        categories.map { it.name } shouldBe listOf("Reading", "Reading 2")
+        claimed shouldBe setOf(2L)
+        coVerify { devB.mangaRepo.setMangaCategories(700L, listOf(2L)) }
+        coVerify { devB.categoryRepo.updateFlags(2L, 3L) }
+        coVerify(exactly = 0) { devB.categoryRepo.updateFlags(1L, any()) }
+
+        // The local name stays on this device.
+        val uploaded = remote.files.entries.single { it.key.startsWith("profiles/vault_1/devices/dev-b/snapshot-") }
+        val ops = DeltaCodec.decodeGzipJsonl(SyncE2eCipher.decrypt("pass", uploaded.value), json)
+        ops.flatMap { listOfNotNull(it.categoryName) + it.categoryNames.orEmpty() }.toSet() shouldBe setOf("Reading")
+
+        // A device read again from the start keeps using the same local category.
+        devB.engine.prepareProfileReturn("vault_1") shouldBe setOf(2L)
+        devB.engine.syncNow(remote)
+        categories.map { it.name } shouldBe listOf("Reading", "Reading 2")
+        claimed shouldBe setOf(2L)
+
+        devA.syncDb.close()
+        devB.syncDb.close()
+    }
+
+    private fun categoryOp(type: SyncOpType, name: String) = SyncOperation(
+        opId = "$type-$name",
+        deviceId = "dev-a",
+        seq = 1L,
+        timestamp = 10_000L,
+        type = type,
+        categoryName = name,
+    )
+
+    private suspend fun InMemoryRemoteStorage.putVaultSnapshot(seq: Long, vararg ops: SyncOperation) {
+        val dir = "profiles/vault_1/devices/dev-a"
+        val snapshot = "snapshot-$seq.jsonl.gz.mse2"
+        val head = DeviceHead(
+            deviceId = "dev-a",
+            deviceName = "Device dev-a",
+            headSeq = seq,
+            snapshotSeq = seq,
+            snapshotFile = snapshot,
+            updatedAt = seq,
+        )
+        val bytes = SyncE2eCipher.encrypt(
+            "pass",
+            DeltaCodec.encodeGzipJsonl(ops.map { it.copy(seq = seq) }, json),
+        )
+        putBytes("$dir/$snapshot", bytes, "application/octet-stream")
+        putBytes(
+            "$dir/head.json",
+            json.encodeToString(DeviceHead.serializer(), head).toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+    }
+
+    @Test
+    fun `deleting a private category elsewhere keeps the Main category with the same name`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        remote.putVaultSnapshot(1L, categoryOp(SyncOpType.CATEGORY_DELETE, "Reading"))
+        val categories = devB.keepCategories(Category(id = 1L, name = "Reading", order = 0L, flags = 0L), nextId = 2L)
+
+        devB.engine.syncNow(remote, vaultScope("vault_1", "pass"))
+
+        categories.map { it.name } shouldBe listOf("Reading")
+        coVerify(exactly = 0) { devB.categoryRepo.delete(any()) }
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `a delete never hits the local name of another private category`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val categories = devB.keepCategories(Category(id = 1L, name = "Reading", order = 0L, flags = 0L), nextId = 2L)
+        val claimed = mutableSetOf<Long>()
+        devB.scopeHolder.setProvider { vaultScope("vault_1", "pass").copy(categoryIds = claimed.toSet()) }
+        devB.scopeHolder.setOnCategoriesPulled { _, ids -> claimed += ids }
+
+        remote.putVaultSnapshot(1L, categoryOp(SyncOpType.CATEGORY_UPSERT, "Reading"))
+        devB.engine.syncNow(remote)
+        remote.putVaultSnapshot(2L, categoryOp(SyncOpType.CATEGORY_DELETE, "Reading 2"))
+        devB.engine.syncNow(remote)
+
+        categories.map { it.name } shouldBe listOf("Reading", "Reading 2")
+        coVerify(exactly = 0) { devB.categoryRepo.delete(any()) }
+
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `a returning profile does not claim a new category that reuses an old name`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+        val categories = devB.keepCategories(nextId = 5L)
+        remote.putVaultSnapshot(1L, categoryOp(SyncOpType.CATEGORY_UPSERT, "Reading"))
+        devB.engine.syncNow(remote, vaultScope("vault_1", "pass"))
+        devB.engine.prepareProfileReturn("vault_1") shouldBe setOf(5L)
+
+        categories.clear()
+        categories += Category(id = 6L, name = "Reading", order = 0L, flags = 0L)
+        devB.engine.prepareProfileReturn("vault_1") shouldBe emptySet()
+
+        // SQLite may also reuse the deleted category's ID.
+        categories[0] = categories[0].copy(id = 5L)
+        devB.recorder.recordCategoryDelete("Reading")
+        devB.engine.prepareProfileReturn("vault_1") shouldBe emptySet()
+
         devB.syncDb.close()
     }
 }

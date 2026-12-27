@@ -112,7 +112,7 @@ class ComposeUiSmokeTest {
         val parsed = parseMarkdown(
             content = """
                 ## v0.21.3-sync.50
-                - 1-tap free GLC ID (500 MB) signup
+                - 1-tap free GL ID (500 MB) signup
                 - Compose UI smoke tests in CI
 
                 ## v0.21.3-sync.49

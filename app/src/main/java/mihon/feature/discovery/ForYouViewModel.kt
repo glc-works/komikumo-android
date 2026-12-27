@@ -115,7 +115,8 @@ class ForYouViewModel(
 
     fun refresh() {
         val profileState = profileManager.state.value
-        if (profileState.activeProfile.isNsfwVault) return
+        val active = profileState.activeProfile
+        if (active.isNsfwVault || active.isHidden) return
         recommendationsService.clearCache()
         loadForProfile(
             profileState = profileState,
@@ -152,7 +153,8 @@ class ForYouViewModel(
         forceRefresh: Boolean,
     ) {
         fetchJob?.cancel()
-        if (profileState.activeProfile.isNsfwVault) {
+        val active = profileState.activeProfile
+        if (active.isNsfwVault || active.isHidden) {
             lastSnapshot = null
             rawTopGenrePicks = emptyList()
             rawSeedShelves = emptyList()

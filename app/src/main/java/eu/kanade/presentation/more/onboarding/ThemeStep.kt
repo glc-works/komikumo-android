@@ -55,7 +55,9 @@ internal class ThemeStep : OnboardingStep {
 
         // FORK -->
         val activeTag = remember {
-            AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag().orEmpty()
+            AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag()
+                ?.takeIf { it.isNotBlank() }
+                ?: java.util.Locale.getDefault().toLanguageTag()
         }
         var selectedLanguage by remember(activeTag) { mutableStateOf(activeTag) }
         // <-- FORK
@@ -93,8 +95,7 @@ internal class ThemeStep : OnboardingStep {
                         items = OnboardingStorageHelper.ONBOARDING_LANGUAGE_OPTIONS,
                         key = { it.tag },
                     ) { option ->
-                        val isSelected = selectedLanguage.equals(option.tag, ignoreCase = true) ||
-                            (option.tag == "id" && selectedLanguage.startsWith("in", ignoreCase = true))
+                        val isSelected = matchesLanguageOption(selectedLanguage, option.tag)
                         FilterChip(
                             selected = isSelected,
                             onClick = {
@@ -132,5 +133,21 @@ internal class ThemeStep : OnboardingStep {
                 onItemClick = { appThemePref.set(it) },
             )
         }
+    }
+}
+
+internal fun matchesLanguageOption(selectedTag: String, optionTag: String): Boolean {
+    val selected = selectedTag.trim().replace('_', '-')
+    val option = optionTag.trim().replace('_', '-')
+    if (selected.isEmpty() || option.isEmpty()) return false
+    if (selected.equals(option, ignoreCase = true)) return true
+
+    val selLower = selected.lowercase()
+    val optLower = option.lowercase()
+    return when (optLower) {
+        "id" -> selLower == "in" || selLower.startsWith("id-") || selLower.startsWith("in-")
+        "zh-cn" -> selLower.startsWith("zh-cn") || selLower.startsWith("zh-hans") || selLower == "zh"
+        "zh-tw" -> selLower.startsWith("zh-tw") || selLower.startsWith("zh-hant") || selLower.startsWith("zh-hk")
+        else -> selLower.startsWith("$optLower-")
     }
 }

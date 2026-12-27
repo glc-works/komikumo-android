@@ -35,73 +35,88 @@ import tachiyomi.presentation.core.components.material.padding
 @Composable
 internal fun AppIconPreferenceWidget(
     value: AppIconPreset,
+    summary: String? = null,
     onItemClick: (AppIconPreset) -> Unit,
 ) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = PrefsHorizontalPadding, vertical = MaterialTheme.padding.small),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(
-            items = AppIconPreset.entries,
-            key = { it.id },
-        ) { preset ->
-            val selected = preset == value
-            val shape = RoundedCornerShape(16.dp)
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { onItemClick(preset) }
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier.size(64.dp),
-                    contentAlignment = Alignment.Center,
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (!summary.isNullOrBlank()) {
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    start = PrefsHorizontalPadding,
+                    end = PrefsHorizontalPadding,
+                    top = MaterialTheme.padding.extraSmall,
+                ),
+            )
+        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = PrefsHorizontalPadding, vertical = MaterialTheme.padding.small),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(
+                items = AppIconPreset.entries,
+                key = { it.id },
+            ) { preset ->
+                val selected = preset == value
+                val shape = RoundedCornerShape(16.dp)
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onItemClick(preset) }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Image(
-                        painter = painterResource(preset.previewRes),
-                        contentDescription = stringResource(preset.labelRes),
-                        modifier = Modifier
-                            .size(60.dp)
-                            .clip(shape)
-                            .then(
-                                if (selected) {
-                                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, shape)
-                                } else {
-                                    Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-                                },
-                            ),
-                    )
-                    if (selected) {
-                        Surface(
+                    Box(
+                        modifier = Modifier.size(64.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(preset.previewRes),
+                            contentDescription = stringResource(preset.labelRes),
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(20.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface,
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
+                                .size(60.dp)
+                                .clip(shape)
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, shape)
+                                    } else {
+                                        Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                                    },
+                                ),
+                        )
+                        if (selected) {
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(20.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface,
+                            ) {
+                                Icon(
+                                    imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
+                    Text(
+                        text = stringResource(preset.labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
                 }
-                Text(
-                    text = stringResource(preset.labelRes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
             }
         }
     }

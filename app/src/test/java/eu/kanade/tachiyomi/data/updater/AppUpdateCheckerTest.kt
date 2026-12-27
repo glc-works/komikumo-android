@@ -336,4 +336,47 @@ class AppUpdateCheckerTest {
             "https://github.com/glc-works/mihon-sync/pull/67\n\n\n" +
             "**Full Changelog**: https://github.com/glc-works/mihon-sync/compare/v0.21.3-sync.39...v0.21.3-sync.40"
     }
+
+    @Test
+    fun `ReleaseServiceImpl standard universal fallback ignores clean and nogms APKs`() {
+        val assets = listOf(
+            tachiyomi.data.release.GitHubAsset(
+                name = "mihon-sync-v0.21.3-sync.62-arm64-v8a.apk",
+                downloadLink = "https://example.com/arm64.apk",
+            ),
+            tachiyomi.data.release.GitHubAsset(
+                name = "mihon-sync-v0.21.3-sync.62-universal.apk",
+                downloadLink = "https://example.com/universal.apk",
+            ),
+            tachiyomi.data.release.GitHubAsset(
+                name = "mihon-sync-v0.21.3-sync.62-nogms_universal.apk",
+                downloadLink = "https://example.com/nogms_universal.apk",
+            ),
+            tachiyomi.data.release.GitHubAsset(
+                name = "mihon-sync-v0.21.3-sync.62-clean_universal.apk",
+                downloadLink = "https://example.com/clean_universal.apk",
+            ),
+        )
+
+        tachiyomi.data.release.ReleaseServiceImpl.resolveDownloadLink(
+            assets = assets,
+            isFoss = false,
+            primaryAbi = "x86_64",
+        ) shouldBe "https://example.com/universal.apk"
+
+        tachiyomi.data.release.ReleaseServiceImpl.resolveDownloadLink(
+            assets = assets,
+            isFoss = false,
+            primaryAbi = "arm64-v8a",
+        ) shouldBe "https://example.com/arm64.apk"
+    }
+
+    @Test
+    fun `AppUpdateResumePolicy fails fast on permanent 4xx HTTP errors but retries 429 and IO drops`() {
+        AppUpdateResumePolicy.isTransientNetworkError(java.io.IOException("HTTP 404")) shouldBe false
+        AppUpdateResumePolicy.isTransientNetworkError(java.io.IOException("HTTP 403")) shouldBe false
+        AppUpdateResumePolicy.isTransientNetworkError(java.io.IOException("HTTP 429")) shouldBe true
+        AppUpdateResumePolicy.isTransientNetworkError(java.io.IOException("HTTP 503")) shouldBe true
+        AppUpdateResumePolicy.isTransientNetworkError(java.io.EOFException("unexpected EOF")) shouldBe true
+    }
 }

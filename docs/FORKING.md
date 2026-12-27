@@ -11,7 +11,7 @@ This guide explains what works out of the box and what you should configure if y
 | Reading, library, trackers, extensions, portable WASM sources | Yes | Nothing |
 | Cloud Sync via **Custom WebDAV** or **Custom S3** | Yes | Nothing |
 | Private Vault (MSE2 end-to-end encryption) | Yes | Nothing |
-| **1-tap Sign in with GLC (`account.glcode.id`)** | Official signed builds only | Register your own free Public (PKCE) OIDC app at <https://account.glcode.id/developer> and set `glc.oidc.clientId` in `local.properties` |
+| **1-tap Sign in with GL ID (`account.glcode.id`)** | Official signed builds only | Register your own free Public (PKCE) OIDC app at <https://account.glcode.id/developer> and set `glc.oidc.clientId` in `local.properties` |
 | **Verified Android App Links** (`https://msync.glcode.id/oauth/callback`) | Official signed builds only | Host your own `/.well-known/assetlinks.json` matching your release keystore SHA-256 and set `glc.oidc.redirectUri`, or use your reverse-DNS custom scheme (`<your.package>:/oauth/callback`) |
 | **Firebase Crashlytics & Analytics** | Official signed builds only | Build with `-PincludeTelemetry=false` (recommended for forks / F-Droid / IzzyOnDroid), or supply your own `app/google-services.json` |
 | **Anonymous Umami Telemetry** | Disabled by default | Leave `umami.endpoint` and `umami.website.id` blank (or point to your own Umami instance) |
@@ -25,8 +25,8 @@ This guide explains what works out of the box and what you should configure if y
 2. **Choose your package ID & signing keystore:**
    - Update `applicationId` in `app/build.gradle.kts` (e.g. `com.example.myreader`) so your fork installs side-by-side with official MSync (`id.glcode.mihonsync`).
    - Create `keystore.properties` (git-ignored) if building signed release APKs.
-3. **Optional — Enable "Sign in with GLC" + Folder-Scoped GLC Drive (`drive.app`):**
-   - Sign in to <https://account.glcode.id/developer> with your free GLC ID.
+3. **Optional — Enable "Sign in with GL ID" + Folder-Scoped GLC Drive (`drive.app`):**
+   - Sign in to <https://account.glcode.id/developer> with your free GL ID.
    - Click **Register a new application** and pick **Public client (PKCE, no secret)**.
    - Add your callback URI:
      - Either reverse-DNS custom scheme: `com.example.myreader:/oauth/callback`

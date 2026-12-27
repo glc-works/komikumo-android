@@ -17,9 +17,9 @@ data class SyncedPortableRepo(
  * plugin repositories without depending directly on `:app`.
  */
 interface PortableRepoSyncBridge {
-    suspend fun listReposForActiveProfile(): List<SyncedPortableRepo>
-    suspend fun onRemoteRepoUpserted(repo: SyncedPortableRepo)
-    suspend fun onRemoteRepoDeleted(indexUrl: String)
+    suspend fun listReposForProfile(profileId: String): List<SyncedPortableRepo>
+    suspend fun onRemoteRepoUpserted(profileId: String, repo: SyncedPortableRepo)
+    suspend fun onRemoteRepoDeleted(profileId: String, indexUrl: String)
 }
 
 @Inject

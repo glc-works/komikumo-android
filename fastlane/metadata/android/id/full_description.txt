@@ -2,7 +2,7 @@ MSync adalah pembaca manga, webtoon, dan komik open-source untuk Android (fork d
 
 Fitur utama:
 • Delta sync per perangkat (< 2 KB gzip) dengan perlindungan anti-zombie dan migrasi sumber atomik.
-• Daftar 1-ketuk GLC ID gratis (@glmail.id + 500 MB Drive/Email) via OIDC PKCE, atau pakai WebDAV (Nextcloud, Koofr, rclone) maupun S3 (Cloudflare R2, Backblaze B2, MinIO, AWS S3).
+• Daftar 1-ketuk GL ID gratis (@glmail.id + 500 MB Drive/Email) via OIDC PKCE, atau pakai WebDAV (Nextcloud, Koofr, rclone) maupun S3 (Cloudflare R2, Backblaze B2, MinIO, AWS S3).
 • Multi-profil & Private Vault terenkripsi E2E (MSE2) dengan isolasi NSFW otomatis.
 • Mendukung plugin Non-APK sandboxed WASM/Aidoku berdampingan dengan ekstensi APK Mihon/Keiyoushi.
 • Pencarian Global pintar (tag kanonik, grup sumber, skor relevansi), Bulk Auto-Track, impor daftar AniList/MAL, deteksi & gabung duplikat pustaka, serta rekomendasi Untuk Anda.

@@ -33,7 +33,7 @@ Read manga, manhwa, manhua, webtoons, and comics across your Android phone, tabl
 
 | Variant | Google / Firebase | Best for |
 | :--- | :--- | :--- |
-| **`standard`** (`arm64-v8a`, `armeabi-v7a`, `universal`) | Optional Crashlytics & Analytics (can be toggled in Settings → Data & storage) | Most Android users who want crash reporting to help improve stability |
+| **`standard`** (`arm64-v8a`, `armeabi-v7a`, `universal`) | Optional Crashlytics, Analytics & an anonymous Umami app-open count (can be turned off in Settings → Security and privacy) | Most Android users who want crash reporting to help improve stability |
 | **`clean`** (`clean_arm64-v8a`, `clean_universal`) | **Zero Firebase / zero telemetry** (keeps Android WebView & system APIs) | Privacy-focused FOSS users who want completely telemetry-free builds |
 | **`nogms`** (`nogms_arm64-v8a`, `nogms_universal`) | **Zero GMS & zero Firebase** | De-Googled devices (GrapheneOS, LineageOS without GApps, HarmonyOS) |
 
@@ -42,7 +42,7 @@ Read manga, manhwa, manhua, webtoons, and comics across your Android phone, tabl
 ### 1. Zero-Server Per-Device Delta Sync (`:sync`)
 - **No sync server required:** each device only writes to its own remote folder (`devices/<device_id>/head.json`, `ops/*.jsonl.gz`, and periodic `snapshot-*.jsonl.gz` compaction) — zero cross-device write races and `< 2 KB` gzipped deltas.
 - **Storage backends:**
-  - **1-tap Free GLC ID (`@glmail.id` + 500 MB Drive/Mail)** via OIDC PKCE (`account.glcode.id`, supports Passkey, multi-mailbox selection, and device token revocation on disconnect — sign up with username & password only, no credit card or external email required)
+  - **1-tap Free GL ID (`@glmail.id` + 500 MB Drive/Mail)** via OIDC PKCE (`account.glcode.id`, supports Passkey, multi-mailbox selection, and device token revocation on disconnect — sign up with username & password only, no credit card or external email required)
   - **Custom WebDAV** (Basic Auth — Nextcloud, Koofr, Box, rclone)
   - **Custom S3-compatible** (AWS SigV4 — works with Cloudflare R2, MinIO, AWS S3, Backblaze B2, etc.)
 - **Encrypted credentials & multi-profile vaults:** tokens, passwords, and secret keys use AndroidKeyStore AES-256-GCM, and optional **MSE2** end-to-end encryption isolates Private Vault profiles completely.
@@ -65,12 +65,12 @@ Read manga, manhwa, manhua, webtoons, and comics across your Android phone, tabl
 ## Quick Setup
 
 1. Install **Komikumo** from <https://msync.glcode.id/> (or via Obtainium).
-2. In Onboarding or **More → GLC Account**, tap **Create free GLC ID (500 MB)** (or **Sign in** if you already have a GLC Account, or choose **WebDAV / S3**).
+2. In Onboarding or **More → GL Account**, tap **Create free GL ID (500 MB)** (or **Sign in** if you already have a GL Account, or choose **WebDAV / S3**).
 3. Sign in with the same account on your tablet or second Android device — library, categories, reading history, and exact page progress sync automatically.
 
 ## Forking & Self-Building
 
-Want to build your own fork or self-signed APK? Custom WebDAV, S3, and Private Vault work with zero configuration. To enable **Sign in with GLC** in your own fork, register a free PKCE app at <https://account.glcode.id/developer> (automatically sandboxed to its own Drive folder via `drive.app`) and copy [`local.properties.example`](local.properties.example) to `local.properties`. See [`docs/FORKING.md`](docs/FORKING.md) for the complete guide.
+Want to build your own fork or self-signed APK? Custom WebDAV, S3, and Private Vault work with zero configuration. To enable **Sign in with GL ID** in your own fork, register a free PKCE app at <https://account.glcode.id/developer> (automatically sandboxed to its own Drive folder via `drive.app`) and copy [`local.properties.example`](local.properties.example) to `local.properties`. See [`docs/FORKING.md`](docs/FORKING.md) for the complete guide.
 
 ## Upstream & Credits
 

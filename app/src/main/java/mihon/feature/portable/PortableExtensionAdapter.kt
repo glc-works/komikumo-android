@@ -109,7 +109,9 @@ object PortableExtensionAdapter {
                 ),
             ),
             apkUrl = pluginUrl,
-            iconUrl = iconUrl,
+            iconUrl = iconUrl.trim()
+                .ifBlank { manifest.iconUrl?.trim().orEmpty() }
+                .ifBlank { fallbackFaviconUrl(manifest.allowedHosts, baseUrl.takeIf { it.isNotBlank() }) },
             store = repo.toExtensionStore(),
         )
     }

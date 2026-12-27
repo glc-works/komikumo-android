@@ -40,6 +40,10 @@ tar -xzf "$ARCHIVE" -C "$TMP_DIR"
 mkdir -p "${JNI_DIR}/arm64-v8a" "${JNI_DIR}/armeabi-v7a"
 cp "${TMP_DIR}/arm64-v8a/libmsync_uniffi.so" "${JNI_DIR}/arm64-v8a/libmsync_uniffi.so"
 cp "${TMP_DIR}/armeabi-v7a/libmsync_uniffi.so" "${JNI_DIR}/armeabi-v7a/libmsync_uniffi.so"
+if [ -f "${TMP_DIR}/x86_64/libmsync_uniffi.so" ]; then
+  mkdir -p "${JNI_DIR}/x86_64"
+  cp "${TMP_DIR}/x86_64/libmsync_uniffi.so" "${JNI_DIR}/x86_64/libmsync_uniffi.so"
+fi
 printf '%s\n' "$EXPECTED_STAMP" > "$STAMP_FILE"
 echo "Verified & installed Rust msync-core ${TAG} Android UniFFI libs:"
 ls -lh "${JNI_DIR}"/*/libmsync_uniffi.so

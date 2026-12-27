@@ -183,7 +183,7 @@ fun AboutScreen() {
             item {
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.label_support_us),
-                    onPreferenceClick = { uriHandler.openUri(Constants.URL_SUPPORT_MSYNC) },
+                    onPreferenceClick = { navigator.push(mihon.core.navigation.SupportUsRoute) },
                 )
             }
 

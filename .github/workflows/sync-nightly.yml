@@ -1,4 +1,4 @@
-name: MSync Nightly
+name: Komikumo Nightly
 on:
   push:
     branches:
@@ -89,6 +89,8 @@ jobs:
           KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           ALIAS: ${{ secrets.ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          UMAMI_ENDPOINT: ${{ vars.UMAMI_ENDPOINT }}
+          UMAMI_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
         run: |
           if [ -f "$RUNNER_TEMP/release.keystore" ]; then
             export MIHON_GITHUB_RELEASE=true
@@ -154,7 +156,7 @@ jobs:
             gh release create update-feed \
               --prerelease \
               --target main \
-              --title "MSync Update Feed" \
+              --title "Komikumo Update Feed" \
               --notes "Static JSON release metadata feed (\`stable.json\` & \`nightly.json\`) for in-app updater and landing page."
           fi
           gh release upload update-feed dist/nightly.json --clobber

@@ -35,6 +35,10 @@ data class ProfileConfig(
     val requiresAuth: Boolean
         get() = authPolicy != ProfileAuthPolicy.NONE
 
+    /** Titles in vault, hidden and locked profiles never go to the community catalog. */
+    val allowsCommunityCatalog: Boolean
+        get() = !isNsfwVault && !isHidden && !requiresAuth
+
     val supportsPin: Boolean
         get() = !pinHash.isNullOrBlank() &&
             (authPolicy == ProfileAuthPolicy.APP_PIN || authPolicy == ProfileAuthPolicy.BIOMETRIC_OR_PIN)

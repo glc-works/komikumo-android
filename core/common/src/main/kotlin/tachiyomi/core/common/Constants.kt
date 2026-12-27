@@ -4,7 +4,7 @@ object Constants {
     const val URL_HELP = "https://komikumo.com/docs"
     const val URL_HELP_UPCOMING = "https://komikumo.com/faq"
     const val URL_WEBSITE = "https://komikumo.com/"
-    const val URL_PRIVACY = "https://komikumo.com/docs#privacy"
+    const val URL_PRIVACY = "https://komikumo.com/privacy"
     const val URL_SUPPORT_MSYNC = "https://komikumo.com/support"
     const val URL_GITHUB_MSYNC = "https://github.com/glc-works/komikumo-android"
     const val URL_UPSTREAM_MIHON = "https://mihon.app/"

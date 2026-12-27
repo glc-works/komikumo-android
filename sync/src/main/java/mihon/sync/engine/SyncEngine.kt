@@ -3,7 +3,9 @@ package mihon.sync.engine
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -11,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -18,6 +21,7 @@ import mihon.data.extension.repository.ExtensionStoreRepositoryImpl
 import mihon.sync.config.SyncPreferences
 import mihon.sync.crypto.E2ePassphraseRequiredException
 import mihon.sync.crypto.SyncE2eCipher
+import mihon.sync.db.FailedPeerFile
 import mihon.sync.db.SyncStateDatabase
 import mihon.sync.engine.SyncEventRecorder.Companion.toMeta
 import mihon.sync.engine.SyncEventRecorder.Companion.toRef
@@ -26,6 +30,8 @@ import mihon.sync.model.DeviceHead
 import mihon.sync.model.OpFileEntry
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
+import mihon.sync.model.TombstoneKind
+import mihon.sync.remote.SyncRemoteException
 import mihon.sync.remote.SyncRemoteStorage
 import mihon.sync.remote.SyncStorageFactory
 import tachiyomi.core.common.util.system.logcat
@@ -34,6 +40,8 @@ import tachiyomi.data.chapter.ChapterRepositoryImpl
 import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.data.track.TrackRepositoryImpl
+import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.NewCategory
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.util.UUID
@@ -44,6 +52,12 @@ data class SyncCycleResult(
     val compacted: Boolean,
     val progressedMangaIds: Set<Long> = emptySet(),
 )
+
+/** Everything readable was synced, but some peer files couldn't be read and will be retried on the next sync. */
+class SyncIncompleteException(
+    message: String,
+    val progressedMangaIds: Set<Long>,
+) : Exception(message)
 
 /**
  * Zero-server per-device delta log sync engine.
@@ -77,14 +91,19 @@ class SyncEngine(
 ) {
     private val syncMutex = Mutex()
 
+    /** What this process already published per profile, so it is sent once per app start and after each change. */
+    private val publishedProfiles = mutableMapOf<String, Any>()
+
     private data class PullResult(
         val appliedOps: Int,
         val cryptoErrors: List<String>,
+        val failedFileCounts: Map<String, Int>,
         val progressedMangaIds: Set<Long> = emptySet(),
     )
 
     suspend fun syncNow(
         storageOverride: SyncRemoteStorage? = null,
+        scopeOverride: SyncProfileScope? = null,
         onProgress: (String) -> Unit = {},
     ): SyncCycleResult =
         withContext(Dispatchers.IO) {
@@ -92,16 +111,19 @@ class SyncEngine(
                 val storage = storageOverride ?: storageFactory.currentStorage()
                     ?: error("Sync storage is not configured")
 
-                val scope = profileScopeHolder.currentScope()
+                val scope = scopeOverride ?: profileScopeHolder.currentScope()
                 if (!scope.isDefault) {
                     eventRecorder.flushPending(notify = false)
                     val pullResult = pullPeers(storage, scope, onProgress)
-                    val refreshedScope = profileScopeHolder.currentScope()
-                    val pushScope = if (refreshedScope.profileId == scope.profileId) refreshedScope else scope
-                    val pushed = pushCustomProfileSnapshot(storage, pushScope, onProgress)
-                    if (pullResult.cryptoErrors.isNotEmpty()) {
-                        throw E2ePassphraseRequiredException(pullResult.cryptoErrors.joinToString("; "))
+                    val pushScope = if (scopeOverride != null) {
+                        scope
+                    } else {
+                        val refreshedScope = profileScopeHolder.currentScope()
+                        if (refreshedScope.profileId == scope.profileId) refreshedScope else scope
                     }
+                    val pushed = pushCustomProfileSnapshot(storage, pushScope, onProgress)
+                    publishProfileInfo(storage, pushScope)
+                    pullResult.throwIfIncomplete()
                     preferences.lastSyncAtMs.set(System.currentTimeMillis())
                     return@withLock SyncCycleResult(
                         pushedOps = pushed,
@@ -117,20 +139,26 @@ class SyncEngine(
                 val needsBootstrap = syncDb.getMeta(SyncStateDatabase.META_BOOTSTRAPPED) != "1"
                 val pullResult = pullPeers(storage, scope, onProgress)
                 if (needsBootstrap) {
-                    val seedScope = scope.copy(
-                        claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
-                    )
+                    val seedScope = if (scopeOverride != null) {
+                        scope
+                    } else {
+                        scope.copy(
+                            claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
+                        )
+                    }
                     seedLocalSnapshotToOutbox(seedScope, onProgress)
                     syncDb.setMeta(SyncStateDatabase.META_BOOTSTRAPPED, "1")
                 }
 
-                val pushScope = scope.copy(
-                    claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
-                )
-                val (pushedOps, compacted) = pushLocalOutbox(storage, pushScope, onProgress)
-                if (pullResult.cryptoErrors.isNotEmpty()) {
-                    throw E2ePassphraseRequiredException(pullResult.cryptoErrors.joinToString("; "))
+                val pushScope = if (scopeOverride != null) {
+                    scope
+                } else {
+                    scope.copy(
+                        claimedCustomCategoryIds = profileScopeHolder.currentScope().claimedCustomCategoryIds,
+                    )
                 }
+                val (pushedOps, compacted) = pushLocalOutbox(storage, pushScope, onProgress)
+                pullResult.throwIfIncomplete()
                 preferences.lastSyncAtMs.set(System.currentTimeMillis())
 
                 SyncCycleResult(
@@ -141,6 +169,39 @@ class SyncEngine(
                 )
             }
         }
+
+    private suspend fun publishProfileInfo(storage: SyncRemoteStorage, scope: SyncProfileScope) {
+        val passphrase = scope.e2ePassphrase?.takeIf { it.isNotEmpty() }
+        if (passphrase == null && scope.e2eDisabledAtMs == null) return
+        val info = PrivateProfileInfo(scope.profileId, scope.displayName, scope.isNsfwVault, scope.isHidden)
+        val state = Triple(storage, passphrase, info)
+        if (publishedProfiles[scope.profileId] == state) return
+        try {
+            val directory = PrivateProfileDirectory(storage)
+            if (passphrase != null) directory.publish(info, passphrase) else directory.remove(scope.profileId)
+            publishedProfiles[scope.profileId] = state
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The library itself did sync. The next sync tries this again.
+            logcat(LogPriority.WARN, e) { "Failed to update private profile info" }
+        }
+    }
+
+    private fun PullResult.throwIfIncomplete() {
+        if (cryptoErrors.isNotEmpty()) {
+            throw E2ePassphraseRequiredException(cryptoErrors.joinToString("; "))
+        }
+        if (failedFileCounts.isNotEmpty()) {
+            val count = failedFileCounts.values.sum()
+            val files = if (count == 1) "1 sync file" else "$count sync files"
+            throw SyncIncompleteException(
+                "Couldn't read $files from ${failedFileCounts.keys.joinToString()}. " +
+                    "Some changes are missing. Will retry on the next sync.",
+                progressedMangaIds,
+            )
+        }
+    }
 
     suspend fun reseedLocalState(onProgress: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
         syncMutex.withLock {
@@ -250,10 +311,20 @@ class SyncEngine(
                         op.categoryName !in currentCategoryNames
                 }
                 SyncOpType.MANGA_MIGRATED -> {
-                    op.manga?.key() in trackedMangaKeys || op.targetManga?.key() in trackedMangaKeys
+                    val oldKey = op.manga?.key()
+                    (oldKey in trackedMangaKeys || op.targetManga?.key() in trackedMangaKeys) &&
+                        oldKey !in currentMangaKeys
                 }
                 SyncOpType.TRACK_DELETE -> {
-                    op.manga?.key() in trackedMangaKeys
+                    val mangaKey = op.manga?.key()
+                    val trackerId = op.trackerId ?: op.track?.trackerId
+                    mangaKey != null &&
+                        mangaKey in trackedMangaKeys &&
+                        positiveOps.none { pos ->
+                            pos.type == SyncOpType.TRACK_UPSERT &&
+                                pos.manga?.key() == mangaKey &&
+                                (trackerId == null || (pos.track?.trackerId ?: pos.trackerId) == trackerId)
+                        }
                 }
                 else -> false
             }
@@ -265,8 +336,9 @@ class SyncEngine(
         val prevSeq = syncDb.getMeta(seqMetaKey)?.toLongOrNull() ?: 0L
         val nextSeq = prevSeq + 1L
 
+        val sharedNames = loadCategoryAliases(scope.profileId).entries.associate { (shared, local) -> local to shared }
         val combinedOps = (positiveOps + removalAndResetOps).mapIndexed { idx, op ->
-            op.copy(seq = idx + 1L)
+            op.renameCategories(sharedNames).copy(seq = idx + 1L)
         }
         val compactedOps = DeltaCodec.compactOperations(combinedOps)
         val contentHash = computeProfileSnapshotHash(compactedOps, passphrase != null)
@@ -484,13 +556,33 @@ class SyncEngine(
             syncDb.setMeta(SyncStateDatabase.META_HEAD_SEQ, endSeq.toString())
             syncDb.markOutboxPushed(endSeq, System.currentTimeMillis())
 
-            val keepSeqs = DeltaCodec.compactOperations(allOps).mapTo(HashSet()) { it.seq }
+            val keepSeqs = if (excludedMangaKeys.isEmpty() && excludedCategoryNames.isEmpty()) {
+                compactedOps.mapTo(HashSet()) { it.seq }
+            } else {
+                DeltaCodec.compactOperations(allOps).mapTo(HashSet()) { it.seq }
+            }
             runCatching { syncDb.pruneSupersededPushedOutbox(endSeq, keepSeqs) }
 
             // Clean up old op batches and previous snapshot after head.json points to the new snapshot.
-            obsoleteOpFiles.forEach { rel -> runCatching { storage.delete("$deviceDir/$rel") } }
-            if (oldSnapshot != null && oldSnapshot != newSnapshotName) {
-                runCatching { storage.delete("$deviceDir/$oldSnapshot") }
+            val toDelete = buildList {
+                obsoleteOpFiles.forEach { rel ->
+                    val clean = rel.trimStart('/')
+                    if (clean.isNotEmpty() && clean != newSnapshotName && clean != "head.json") {
+                        add("$deviceDir/$clean")
+                    }
+                }
+                if (oldSnapshot != null && oldSnapshot != newSnapshotName && oldSnapshot != "head.json") {
+                    add("$deviceDir/$oldSnapshot")
+                }
+            }
+            if (toDelete.isNotEmpty()) {
+                try {
+                    storage.deleteBatch(toDelete)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort remote cleanup; head.json already points to newSnapshotName.
+                }
             }
             return pendingCount to true
         }
@@ -583,12 +675,14 @@ class SyncEngine(
         val peerDirs = storage.listDirectories(devicesRoot).filter { it != ownDeviceId }
         var totalApplied = 0
         val cryptoErrors = mutableListOf<String>()
+        val failedFileCounts = linkedMapOf<String, Int>()
         val progressedMangaIds = linkedSetOf<Long>()
+        val ownCategoryIds = scope.categoryIds.toMutableSet()
 
         val peerHeads = coroutineScope {
             peerDirs.map { peerId ->
                 async {
-                    val headBytes = storage.getBytes("$devicesRoot/$peerId/head.json") ?: return@async null
+                    val headBytes = storage.getPeerFile("$devicesRoot/$peerId/head.json") ?: return@async null
                     val head = runCatching {
                         json.decodeFromString(DeviceHead.serializer(), headBytes.toString(Charsets.UTF_8))
                     }.onFailure { e ->
@@ -605,20 +699,26 @@ class SyncEngine(
 
             val cursor = syncDb.getPeerCursor(cursorKey)
             val lastSeenSeq = cursor?.lastSeq ?: 0L
-            if (head.headSeq <= lastSeenSeq) continue
+            val previousFailures = syncDb.getFailedPeerFiles(cursorKey).associateBy { it.file }
+            if (head.headSeq <= lastSeenSeq && previousFailures.isEmpty()) continue
 
             onProgress("Downloading from ${head.deviceName}…")
             val toApply = mutableListOf<SyncOperation>()
             var effectiveStartSeq = lastSeenSeq
             var hadCryptoFailure = false
             var peerCryptoError: String? = null
+            val failedFiles = mutableListOf<String>()
 
             // If the peer compacted beyond what we've seen, hydrate from its snapshot first.
             val isStalePreDisableEncryptedPeer =
                 !scope.e2eConfigured && scope.e2eDisabledAtMs != null && head.updatedAt <= scope.e2eDisabledAtMs
-            if (head.snapshotFile != null && head.snapshotSeq > lastSeenSeq) {
-                val snapBytes = storage.getBytes("$devicesRoot/$peerId/${head.snapshotFile}")
-                if (snapBytes != null) {
+            if (head.snapshotFile != null &&
+                (head.snapshotSeq > lastSeenSeq || head.snapshotFile in previousFailures)
+            ) {
+                val snapBytes = storage.getPeerFile("$devicesRoot/$peerId/${head.snapshotFile}")
+                if (snapBytes == null) {
+                    failedFiles += head.snapshotFile
+                } else {
                     val decoded = runCatching { decodeWirePayload(snapBytes, head.snapshotFile, scope) }
                         .onFailure { e ->
                             if (e is E2ePassphraseRequiredException && isStalePreDisableEncryptedPeer) {
@@ -633,6 +733,7 @@ class SyncEngine(
                                     "Skipping unreadable snapshot ${head.snapshotFile} for peer $peerId"
                                 }
                             } else {
+                                failedFiles += head.snapshotFile
                                 logcat(LogPriority.WARN, e) {
                                     "Skipping unreadable snapshot ${head.snapshotFile} for peer $peerId"
                                 }
@@ -641,14 +742,19 @@ class SyncEngine(
                         .getOrNull()
                     if (decoded != null) {
                         toApply += decoded
-                        effectiveStartSeq = head.snapshotSeq
+                        effectiveStartSeq = maxOf(lastSeenSeq, head.snapshotSeq)
                     }
                 }
             }
 
             for (entry in head.opFiles.sortedBy { it.startSeq }) {
-                if (entry.endSeq <= effectiveStartSeq) continue
-                val opBytes = storage.getBytes("$devicesRoot/$peerId/${entry.file}") ?: continue
+                val isRetry = entry.file in previousFailures
+                if (entry.endSeq <= effectiveStartSeq && !isRetry) continue
+                val opBytes = storage.getPeerFile("$devicesRoot/$peerId/${entry.file}")
+                if (opBytes == null) {
+                    failedFiles += entry.file
+                    continue
+                }
                 val decoded = runCatching { decodeWirePayload(opBytes, entry.file, scope) }
                     .onFailure { e ->
                         if (e is E2ePassphraseRequiredException && isStalePreDisableEncryptedPeer) {
@@ -661,23 +767,41 @@ class SyncEngine(
                                 "${head.deviceName}: E2E passphrase missing or incorrect for ${scope.displayName}"
                             logcat(LogPriority.WARN, e) { "Skipping unreadable op file ${entry.file} for peer $peerId" }
                         } else {
+                            failedFiles += entry.file
                             logcat(LogPriority.WARN, e) { "Skipping unreadable op file ${entry.file} for peer $peerId" }
                         }
                     }
                     .getOrNull() ?: continue
-                toApply += decoded.filter { it.seq > effectiveStartSeq }
+                toApply += decoded.filter { isRetry || it.seq > effectiveStartSeq }
             }
 
+            var hadApplyFailure = false
             if (toApply.isNotEmpty()) {
+                val protectedCategoryIds = if (scope.isDefault) {
+                    scope.protectedOtherProfileCategoryIds
+                } else {
+                    val renamed = separateCategoriesFromOtherProfiles(scope, toApply, ownCategoryIds)
+                    toApply.clear()
+                    toApply += renamed
+                    foreignCategories(ownCategoryIds).mapTo(HashSet()) { it.id }
+                }
                 val applyResult = applier.applyOperationsWithResult(
                     operations = toApply,
-                    protectedCategoryIds = scope.protectedOtherProfileCategoryIds,
+                    protectedCategoryIds = protectedCategoryIds,
+                    profileId = scope.profileId,
                 ) { done, total ->
                     onProgress("Applying $done / $total changes…")
                 }
                 totalApplied += applyResult.appliedOps
                 progressedMangaIds += applyResult.progressedMangaIds
+                if (applyResult.failedOps > 0) {
+                    hadApplyFailure = true
+                    failedFileCounts.merge(head.deviceName, applyResult.failedOps, Int::plus)
+                }
                 if (!scope.isDefault) {
+                    val foreignNames = categoryRepository.getAll()
+                        .filter { it.id in protectedCategoryIds }
+                        .mapTo(HashSet()) { it.name }
                     val pulledCategoryNames = buildSet {
                         for (op in toApply) {
                             op.categoryName?.takeIf { it.isNotBlank() }?.let(::add)
@@ -685,7 +809,7 @@ class SyncEngine(
                                 if (name.isNotBlank()) add(name)
                             }
                         }
-                    }
+                    } - foreignNames
                     val pulledMangaKeys = buildSet {
                         for (op in toApply) {
                             op.manga?.key()?.let(::add)
@@ -705,26 +829,59 @@ class SyncEngine(
                             .mapTo(HashSet()) { it.id }
                         if (matchedIds.isNotEmpty()) {
                             profileScopeHolder.notifyCategoriesPulled(scope.profileId, matchedIds)
+                            ownCategoryIds += matchedIds
                         }
                     }
+                    fileUncategorizedManga(scope, toApply, ownCategoryIds)
                 }
             }
             if (hadCryptoFailure) {
                 peerCryptoError?.let { cryptoErrors += it }
             } else {
-                syncDb.setPeerCursor(
-                    deviceId = cursorKey,
-                    lastSeq = head.headSeq,
-                    lastHeadUpdatedAt = head.updatedAt,
-                    updatedAt = System.currentTimeMillis(),
-                )
+                val now = System.currentTimeMillis()
+                val retryLater = failedFiles.map { file ->
+                    val previous = previousFailures[file]
+                    FailedPeerFile(file, (previous?.attempts ?: 0) + 1, previous?.firstFailedAtMs ?: now)
+                }.filter { it.attempts < FAILED_FILE_MIN_ATTEMPTS || now - it.firstFailedAtMs < FAILED_FILE_GRACE_MS }
+                if (retryLater.isNotEmpty()) {
+                    failedFileCounts.merge(head.deviceName, retryLater.size, Int::plus)
+                }
+                // Saved before the cursor moves past these files, so an interruption can't lose them.
+                if (retryLater.isNotEmpty() || previousFailures.isNotEmpty()) {
+                    syncDb.setFailedPeerFiles(cursorKey, retryLater)
+                }
+                // Never advance the peer cursor when any op failed to apply locally so it retries next sync.
+                if (!hadApplyFailure) {
+                    syncDb.setPeerCursor(
+                        deviceId = cursorKey,
+                        lastSeq = head.headSeq,
+                        lastHeadUpdatedAt = head.updatedAt,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                }
             }
+        }
+        if (!scope.isDefault) {
+            saveMetaStringSet(ownCategoryIdsKey(scope.profileId), ownCategoryIds.mapTo(HashSet()) { it.toString() })
         }
         return PullResult(
             appliedOps = totalApplied,
             cryptoErrors = cryptoErrors,
+            failedFileCounts = failedFileCounts,
             progressedMangaIds = progressedMangaIds,
         )
+    }
+
+    /**
+     * Returns null when this one file can't be downloaded. Rejected credentials and network failures affect every file,
+     * so they still fail the sync.
+     */
+    private suspend fun SyncRemoteStorage.getPeerFile(path: String): ByteArray? = try {
+        getBytes(path)
+    } catch (e: SyncRemoteException) {
+        if (e.httpStatus == null || e.httpStatus == 401 || e.httpStatus == 403) throw e
+        logcat(LogPriority.WARN, e) { "Failed to download $path" }
+        null
     }
 
     private suspend fun collectScopedSnapshotOps(scope: SyncProfileScope): List<Pair<String, SyncOperation>> {
@@ -772,7 +929,7 @@ class SyncEngine(
         if (preferences.syncPortableRepos.get()) {
             val bridge = portableRepoSyncBridgeHolder.get()
             if (bridge != null) {
-                for (repo in bridge.listReposForActiveProfile()) {
+                for (repo in bridge.listReposForProfile(scope.profileId)) {
                     out += "portable_repo:${repo.indexUrl}" to SyncOperation(
                         opId = UUID.randomUUID().toString(),
                         deviceId = deviceId,
@@ -794,8 +951,13 @@ class SyncEngine(
                 putAll(categoryRepository.getCategoriesByMangaIds(chunk))
             }
         }
+        val inScopeFavorites = favorites.filter { manga ->
+            val catIds = catsByManga[manga.id].orEmpty().map { it.id }
+            scope.isMangaInScope(catIds)
+        }
+        val queriedTrackMangaIds = inScopeFavorites.mapTo(HashSet()) { it.id }
         val tracksByManga = buildMap {
-            for (chunk in favorites.map { it.id }.chunked(SQLITE_IN_CHUNK_SIZE)) {
+            for (chunk in inScopeFavorites.map { it.id }.chunked(SQLITE_IN_CHUNK_SIZE)) {
                 val batch = try {
                     trackRepository.getTracksByMangaIds(chunk)
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -807,10 +969,8 @@ class SyncEngine(
             }
         }
         val trackedMangas = linkedMapOf<Long, tachiyomi.domain.manga.model.Manga>()
-        for (manga in favorites) {
+        for (manga in inScopeFavorites) {
             val mangaCats = catsByManga[manga.id].orEmpty()
-            val catIds = mangaCats.map { it.id }
-            if (!scope.isMangaInScope(catIds)) continue
             trackedMangas[manga.id] = manga
             val ref = manga.toRef()
             val meta = manga.toMeta(tracksByManga[manga.id].orEmpty())
@@ -850,12 +1010,17 @@ class SyncEngine(
         for (chunk in mangaIds.chunked(SQLITE_IN_CHUNK_SIZE)) {
             val chaptersByManga = chapterRepository.getChaptersByMangaIds(chunk)
             val historiesByManga = historyRepository.getHistoryByMangaIds(chunk)
-            val chunkTracks = try {
-                trackRepository.getTracksByMangaIds(chunk)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Throwable) {
+            val missingTrackIds = chunk.filter { it !in queriedTrackMangaIds }
+            val chunkTracks = if (missingTrackIds.isEmpty()) {
                 emptyMap()
+            } else {
+                try {
+                    trackRepository.getTracksByMangaIds(missingTrackIds)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    emptyMap()
+                }
             }
 
             for (mangaId in chunk) {
@@ -942,6 +1107,159 @@ class SyncEngine(
         syncDb.setMeta(metaKey, encoded)
     }
 
+    /**
+     * Profiles own titles through their categories, but other apps can sync a private title without one. Left
+     * uncategorized it would show up in Main and be uploaded unencrypted, so it goes into one of the profile's.
+     */
+    private suspend fun fileUncategorizedManga(
+        scope: SyncProfileScope,
+        pulledOps: List<SyncOperation>,
+        ownCategoryIds: MutableSet<Long>,
+    ) {
+        val favoriteIds = pulledOps.flatMap { listOfNotNull(it.manga, it.targetManga) }
+            .distinctBy { it.key() }
+            .mapNotNull { ref -> mangaRepository.getMangaByUrlAndSourceId(ref.url, ref.source) }
+            .filter { it.favorite }
+            .map { it.id }
+        val uncategorizedIds = favoriteIds.chunked(SQLITE_IN_CHUNK_SIZE).flatMap { chunk ->
+            val categories = categoryRepository.getCategoriesByMangaIds(chunk)
+            chunk.filter { id -> categories[id].orEmpty().all { it.isSystemCategory } }
+        }
+        if (uncategorizedIds.isEmpty()) return
+
+        val categoryId = ownCategoryIds.minOrNull() ?: createProfileCategory(scope).also { ownCategoryIds += it }
+        uncategorizedIds.forEach { mangaRepository.setMangaCategories(it, listOf(categoryId)) }
+    }
+
+    private suspend fun createProfileCategory(scope: SyncProfileScope): Long {
+        val takenNames = categoryRepository.getAll().mapTo(HashSet()) { it.name }
+        return createProfileCategories(scope, listOf(freeCategoryName(scope.displayName, takenNames))).first()
+    }
+
+    /** Claims the new categories right away, so an interrupted sync never leaves them in Main. */
+    private suspend fun createProfileCategories(scope: SyncProfileScope, names: List<String>): Set<Long> =
+        withContext(NonCancellable) {
+            categoryRepository.insertAll(names.map { NewCategory(name = it, flags = 0L) })
+            val ids = categoryRepository.getAll().filter { it.name in names }.mapTo(LinkedHashSet()) { it.id }
+            profileScopeHolder.notifyCategoriesPulled(scope.profileId, ids)
+            ids
+        }
+
+    private fun freeCategoryName(name: String, takenNames: Set<String>): String =
+        generateSequence(1) { it + 1 }
+            .map { if (it == 1) name else "$name $it" }
+            .first { it !in takenNames }
+
+    private suspend fun foreignCategories(ownCategoryIds: Set<Long>): List<Category> =
+        categoryRepository.getAll().filter { !it.isSystemCategory && it.id !in ownCategoryIds }
+
+    /**
+     * Sync names categories, not IDs, so a private "Reading" would take over Main's "Reading" and its titles.
+     * A pulled category whose name another profile uses here gets its own local name instead. The pair is
+     * remembered, and uploads keep the shared name.
+     */
+    private suspend fun separateCategoriesFromOtherProfiles(
+        scope: SyncProfileScope,
+        pulledOps: List<SyncOperation>,
+        ownCategoryIds: MutableSet<Long>,
+    ): List<SyncOperation> {
+        val foreignNames = foreignCategories(ownCategoryIds).mapTo(HashSet()) { it.name }
+        val aliases = loadCategoryAliases(scope.profileId).toMutableMap()
+        val ownNames = categoryRepository.getAll().filter { it.id in ownCategoryIds }.map { it.name }
+        val appliedOpIds = syncDb.getAppliedOpIds(pulledOps.map { it.opId })
+        val newOps = pulledOps.filter { it.opId !in appliedOpIds }
+        val latestUseTsBySharedName = mutableMapOf<String, Long>()
+        for (op in newOps) {
+            val names = when (op.type) {
+                SyncOpType.CATEGORY_UPSERT -> listOfNotNull(op.categoryName)
+                SyncOpType.MANGA_CATEGORIES, SyncOpType.MANGA_MIGRATED -> op.categoryNames.orEmpty()
+                else -> emptyList()
+            }
+            for (n in names) {
+                if (n.isNotBlank()) {
+                    latestUseTsBySharedName[n] = maxOf(latestUseTsBySharedName[n] ?: Long.MIN_VALUE, op.timestamp)
+                }
+            }
+        }
+        val usedNames = latestUseTsBySharedName.keys.toList()
+        // Deletes and renames count too, or they could hit another category's local name.
+        val pulledNames = newOps
+            .flatMap { listOfNotNull(it.categoryName, it.previousCategoryName) + it.categoryNames.orEmpty() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val takenNames = (foreignNames + ownNames + aliases.values + pulledNames).toHashSet()
+        for (name in pulledNames) {
+            val isAliasOfAnother = name !in aliases && name in aliases.values
+            if (!isAliasOfAnother && (aliases[name] ?: name) !in foreignNames) continue
+            aliases[name] = freeCategoryName(name, takenNames).also { takenNames += it }
+        }
+        saveCategoryAliases(scope.profileId, aliases)
+
+        val renamedOps = pulledOps.map { it.renameCategories(aliases) }
+        val renameTargets = renamedOps.filter { it.previousCategoryName != null }.mapTo(HashSet()) { it.categoryName }
+        val deletedInBatch = renamedOps.filter { it.type == SyncOpType.CATEGORY_DELETE }
+            .mapNotNull { op -> op.categoryName?.let { it to op.timestamp } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, tsList) -> tsList.max() }
+        val missingNames = usedNames.mapNotNull { sharedName ->
+            val localName = aliases[sharedName] ?: sharedName
+            val useTs = latestUseTsBySharedName[sharedName] ?: 0L
+            val deletedAt = maxOf(
+                syncDb.getTombstone(localName, TombstoneKind.CATEGORY_DELETED) ?: Long.MIN_VALUE,
+                deletedInBatch[localName] ?: Long.MIN_VALUE,
+            )
+            if (localName !in ownNames && localName !in renameTargets && useTs > deletedAt) {
+                localName
+            } else {
+                null
+            }
+        }
+        if (missingNames.isNotEmpty()) ownCategoryIds += createProfileCategories(scope, missingNames)
+        return renamedOps
+    }
+
+    private fun SyncOperation.renameCategories(names: Map<String, String>): SyncOperation =
+        if (names.isEmpty()) {
+            this
+        } else {
+            copy(
+                categoryName = categoryName?.let { names[it] ?: it },
+                previousCategoryName = previousCategoryName?.let { names[it] ?: it },
+                categoryNames = categoryNames?.map { names[it] ?: it },
+            )
+        }
+
+    /** Shared category name to the name it has on this device. */
+    private suspend fun loadCategoryAliases(profileId: String): Map<String, String> =
+        syncDb.getMeta(categoryAliasesKey(profileId))
+            ?.let { json.decodeFromString(CATEGORY_ALIASES_SERIALIZER, it) }
+            .orEmpty()
+
+    private suspend fun saveCategoryAliases(profileId: String, aliases: Map<String, String>) {
+        if (aliases.isEmpty()) return
+        syncDb.setMeta(categoryAliasesKey(profileId), json.encodeToString(CATEGORY_ALIASES_SERIALIZER, aliases))
+    }
+
+    private fun ownCategoryIdsKey(profileId: String) = "profile:$profileId:category_ids"
+
+    private fun categoryAliasesKey(profileId: String) = "profile:$profileId:category_aliases"
+
+    /**
+     * Call before a profile is added again. Its next sync then reads every device from the start.
+     *
+     * @return the categories it left behind when it was deleted from this device.
+     */
+    suspend fun prepareProfileReturn(profileId: String): Set<Long> = syncMutex.withLock {
+        syncDb.clearProfilePeerCursors(profileId)
+        val knownNames = loadMetaStringSet("profile:$profileId:known_category_names")
+        val ownIds = loadMetaStringSet(ownCategoryIdsKey(profileId))
+        categoryRepository.getAll()
+            .filter { !it.isSystemCategory && it.id.toString() in ownIds && it.name in knownNames }
+            // SQLite can give a deleted category's ID to a new one.
+            .filter { syncDb.getTombstone(it.name, TombstoneKind.CATEGORY_DELETED) == null }
+            .mapTo(HashSet()) { it.id }
+    }
+
     private suspend fun recordPrivateMangaKeys(keys: Set<String>) {
         if (keys.isEmpty()) return
         val existing = loadMetaStringSet(META_PRIVATE_MANGA_KEYS)
@@ -951,10 +1269,16 @@ class SyncEngine(
     }
 
     companion object {
+        private val CATEGORY_ALIASES_SERIALIZER = MapSerializer(String.serializer(), String.serializer())
         const val COMPACTION_FILE_THRESHOLD = 40
         const val COMPACTION_OPS_THRESHOLD = 1_000
         const val SQLITE_IN_CHUNK_SIZE = 500
         const val OUTBOX_BATCH_SIZE = 500
+
+        // A file that stays unreadable for at least this long and this many syncs is skipped, so one bad file can't
+        // fail sync forever. The peer's next snapshot still carries the skipped changes.
+        const val FAILED_FILE_GRACE_MS = 24L * 60L * 60L * 1_000L
+        const val FAILED_FILE_MIN_ATTEMPTS = 5
         private const val SEED_TX_BATCH_SIZE = 1_000
         private const val META_PRIVATE_MANGA_KEYS = "profiles:known_private_manga_keys"
         private const val CONTENT_TYPE_JSON = "application/json; charset=utf-8"

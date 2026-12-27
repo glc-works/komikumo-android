@@ -81,6 +81,15 @@ object AppUpdateResumePolicy {
 
     fun isTransientNetworkError(error: Throwable): Boolean {
         if (error is CancellationException) return false
+        val msg = error.message.orEmpty()
+        // Fail fast on permanent client HTTP errors (400, 401, 403, 404, 410, etc.); keep 429 retryable.
+        val httpMatch = Regex("""\bHTTP\s+(\d{3})\b""").find(msg)
+        if (httpMatch != null) {
+            val code = httpMatch.groupValues[1].toIntOrNull()
+            if (code != null && code in 400..499 && code != 429) {
+                return false
+            }
+        }
         return error is EOFException ||
             error is SocketTimeoutException ||
             error is InterruptedIOException ||
@@ -135,6 +144,9 @@ class AppUpdateDownloader(
 
     private var downloadJob: Job? = null
 
+    @Volatile
+    private var downloadGeneration: Long = 0L
+
     val apkFile: File
         get() = File(context.externalCacheDir ?: context.cacheDir, "update.apk")
 
@@ -149,6 +161,7 @@ class AppUpdateDownloader(
         if (downloadJob?.isActive == true && current.downloadLink == downloadLink) return
         if (current.stage == Stage.Downloaded && current.downloadLink == downloadLink && apkFile.exists()) return
 
+        val generation = ++downloadGeneration
         downloadJob?.cancel()
         downloadJob = scope.launch {
             _state.value = DownloadState(
@@ -162,6 +175,7 @@ class AppUpdateDownloader(
 
             try {
                 withContext(Dispatchers.IO) { downloadApkWithResume(versionName, downloadLink) }
+                if (downloadGeneration != generation) return@launch
                 _state.update {
                     it.copy(
                         progress = 100,
@@ -171,10 +185,14 @@ class AppUpdateDownloader(
                 }
                 postReadyNotification(versionName)
             } catch (e: CancellationException) {
-                clearPartFiles()
-                context.cancelNotification(Notifications.ID_APP_UPDATER)
+                // Only clean up if this job wasn't superseded by a newer startDownload() call.
+                if (downloadGeneration == generation) {
+                    clearPartFiles()
+                    context.cancelNotification(Notifications.ID_APP_UPDATER)
+                }
                 throw e
             } catch (e: Exception) {
+                if (downloadGeneration != generation) return@launch
                 logcat(LogPriority.ERROR, e) { "App update download failed" }
                 TelemetryConfig.recordException(e)
                 // Keep partFile for transient drops so manual Retry can resume via Range.

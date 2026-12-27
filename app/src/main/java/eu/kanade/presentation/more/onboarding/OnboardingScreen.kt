@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -43,22 +44,31 @@ fun OnboardingScreen(
     val slideDistance = rememberSlideDistance()
 
     // FORK -->
-    // Casual-first 2-step onboarding: storage is auto-provisioned silently in the background,
+    // Casual-first 3-step onboarding: storage is auto-provisioned silently in the background,
     // while custom SAF folder, WebDAV/S3, and optional permissions stay folded under Advanced setup.
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
     val steps = remember {
         listOf(
             ThemeStep(),
+            CatalogConsentStep(),
             GuidesStep(onRestoreBackup = onRestoreBackup),
         )
     }
     val stepTitleResIds = remember {
         listOf(
             ForkR.string.onboarding_step_theme,
+            ForkR.string.onboarding_step_normalize,
             ForkR.string.onboarding_step_get_started,
         )
     }
     val isLastStep = currentStep == steps.lastIndex
+    val isConsentStep = steps[currentStep] is CatalogConsentStep
+    var finishAfterConsent by rememberSaveable { mutableStateOf(false) }
+
+    val answerConsent: (Boolean) -> Unit = { accepted ->
+        context.appGraph.syncPreferences.communityCatalogEnabled.set(accepted)
+        if (finishAfterConsent) onComplete() else currentStep++
+    }
 
     val ensureAutomaticStorage: () -> Unit = {
         OnboardingStorageHelper.provisionDefaultAppStorage(
@@ -67,9 +77,16 @@ fun OnboardingScreen(
             force = false,
         )
     }
+    // Quick start skips the last step, never the question.
+    val quickStart: () -> Unit = {
+        ensureAutomaticStorage()
+        finishAfterConsent = true
+        currentStep = steps.indexOfFirst { it is CatalogConsentStep }
+    }
     // <-- FORK
 
     BackHandler(enabled = currentStep != 0) {
+        finishAfterConsent = false
         currentStep--
     }
 
@@ -77,35 +94,34 @@ fun OnboardingScreen(
         icon = MaterialSymbols.Rounded.RocketLaunch,
         headingText = stringResource(MR.strings.onboarding_heading),
         subtitleText = stringResource(MR.strings.onboarding_description),
-        acceptText = stringResource(
-            if (isLastStep) {
-                MR.strings.onboarding_action_finish
-            } else {
-                MR.strings.onboarding_action_next
-            },
-        ),
+        acceptText = when {
+            isConsentStep -> androidStringResource(ForkR.string.onboarding_normalize_yes)
+            isLastStep -> stringResource(MR.strings.onboarding_action_finish)
+            else -> stringResource(MR.strings.onboarding_action_next)
+        },
         canAccept = steps[currentStep].isComplete,
         onAcceptClick = {
             steps[currentStep].onBeforeNext(context)
             ensureAutomaticStorage()
-            if (isLastStep) {
-                onComplete()
-            } else {
-                currentStep++
+            when {
+                isConsentStep -> answerConsent(true)
+                isLastStep -> onComplete()
+                else -> currentStep++
             }
         },
-        rejectText = if (currentStep == 0) {
-            androidStringResource(ForkR.string.onboarding_action_quick_start)
-        } else {
-            androidStringResource(ForkR.string.onboarding_action_back)
-        },
-        onRejectClick = if (currentStep == 0) {
-            {
-                ensureAutomaticStorage()
-                onComplete()
+        rejectText = androidStringResource(
+            when {
+                isConsentStep -> ForkR.string.onboarding_normalize_no
+                currentStep == 0 -> ForkR.string.onboarding_action_quick_start
+                else -> ForkR.string.onboarding_action_back
+            },
+        ),
+        onRejectClick = {
+            when {
+                isConsentStep -> answerConsent(false)
+                currentStep == 0 -> quickStart()
+                else -> currentStep--
             }
-        } else {
-            { currentStep-- }
         },
     ) {
         // FORK -->

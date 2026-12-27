@@ -226,7 +226,8 @@ class MangaViewModel(
             .distinctUntilChanged(),
         downloadCache.changes.pausedWhileUnsubscribed(),
         downloadManager.queueState.pausedWhileUnsubscribed(),
-    ) { (manga, chapters), _, _ ->
+        sourceManager.sources.distinctUntilChanged(),
+    ) { (manga, chapters), _, _, _ ->
         val source = sourceManager.getOrStub(manga.source)
         MangaAndChapters(
             manga = manga,

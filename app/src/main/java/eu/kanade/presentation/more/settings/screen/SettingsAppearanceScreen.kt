@@ -46,15 +46,17 @@ data object SettingsAppearanceScreen : SearchableSettings {
 
         return listOf(
             getThemeGroup(uiPreferences = uiPreferences),
-            getAppIconGroup(),
+            getAppIconGroup(uiPreferences = uiPreferences),
             getDisplayGroup(uiPreferences = uiPreferences),
         )
     }
 
     @Composable
-    private fun getAppIconGroup(): Preference.PreferenceGroup {
+    private fun getAppIconGroup(
+        uiPreferences: UiPreferences,
+    ): Preference.PreferenceGroup {
         val context = LocalContext.current
-        var activeIcon by remember { mutableStateOf(AppIconSwitcher.currentPreset(context)) }
+        var activeIcon by remember(context) { mutableStateOf(AppIconSwitcher.currentPreset(context)) }
 
         return Preference.PreferenceGroup(
             title = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.pref_app_icon),
@@ -64,12 +66,21 @@ data object SettingsAppearanceScreen : SearchableSettings {
                 ) {
                     AppIconPreferenceWidget(
                         value = activeIcon,
+                        summary = androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.pref_app_icon_summary,
+                        ),
                         onItemClick = { preset ->
-                            if (preset != activeIcon && AppIconSwitcher.applyPreset(context, preset)) {
+                            if (preset == activeIcon) return@AppIconPreferenceWidget
+                            if (AppIconSwitcher.applyPreset(context, preset)) {
                                 activeIcon = preset
+                                uiPreferences.appIconPreset.set(preset.id)
                                 val label = context.getString(preset.labelRes)
                                 context.toast(
                                     context.getString(mihon.i18n.fork.R.string.pref_app_icon_applied, label),
+                                )
+                            } else {
+                                context.toast(
+                                    context.getString(mihon.i18n.fork.R.string.pref_app_icon_failed),
                                 )
                             }
                         },
