@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -68,40 +69,50 @@ class AidokuHttpSource(
         }
     }
 
-    private fun bridge(): OkHttpAidokuBridge = OkHttpAidokuBridge(client)
+    private suspend fun <T> callPlugin(block: (OkHttpAidokuBridge) -> T): T {
+        val bridge = OkHttpAidokuBridge(client)
+        return bridge.cancellable { block(bridge) }
+    }
 
     override suspend fun getPopularManga(page: Int): MangasPage = withContext(Dispatchers.IO) {
         ensureAllowed()
-        val result = RustCoreBridge.aidokuSearch(
-            aixBase64 = loadAixBase64(),
-            query = null,
-            page = page,
-            allowNsfw = allowNsfwProvider(),
-            http = bridge(),
-        )
+        val result = callPlugin { bridge ->
+            RustCoreBridge.aidokuSearch(
+                aixBase64 = loadAixBase64(),
+                query = null,
+                page = page,
+                allowNsfw = allowNsfwProvider(),
+                http = bridge,
+            )
+        }
         result.toMangasPage()
     }
 
     override suspend fun getLatestUpdates(page: Int): MangasPage = withContext(Dispatchers.IO) {
         ensureAllowed()
         val result = runCatching {
-            RustCoreBridge.aidokuSearch(
-                aixBase64 = loadAixBase64(),
-                query = null,
-                page = page,
-                listingId = "Latest",
-                allowNsfw = allowNsfwProvider(),
-                http = bridge(),
-            )
+            callPlugin { bridge ->
+                RustCoreBridge.aidokuSearch(
+                    aixBase64 = loadAixBase64(),
+                    query = null,
+                    page = page,
+                    listingId = "Latest",
+                    allowNsfw = allowNsfwProvider(),
+                    http = bridge,
+                )
+            }
         }.getOrElse {
-            RustCoreBridge.aidokuSearch(
-                aixBase64 = loadAixBase64(),
-                query = null,
-                page = page,
-                listingId = "latest",
-                allowNsfw = allowNsfwProvider(),
-                http = bridge(),
-            )
+            if (it is CancellationException) throw it
+            callPlugin { bridge ->
+                RustCoreBridge.aidokuSearch(
+                    aixBase64 = loadAixBase64(),
+                    query = null,
+                    page = page,
+                    listingId = "latest",
+                    allowNsfw = allowNsfwProvider(),
+                    http = bridge,
+                )
+            }
         }
         result.toMangasPage()
     }
@@ -109,13 +120,15 @@ class AidokuHttpSource(
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage =
         withContext(Dispatchers.IO) {
             ensureAllowed()
-            val result = RustCoreBridge.aidokuSearch(
-                aixBase64 = loadAixBase64(),
-                query = query.ifBlank { null },
-                page = page,
-                allowNsfw = allowNsfwProvider(),
-                http = bridge(),
-            )
+            val result = callPlugin { bridge ->
+                RustCoreBridge.aidokuSearch(
+                    aixBase64 = loadAixBase64(),
+                    query = query.ifBlank { null },
+                    page = page,
+                    allowNsfw = allowNsfwProvider(),
+                    http = bridge,
+                )
+            }
             result.toMangasPage()
         }
 
@@ -126,14 +139,16 @@ class AidokuHttpSource(
         fetchChapters: Boolean,
     ): SMangaUpdate = withContext(Dispatchers.IO) {
         ensureAllowed()
-        val update = RustCoreBridge.aidokuMangaUpdate(
-            aixBase64 = loadAixBase64(),
-            mangaKey = manga.url,
-            needsDetails = fetchDetails,
-            needsChapters = fetchChapters,
-            allowNsfw = allowNsfwProvider(),
-            http = bridge(),
-        )
+        val update = callPlugin { bridge ->
+            RustCoreBridge.aidokuMangaUpdate(
+                aixBase64 = loadAixBase64(),
+                mangaKey = manga.url,
+                needsDetails = fetchDetails,
+                needsChapters = fetchChapters,
+                allowNsfw = allowNsfwProvider(),
+                http = bridge,
+            )
+        }
         val updatedManga = if (fetchDetails) {
             SManga.create().apply {
                 url = update.manga.key.ifBlank { manga.url }
@@ -173,13 +188,15 @@ class AidokuHttpSource(
     override suspend fun getPageList(chapter: SChapter): List<Page> = withContext(Dispatchers.IO) {
         ensureAllowed()
         val (mangaKey, chapterKey) = decodeChapterRef(chapter.url)
-        val result = RustCoreBridge.aidokuPageList(
-            aixBase64 = loadAixBase64(),
-            mangaKey = mangaKey,
-            chapterKey = chapterKey,
-            allowNsfw = allowNsfwProvider(),
-            http = bridge(),
-        )
+        val result = callPlugin { bridge ->
+            RustCoreBridge.aidokuPageList(
+                aixBase64 = loadAixBase64(),
+                mangaKey = mangaKey,
+                chapterKey = chapterKey,
+                allowNsfw = allowNsfwProvider(),
+                http = bridge,
+            )
+        }
         if (pageImageHeaders.size > 512) {
             pageImageHeaders.clear()
         }
