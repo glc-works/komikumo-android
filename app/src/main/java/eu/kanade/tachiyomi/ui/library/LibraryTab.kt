@@ -218,14 +218,36 @@ fun LibraryTab() {
                 }
                 val syncCoordinator = remember(context) { context.appGraph.syncCoordinator }
                 val syncPreferences = remember(context) { context.appGraph.syncPreferences }
+                val profileManager = remember(context) { context.appGraph.profileManager }
                 val sourceManager = remember(context) { context.appGraph.sourceManager }
                 val syncStatus by syncCoordinator.status.collectAsStateWithLifecycle()
                 val syncWifiOnly by syncPreferences.syncWifiOnly.changes().collectAsStateWithLifecycle(
                     syncPreferences.syncWifiOnly.get(),
                 )
+                val profileState by profileManager.state.collectAsStateWithLifecycle()
+                val activeProfileId = profileState.activeProfile.profileId
+                val dismissedMissingPref = remember(syncPreferences, activeProfileId) {
+                    syncPreferences.dismissedSourceAssistantFingerprint(activeProfileId)
+                }
+                val dismissedMissingFlow = remember(dismissedMissingPref) { dismissedMissingPref.changes() }
+                val dismissedMissingFingerprint by dismissedMissingFlow.collectAsStateWithLifecycle(
+                    dismissedMissingPref.get(),
+                )
                 val installedSources by sourceManager.sources.collectAsStateWithLifecycle(emptyList())
                 val extensionManager = remember(context) { context.appGraph.extensionManager }
                 val availableExtensions by extensionManager.availableExtensionsFlow.collectAsStateWithLifecycle()
+                val notLoadedExtensions by extensionManager.notLoadedExtensionsFlow.collectAsStateWithLifecycle(
+                    emptyList(),
+                )
+                val untrustedExtensions = remember(notLoadedExtensions) {
+                    if (!eu.kanade.tachiyomi.BuildConfig.ALLOW_APK_EXTENSIONS) {
+                        emptyList()
+                    } else {
+                        notLoadedExtensions.filter {
+                            it.reason is eu.kanade.tachiyomi.extension.model.Extension.NotLoaded.Reason.Untrusted
+                        }
+                    }
+                }
                 // The store listings know the names of sources that were never installed here
                 val sourceNamesById by androidx.compose.runtime.produceState<Map<Long, String>>(
                     initialValue = emptyMap(),
@@ -238,7 +260,6 @@ fun LibraryTab() {
                         .associateWith { sourceManager.getOrStub(it).name }
                 }
                 var dismissedBannerKind by remember { mutableStateOf<mihon.feature.sync.LibrarySyncBannerKind?>(null) }
-                var dismissedMissingFingerprint by remember { mutableStateOf<String?>(null) }
                 var showSourceAssistantSheet by remember { mutableStateOf(false) }
                 val installMissingViewModel = if (eu.kanade.tachiyomi.BuildConfig.ALLOW_APK_EXTENSIONS) {
                     metroViewModel<mihon.feature.extension.InstallMissingExtensionsViewModel>()
@@ -326,8 +347,9 @@ fun LibraryTab() {
                             mihon.feature.library.SourceAssistantBanner(
                                 report = missingSourcesReport,
                                 canInstallExtensions = installMissingViewModel != null,
+                                untrustedExtensionCount = untrustedExtensions.size,
                                 onOpenAssistant = { showSourceAssistantSheet = true },
-                                onDismiss = { dismissedMissingFingerprint = missingSourcesReport.fingerprint },
+                                onDismiss = { dismissedMissingPref.set(missingSourcesReport.fingerprint) },
                             )
                         }
                     },
@@ -342,6 +364,14 @@ fun LibraryTab() {
                             navigator.push(MigrationConfigRoute(mangaIds))
                         },
                         onInstallMissing = installMissingViewModel?.let { it::start },
+                        untrustedExtensionNames = untrustedExtensions.map { it.name },
+                        onTrustUntrustedExtensions = if (untrustedExtensions.isNotEmpty()) {
+                            {
+                                untrustedExtensions.forEach { extensionManager.trust(it) }
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
                 installMissingViewModel?.let { mihon.feature.extension.InstallMissingExtensionsSheet(it) }

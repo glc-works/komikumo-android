@@ -97,6 +97,7 @@ fun SourceAssistantBanner(
     onOpenAssistant: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    untrustedExtensionCount: Int = 0,
 ) {
     if (report.totalMissingManga <= 0) return
 
@@ -136,14 +137,20 @@ fun SourceAssistantBanner(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(
-                        if (canInstallExtensions) {
-                            ForkR.string.source_assistant_banner_subtitle_install
-                        } else {
-                            ForkR.string.source_assistant_banner_subtitle
-                        },
-                        report.groups.size,
-                    ),
+                    text = when {
+                        canInstallExtensions && untrustedExtensionCount > 0 -> stringResource(
+                            ForkR.string.source_assistant_banner_subtitle_trust,
+                            untrustedExtensionCount,
+                        )
+                        canInstallExtensions -> stringResource(
+                            ForkR.string.source_assistant_banner_subtitle_install,
+                            report.groups.size,
+                        )
+                        else -> stringResource(
+                            ForkR.string.source_assistant_banner_subtitle,
+                            report.groups.size,
+                        )
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.86f),
                     maxLines = 2,
@@ -174,6 +181,8 @@ fun SourceAssistantSheet(
     onOpenRepos: () -> Unit,
     onMigrateMangaIds: (List<Long>) -> Unit,
     onInstallMissing: (() -> Unit)? = null,
+    untrustedExtensionNames: List<String> = emptyList(),
+    onTrustUntrustedExtensions: (() -> Unit)? = null,
 ) {
     AdaptiveSheet(onDismissRequest = onDismiss) {
         Column(
@@ -263,15 +272,51 @@ fun SourceAssistantSheet(
 
             HorizontalDivider()
 
-            if (onInstallMissing != null) {
+            if (untrustedExtensionNames.isNotEmpty() && onTrustUntrustedExtensions != null) {
+                val preview = untrustedExtensionNames.take(4).joinToString(", ") +
+                    if (untrustedExtensionNames.size > 4) " +${untrustedExtensionNames.size - 4}" else ""
+                Text(
+                    text = stringResource(ForkR.string.source_assistant_untrusted_notice, preview),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Button(
                     onClick = {
                         onDismiss()
-                        onInstallMissing()
+                        onTrustUntrustedExtensions()
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(text = stringResource(ForkR.string.install_missing_action))
+                    Text(
+                        text = stringResource(
+                            ForkR.string.source_assistant_trust_action,
+                            untrustedExtensionNames.size,
+                        ),
+                    )
+                }
+            }
+
+            if (onInstallMissing != null) {
+                if (untrustedExtensionNames.isNotEmpty() && onTrustUntrustedExtensions != null) {
+                    FilledTonalButton(
+                        onClick = {
+                            onDismiss()
+                            onInstallMissing()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(ForkR.string.install_missing_action))
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onInstallMissing()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(ForkR.string.install_missing_action))
+                    }
                 }
             }
 

@@ -106,6 +106,28 @@ class ComposeUiSmokeTest {
     }
 
     @Test
+    fun sourceAssistantBannerHighlightsUntrustedInstalledExtensions() {
+        composeRule.setContent {
+            MaterialTheme {
+                SourceAssistantBanner(
+                    report = MissingSourcesReport(
+                        groups = listOf(MissingSourceGroup(1L, "Asura Scans", listOf(1L, 2L), listOf("Title"))),
+                        totalMissingManga = 2,
+                    ),
+                    canInstallExtensions = true,
+                    untrustedExtensionCount = 3,
+                    onOpenAssistant = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("3 installed extension(s) just need to be trusted in this app.")
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun moreAccountSyncCardRendersFreeSignupAndSignInActions() {
         var signedIn = false
         var signedUp = false

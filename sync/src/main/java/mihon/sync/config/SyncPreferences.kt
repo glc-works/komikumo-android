@@ -85,6 +85,9 @@ class SyncPreferences(
     fun needsCommunityCatalogAnswer(): Boolean =
         !communityCatalogEnabled.isSet() && legacyCommunityCatalogEnabled.get()
 
+    fun dismissedSourceAssistantFingerprint(profileId: String): tachiyomi.core.common.preference.Preference<String> =
+        preferenceStore.getString("sync_source_assistant_dismissed_fp_$profileId", "")
+
     companion object {
         const val COMMUNITY_CATALOG_CONSENT_KEY = "sync_community_catalog_consent"
         val DEFAULT_PREFIX: String = mihon.sync.BuildConfig.GLC_REMOTE_PREFIX

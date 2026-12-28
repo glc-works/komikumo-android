@@ -727,10 +727,13 @@
     <string name="source_assistant_banner_title">%1$d judul sync butuh sumber</string>
     <string name="source_assistant_banner_subtitle">%1$d sumber belum terpasang di perangkat ini. Pasang repo atau migrasi judul.</string>
     <string name="source_assistant_banner_subtitle_install">%1$d sumber belum aktif di aplikasi ini. Pasang ekstensinya supaya judulnya normal lagi.</string>
+    <string name="source_assistant_banner_subtitle_trust">%1$d ekstensi sudah terpasang di perangkat, tinggal dipercaya di aplikasi ini.</string>
     <string name="source_assistant_open_action">Atur sumber</string>
     <string name="source_assistant_sheet_title">Asisten Sumber</string>
     <string name="source_assistant_sheet_subtitle">Judul pustaka ini berasal dari sumber yang belum terpasang di perangkat ini.</string>
     <string name="source_assistant_sheet_subtitle_install">Ekstensi untuk judul-judul ini belum aktif di aplikasi ini. Pasang dulu, dan judulnya langsung normal lagi. Migrasi memindahkan judul ke sumber lain, juga di perangkat lain yang ikut sinkron.</string>
+    <string name="source_assistant_untrusted_notice">Sudah terpasang di perangkat, menunggu dipercaya di aplikasi ini: %1$s</string>
+    <string name="source_assistant_trust_action">Percayai %1$d ekstensi terpasang</string>
     <string name="source_assistant_group_meta">%1$d judul · Sumber #%2$d</string>
     <string name="source_assistant_add_repo_action">Tambah / Kelola Repo</string>
     <string name="source_assistant_migrate_all_action">Smart Migrate Semua (%1$d)</string>
