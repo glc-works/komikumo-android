@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -34,6 +35,7 @@ import mihon.feature.common.MsyncDesignTokens
 import mihon.feature.extension.InstallMissingExtensionsViewModel.Item
 import mihon.feature.extension.InstallMissingExtensionsViewModel.Report
 import mihon.feature.extension.InstallMissingExtensionsViewModel.State
+import mihon.icons.materialsymbols.rounded.Close
 import tachiyomi.i18n.MR
 import mihon.i18n.fork.R as ForkR
 import tachiyomi.presentation.core.i18n.stringResource as mokoStringResource
@@ -43,6 +45,7 @@ fun InstallMissingExtensionsBanner(
     count: Int,
     onInstall: () -> Unit,
     modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier
@@ -56,11 +59,30 @@ fun InstallMissingExtensionsBanner(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = stringResource(ForkR.string.install_missing_banner_title, count),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(ForkR.string.install_missing_banner_title, count),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onDismiss != null) {
+                    androidx.compose.material3.IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        androidx.compose.material3.Icon(
+                            imageVector = mihon.icons.materialsymbols.MaterialSymbols.Rounded.Close,
+                            contentDescription = stringResource(ForkR.string.dead_source_alert_clear_action),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
             Text(
                 text = stringResource(ForkR.string.install_missing_banner_subtitle),
                 style = MaterialTheme.typography.bodySmall,

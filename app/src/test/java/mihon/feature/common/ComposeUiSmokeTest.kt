@@ -128,6 +128,26 @@ class ComposeUiSmokeTest {
     }
 
     @Test
+    fun installMissingExtensionsBannerSupportsInstallAndDismiss() {
+        var installed = false
+        var dismissed = false
+        composeRule.setContent {
+            MaterialTheme {
+                mihon.feature.extension.InstallMissingExtensionsBanner(
+                    count = 2,
+                    onInstall = { installed = true },
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Install all missing").performClick()
+        assertTrue(installed)
+        composeRule.onNodeWithContentDescription("Dismiss").performClick()
+        assertTrue(dismissed)
+    }
+
+    @Test
     fun moreAccountSyncCardRendersFreeSignupAndSignInActions() {
         var signedIn = false
         var signedUp = false

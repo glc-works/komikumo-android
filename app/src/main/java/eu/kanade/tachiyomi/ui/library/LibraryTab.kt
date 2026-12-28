@@ -233,6 +233,13 @@ fun LibraryTab() {
                 val dismissedMissingFingerprint by dismissedMissingFlow.collectAsStateWithLifecycle(
                     dismissedMissingPref.get(),
                 )
+                val dismissedPeerExtPref = remember(syncPreferences, activeProfileId) {
+                    syncPreferences.dismissedPeerExtensionsFingerprint(activeProfileId)
+                }
+                val dismissedPeerExtFlow = remember(dismissedPeerExtPref) { dismissedPeerExtPref.changes() }
+                val dismissedPeerExtFingerprint by dismissedPeerExtFlow.collectAsStateWithLifecycle(
+                    dismissedPeerExtPref.get(),
+                )
                 val installedSources by sourceManager.sources.collectAsStateWithLifecycle(emptyList())
                 val extensionManager = remember(context) { context.appGraph.extensionManager }
                 val availableExtensions by extensionManager.availableExtensionsFlow.collectAsStateWithLifecycle()
@@ -266,6 +273,16 @@ fun LibraryTab() {
                 } else {
                     null
                 }
+                val peerMissingCount = installMissingViewModel
+                    ?.missingCount
+                    ?.collectAsStateWithLifecycle()
+                    ?.value
+                    ?: 0
+                val peerMissingFingerprint = installMissingViewModel
+                    ?.missingFingerprint
+                    ?.collectAsStateWithLifecycle()
+                    ?.value
+                    .orEmpty()
 
                 val syncBanner = remember(syncStatus, syncWifiOnly) {
                     mihon.feature.sync.computeLibrarySyncBannerState(
@@ -350,6 +367,16 @@ fun LibraryTab() {
                                 untrustedExtensionCount = untrustedExtensions.size,
                                 onOpenAssistant = { showSourceAssistantSheet = true },
                                 onDismiss = { dismissedMissingPref.set(missingSourcesReport.fingerprint) },
+                            )
+                        } else if (
+                            peerMissingCount > 0 &&
+                            peerMissingFingerprint.isNotEmpty() &&
+                            dismissedPeerExtFingerprint != peerMissingFingerprint
+                        ) {
+                            mihon.feature.extension.InstallMissingExtensionsBanner(
+                                count = peerMissingCount,
+                                onInstall = { installMissingViewModel?.start() },
+                                onDismiss = { dismissedPeerExtPref.set(peerMissingFingerprint) },
                             )
                         }
                     },

@@ -74,9 +74,18 @@ class InstallMissingExtensionsViewModel(
     val state: StateFlow<State>
         field = MutableStateFlow<State>(State.Closed)
 
-    val missingCount: StateFlow<Int> = planFor(extensionManager.availableExtensionsFlow)
-        .map { it.toInstall.size }
+    private val missingToInstallPkgs: StateFlow<List<String>> = planFor(extensionManager.availableExtensionsFlow)
+        .map { plan -> plan.toInstall.map { it.pkgName }.sorted() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), emptyList())
+
+    val missingCount: StateFlow<Int> = missingToInstallPkgs
+        .map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), 0)
+
+    val missingFingerprint: StateFlow<String> = missingToInstallPkgs
+        .map { it.joinToString(",") }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), "")
 
     private var job: Job? = null
 
