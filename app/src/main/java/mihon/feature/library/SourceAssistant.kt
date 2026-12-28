@@ -3,6 +3,7 @@ package mihon.feature.library
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -92,6 +93,7 @@ fun analyzeMissingLibrarySources(
 @Composable
 fun SourceAssistantBanner(
     report: MissingSourcesReport,
+    canInstallExtensions: Boolean,
     onOpenAssistant: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -135,7 +137,11 @@ fun SourceAssistantBanner(
                 )
                 Text(
                     text = stringResource(
-                        ForkR.string.source_assistant_banner_subtitle,
+                        if (canInstallExtensions) {
+                            ForkR.string.source_assistant_banner_subtitle_install
+                        } else {
+                            ForkR.string.source_assistant_banner_subtitle
+                        },
                         report.groups.size,
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -182,7 +188,13 @@ fun SourceAssistantSheet(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = stringResource(ForkR.string.source_assistant_sheet_subtitle),
+                text = stringResource(
+                    if (onInstallMissing != null) {
+                        ForkR.string.source_assistant_sheet_subtitle_install
+                    } else {
+                        ForkR.string.source_assistant_sheet_subtitle
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -280,24 +292,38 @@ fun SourceAssistantSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Button(
+                MigrateAllButton(
+                    count = report.totalMissingManga,
+                    isMainAction = onInstallMissing == null,
                     onClick = {
                         onDismiss()
                         onMigrateMangaIds(report.allMissingMangaIds)
                     },
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = stringResource(
-                            ForkR.string.source_assistant_migrate_all_action,
-                            report.totalMissingManga,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
             }
             Spacer(modifier = Modifier.height(4.dp))
         }
+    }
+}
+
+@Composable
+private fun MigrateAllButton(
+    count: Int,
+    isMainAction: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label: @Composable RowScope.() -> Unit = {
+        Text(
+            text = stringResource(ForkR.string.source_assistant_migrate_all_action, count),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (isMainAction) {
+        Button(onClick = onClick, modifier = modifier, content = label)
+    } else {
+        OutlinedButton(onClick = onClick, modifier = modifier, content = label)
     }
 }

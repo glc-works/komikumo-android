@@ -96,9 +96,10 @@ class AndroidSourceManager(
     }
 
     override suspend fun getOrStub(sourceKey: Long): Source {
-        return sourcesMap()[sourceKey] ?: stubSourcesMap.getOrPut(sourceKey) {
-            createStubSource(sourceKey)
-        }
+        return sourcesMap()[sourceKey]
+            ?: stubSourcesMap[sourceKey]
+            // Without a name it isn't kept, as the store listings that know it may still be loading
+            ?: createStubSource(sourceKey).also { if (it.name.isNotBlank()) stubSourcesMap[sourceKey] = it }
     }
 
     override suspend fun getAll(): List<Source> {

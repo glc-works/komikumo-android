@@ -224,11 +224,18 @@ fun LibraryTab() {
                     syncPreferences.syncWifiOnly.get(),
                 )
                 val installedSources by sourceManager.sources.collectAsStateWithLifecycle(emptyList())
-                val stubNamesById by androidx.compose.runtime.produceState<Map<Long, String>>(
+                val extensionManager = remember(context) { context.appGraph.extensionManager }
+                val availableExtensions by extensionManager.availableExtensionsFlow.collectAsStateWithLifecycle()
+                // The store listings know the names of sources that were never installed here
+                val sourceNamesById by androidx.compose.runtime.produceState<Map<Long, String>>(
                     initialValue = emptyMap(),
                     key1 = installedSources,
+                    key2 = availableExtensions,
+                    key3 = state.libraryData,
                 ) {
-                    value = sourceManager.getStubSources().associate { it.id to it.name }
+                    value = state.libraryData.favorites
+                        .mapTo(HashSet()) { it.libraryManga.manga.source }
+                        .associateWith { sourceManager.getOrStub(it).name }
                 }
                 var dismissedBannerKind by remember { mutableStateOf<mihon.feature.sync.LibrarySyncBannerKind?>(null) }
                 var dismissedMissingFingerprint by remember { mutableStateOf<String?>(null) }
@@ -250,7 +257,7 @@ fun LibraryTab() {
                     if (syncBanner == null) dismissedBannerKind = null
                 }
 
-                val missingSourcesReport = remember(state.libraryData, installedSources, stubNamesById) {
+                val missingSourcesReport = remember(state.libraryData, installedSources, sourceNamesById) {
                     if (installedSources.isEmpty()) {
                         mihon.feature.library.MissingSourcesReport(emptyList(), 0)
                     } else {
@@ -259,7 +266,7 @@ fun LibraryTab() {
                         mihon.feature.library.analyzeMissingLibrarySources(
                             libraryManga = allLibraryManga,
                             isSourceInstalled = { sourceId -> sourceId in installedIds },
-                            resolveSourceName = { sourceId -> stubNamesById[sourceId].orEmpty() },
+                            resolveSourceName = { sourceId -> sourceNamesById[sourceId].orEmpty() },
                         )
                     }
                 }
@@ -318,6 +325,7 @@ fun LibraryTab() {
                         ) {
                             mihon.feature.library.SourceAssistantBanner(
                                 report = missingSourcesReport,
+                                canInstallExtensions = installMissingViewModel != null,
                                 onOpenAssistant = { showSourceAssistantSheet = true },
                                 onDismiss = { dismissedMissingFingerprint = missingSourcesReport.fingerprint },
                             )
