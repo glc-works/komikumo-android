@@ -1,5 +1,6 @@
 package mihon.feature.migration.config
 
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +57,7 @@ import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.toast
+import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +66,10 @@ import kotlinx.coroutines.launch
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MigrateSearchRoute
 import mihon.core.navigation.MigrationListRoute
+import mihon.feature.migration.background.MigrationQueue
+import mihon.feature.migration.background.MigrationSearch
+import mihon.feature.migration.background.MigrationWorker
+import mihon.feature.profile.ProfileManager
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
 import mihon.icons.materialsymbols.rounded.Close
@@ -91,6 +98,7 @@ import mihon.i18n.fork.R as ForkR
 fun MigrationConfigScreen(mangaIds: List<Long>) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
+    val scope = rememberCoroutineScope()
 
     val viewModel = metroViewModel<MigrationConfigViewModel>()
     val state by viewModel.state.collectAsState()
@@ -100,16 +108,14 @@ fun MigrationConfigScreen(mangaIds: List<Long>) {
 
     fun continueMigration(openSheet: Boolean, extraSearchQuery: String?) {
         val mangaId = mangaIds.singleOrNull()
-        if (mangaId == null && openSheet) {
-            migrationSheetOpen = true
-            return
+        when {
+            mangaId != null -> navigator.replace(MigrateSearchRoute(mangaId))
+            openSheet -> migrationSheetOpen = true
+            else -> scope.launch {
+                viewModel.startMigration(mangaIds, extraSearchQuery)
+                navigator.replace(MigrationListRoute)
+            }
         }
-        val route = if (mangaId == null) {
-            MigrationListRoute(mangaIds, extraSearchQuery)
-        } else {
-            MigrateSearchRoute(mangaId)
-        }
-        navigator.replace(route)
     }
 
     if (state.isLoading) {
@@ -413,8 +419,11 @@ private fun SourceItem(
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class MigrationConfigViewModel(
+    private val context: Context,
     val sourcePreferences: SourcePreferences,
     private val sourceManager: SourceManager,
+    private val migrationQueue: MigrationQueue,
+    private val profileManager: ProfileManager,
 ) : ViewModel() {
 
     val state: StateFlow<MigrationConfigViewModel.State>
@@ -442,6 +451,22 @@ class MigrationConfigViewModel(
             state.copy(sources = updatedSources.sortedWith(sourcesComparator(includedSources)))
         }
         saveSources()
+    }
+
+    suspend fun startMigration(mangaIds: List<Long>, extraSearchQuery: String?) {
+        migrationQueue.add(
+            mangaIds = mangaIds,
+            profileId = profileManager.state.value.activeProfileId,
+            search = MigrationSearch(
+                sourceIds = sourcePreferences.migrationSources.get(),
+                extraQuery = extraSearchQuery,
+                deepSearch = sourcePreferences.migrationDeepSearchMode.get(),
+                prioritizeByChapters = sourcePreferences.migrationPrioritizeByChapters.get(),
+                hideUnmatched = sourcePreferences.migrationHideUnmatched.get(),
+                hideWithoutUpdates = sourcePreferences.migrationHideWithoutUpdates.get(),
+            ),
+        )
+        MigrationWorker.start(context.workManager)
     }
 
     private suspend fun initSources() {

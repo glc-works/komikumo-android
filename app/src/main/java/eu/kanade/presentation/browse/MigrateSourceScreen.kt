@@ -61,6 +61,7 @@ fun MigrateSourceScreen(
     onToggleSortingDirection: () -> Unit,
     onToggleSortingMode: () -> Unit,
     onOpenApkToPortable: (() -> Unit)? = null,
+    onOpenMigration: () -> Unit,
 ) {
     val context = LocalContext.current
     when {
@@ -84,6 +85,8 @@ fun MigrateSourceScreen(
                 sortingDirection = state.sortingDirection,
                 onToggleSortingDirection = onToggleSortingDirection,
                 onOpenApkToPortable = onOpenApkToPortable,
+                migratingCount = state.migratingCount,
+                onOpenMigration = onOpenMigration,
             )
     }
 }
@@ -100,56 +103,32 @@ private fun MigrateSourceList(
     sortingDirection: SetMigrateSorting.Direction,
     onToggleSortingDirection: () -> Unit,
     onOpenApkToPortable: (() -> Unit)? = null,
+    migratingCount: Int,
+    onOpenMigration: () -> Unit,
 ) {
     ScrollbarLazyColumn(
         contentPadding = contentPadding + topSmallPaddingValues,
     ) {
+        if (migratingCount > 0) {
+            item(key = "migration_banner") {
+                MigrateBanner(
+                    title = androidx.compose.ui.res.stringResource(ForkR.string.migration_banner_title),
+                    subtitle = androidx.compose.ui.res.stringResource(
+                        ForkR.string.migration_banner_subtitle,
+                        migratingCount,
+                    ),
+                    onClick = onOpenMigration,
+                )
+            }
+        }
+
         if (onOpenApkToPortable != null) {
             item(key = "apk_to_portable_banner") {
-                Surface(
-                    shape = mihon.feature.common.MsyncDesignTokens.CardShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding,
-                            vertical = 8.dp,
-                        )
-                        .clip(mihon.feature.common.MsyncDesignTokens.CardShape)
-                        .clickable(onClick = onOpenApkToPortable),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = androidx.compose.ui.res.stringResource(ForkR.string.apk_to_portable_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                            Text(
-                                text = androidx.compose.ui.res.stringResource(
-                                    ForkR.string.apk_to_portable_banner_subtitle,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
-                            )
-                        }
-                        Icon(
-                            imageVector = MaterialSymbols.AutoMirroredRounded.ArrowForward,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
+                MigrateBanner(
+                    title = androidx.compose.ui.res.stringResource(ForkR.string.apk_to_portable_title),
+                    subtitle = androidx.compose.ui.res.stringResource(ForkR.string.apk_to_portable_banner_subtitle),
+                    onClick = onOpenApkToPortable,
+                )
             }
         }
 
@@ -204,6 +183,52 @@ private fun MigrateSourceList(
                 onClickItem = { onClickItem(source) },
                 onMigrateAll = onMigrateAll?.let { cb -> { cb(source) } },
                 onLongClickItem = { onLongClickItem(source) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MigrateBanner(title: String, subtitle: String, onClick: () -> Unit) {
+    Surface(
+        shape = mihon.feature.common.MsyncDesignTokens.CardShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding,
+                vertical = 8.dp,
+            )
+            .clip(mihon.feature.common.MsyncDesignTokens.CardShape)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                )
+            }
+            Icon(
+                imageVector = MaterialSymbols.AutoMirroredRounded.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     }

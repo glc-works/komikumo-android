@@ -141,6 +141,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     @Inject
     private lateinit var catalogContributionBridge: mihon.feature.social.CatalogContributionBridge
 
+    @Inject
+    private lateinit var migrationResumer: mihon.feature.migration.background.MigrationResumer
+
     // Eagerly initialized so PortableRepoSyncBridge is registered before background SyncWorker runs.
     @Inject
     private lateinit var portablePluginManager: mihon.feature.portable.PortablePluginManager
@@ -274,6 +277,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             .launchIn(scope)
         cloudTrackerBridge.start()
         catalogContributionBridge.start()
+        migrationResumer.start()
         // <-- FORK
     }
 
