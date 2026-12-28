@@ -3,6 +3,8 @@ package mihon.feature.migration.background
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -23,16 +25,19 @@ import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.feature.library.UpdateErrorClassifier
 import mihon.feature.library.UpdateFailureCategory
+import mihon.feature.migration.ApkToPortableMigrationPlanner
 import mihon.feature.migration.SmartMigrationRanker
 import mihon.feature.migration.background.MigrationSourceGate.Answer
 import mihon.feature.migration.background.MigrationSourceGate.OfflineException
 import mihon.feature.migration.list.search.SmartSourceSearchEngine
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
 import tachiyomi.domain.chapter.model.ChapterSummary
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.domain.source.service.SourceManager
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
@@ -189,9 +194,11 @@ class MigrationRunner(
             if (found <= latestChapter || found < furthest) answers += searchAll(others)
             SearchResult(answers.bestMatch(), incomplete = answers.any { it.incomplete })
         } else {
+            val behind = SmartMigrationRanker.reportedSourceIds(sourceIds, availability - useful.toSet())
+            val sameSite = sameSiteSourceIds(manga.source, sourceIds) - behind.toSet()
             var incomplete = false
             var match: Match? = null
-            for (sourceId in reported + others) {
+            for (sourceId in (sameSite + reported + others).distinct()) {
                 val answer = searchSource(manga, sourceId, search.deepSearch, engine, gate)
                 incomplete = incomplete || answer.incomplete
                 match = answer.match ?: continue
@@ -201,6 +208,21 @@ class MigrationRunner(
         }
         result.match?.let { fetchMissingCover(it.target.mangaId, gate) }
         return result
+    }
+
+    /**
+     * Those of [sourceIds] that are the site of [sourceId] too, such as the plugin of a site whose extension is gone.
+     */
+    private suspend fun sameSiteSourceIds(sourceId: Long, sourceIds: List<Long>): List<Long> {
+        if (sourceIds.size < 2) return emptyList()
+        val source = sourceManager.getOrStub(sourceId)
+        val name = ApkToPortableMigrationPlanner.normalizeExactKey(source.name)
+        if (name.isEmpty()) return emptyList()
+        return sourceIds.filter { id ->
+            val other = sourceManager.get(id)?.takeIf { id != sourceId } ?: return@filter false
+            other.legacyLang == source.legacyLang &&
+                ApkToPortableMigrationPlanner.normalizeExactKey(other.name) == name
+        }
     }
 
     private fun List<SearchResult>.bestMatch(): Match? =
@@ -214,7 +236,7 @@ class MigrationRunner(
         gate: MigrationSourceGate,
     ): SearchResult {
         val source = sourceManager.get(sourceId) ?: return SearchResult(match = null)
-        val answer = gate.query(sourceId) {
+        val answer = gate.query(sourceId, site = source.site()) {
             withTimeout(SOURCE_TIMEOUT) {
                 val found = if (deepSearch) {
                     engine.deepSearch(source, manga.title)
@@ -254,7 +276,7 @@ class MigrationRunner(
     }
 
     private suspend fun fetchChapters(target: Manga, gate: MigrationSourceGate): Answer<Unit> {
-        return gate.query(target.source) {
+        return gate.query(target.source, site = siteOf(target.source)) {
             updateMangaFromRemote(target, fetchChapters = true).getOrThrow()
             Unit
         }
@@ -264,13 +286,18 @@ class MigrationRunner(
         val target = getManga.await(mangaId) ?: return
         if (target.thumbnailUrl != null) return
         // The match shouldn't have to wait for its cover
-        gate.query(target.source, canWait = false) {
+        gate.query(target.source, site = siteOf(target.source), canWait = false) {
             withTimeout(SOURCE_TIMEOUT) {
                 updateMangaFromRemote(target, fetchDetails = true, manualFetch = true).getOrThrow()
             }
             Unit
         }
     }
+
+    private suspend fun siteOf(sourceId: Long): Any = sourceManager.get(sourceId)?.site() ?: sourceId
+
+    /** Sources for several languages often share one server. */
+    private fun Source.site(): Any = (this as? HttpSource)?.baseUrl?.toHttpUrlOrNull()?.host ?: id
 
     private suspend fun Manga.toMatch(chaptersFetched: Boolean) = Match(
         target = MigrationTarget(
@@ -372,7 +399,8 @@ class MigrationRunner(
     private class SearchResult(val match: Match?, val incomplete: Boolean = false)
 
     companion object {
-        private const val SEARCH_CONCURRENCY = 3
+        // More than a site gets at the same time, which the gate sees to, so titles waiting for one leave others busy
+        private const val SEARCH_CONCURRENCY = 6
         private const val SOURCE_CONCURRENCY = 5
         private val SOURCE_TIMEOUT = 12.seconds
         private val CHAPTERS_MAX_AGE = 1.hours

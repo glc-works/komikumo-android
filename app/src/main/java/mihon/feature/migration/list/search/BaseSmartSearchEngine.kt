@@ -38,32 +38,37 @@ abstract class BaseSmartSearchEngine<T>(
         queries: List<String>,
         calculateDistance: (T) -> Double,
     ): T? {
-        val eligibleManga = supervisorScope {
-            queries.map { query ->
-                async(Dispatchers.IO) {
-                    val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
-                        "$query $extraSearchParams"
-                    } else {
-                        query
-                    }
-
-                    val candidates = searchAction(builtQuery)
-                    candidates
-                        .map {
-                            val distance = if (queries.size > 1 || candidates.size > 1) {
-                                calculateDistance(it)
-                            } else {
-                                1.0
-                            }
-                            SearchEntry(it, distance)
-                        }
-                        .filter { it.distance >= eligibleThreshold }
-                }
+        suspend fun search(query: String): List<SearchEntry<T>> {
+            val builtQuery = if (!extraSearchParams.isNullOrBlank()) {
+                "$query $extraSearchParams"
+            } else {
+                query
             }
+
+            val candidates = searchAction(builtQuery)
+            return candidates
+                .map {
+                    val distance = if (queries.size > 1 || candidates.size > 1) {
+                        calculateDistance(it)
+                    } else {
+                        1.0
+                    }
+                    SearchEntry(it, distance)
+                }
+                .filter { it.distance >= eligibleThreshold }
+        }
+
+        val first = queries.firstOrNull()?.let { search(it) }.orEmpty()
+        // The other queries can't find anything closer than an exact match, and each is a request to the source
+        first.find { it.distance >= 1.0 }?.let { return it.entry }
+
+        val others = supervisorScope {
+            queries.drop(1)
+                .map { query -> async(Dispatchers.IO) { search(query) } }
                 .flatMap { it.await() }
         }
 
-        return eligibleManga.maxByOrNull { it.distance }?.entry
+        return (first + others).maxByOrNull { it.distance }?.entry
     }
 
     private fun cleanDeepSearchTitle(title: String): String {
