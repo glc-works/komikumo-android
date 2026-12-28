@@ -23,6 +23,7 @@ import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.feature.library.UpdateErrorClassifier
 import mihon.feature.library.UpdateFailureCategory
+import mihon.feature.migration.SmartMigrationRanker
 import mihon.feature.migration.background.MigrationSourceGate.Answer
 import mihon.feature.migration.background.MigrationSourceGate.OfflineException
 import mihon.feature.migration.list.search.SmartSourceSearchEngine
@@ -52,6 +53,7 @@ class MigrationRunner(
     private val getChapterSummaryByMangaId: GetChapterSummaryByMangaId,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
     private val migrateManga: MigrateMangaUseCase,
+    private val catalog: MigrationCatalog,
 ) {
     // Outlives a run, as a cancelled one still finishes the title it's migrating
     private val claimedMangaIds = MutableStateFlow<Set<Long>>(emptySet())
@@ -64,11 +66,12 @@ class MigrationRunner(
      * @throws OfflineException if the network is gone, with the titles it was needed for still in the queue.
      */
     suspend fun run(gate: MigrationSourceGate = MigrationSourceGate()) = coroutineScope {
+        val catalogRun = catalog.Run()
         repeat(SEARCH_CONCURRENCY) {
             launch {
                 processEach({ session, _, claimed ->
                     session.entries.find { it.state == MigrationEntry.State.SEARCHING && it.mangaId !in claimed }
-                }) { search(it.mangaId, gate) }
+                }) { search(it.mangaId, gate, catalogRun) }
             }
         }
         launch {
@@ -100,7 +103,7 @@ class MigrationRunner(
         }
     }
 
-    private suspend fun search(mangaId: Long, gate: MigrationSourceGate) {
+    private suspend fun search(mangaId: Long, gate: MigrationSourceGate, catalogRun: MigrationCatalog.Run) {
         val session = queue.current()
         val entry = session[mangaId]?.takeIf { it.state == MigrationEntry.State.SEARCHING } ?: return
         val search = session.searches.getValue(entry.searchId)
@@ -118,7 +121,7 @@ class MigrationRunner(
                 if (entry.pickedMangaId != null) {
                     fetchPicked(entry.pickedMangaId, gate)
                 } else {
-                    findMatch(manga, search, gate).also { hide = shouldHide(mangaId, it, search) }
+                    findMatch(manga, search, gate, catalogRun).also { hide = shouldHide(mangaId, it, search) }
                 }
             } catch (e: OfflineException) {
                 throw e
@@ -154,24 +157,41 @@ class MigrationRunner(
         return (match.chapters.latestChapterNumber ?: 0.0) <= (latestChapter ?: 0.0)
     }
 
-    private suspend fun findMatch(manga: Manga, search: MigrationSearch, gate: MigrationSourceGate): SearchResult {
+    private suspend fun findMatch(
+        manga: Manga,
+        search: MigrationSearch,
+        gate: MigrationSourceGate,
+        catalogRun: MigrationCatalog.Run,
+    ): SearchResult {
         val engine = SmartSourceSearchEngine(search.extraQuery)
         val sourceIds = search.sourceIds.filter { sourceManager.get(it) != null }
+        val availability = if (sourceIds.size > 1) catalogRun.availability(manga) else emptyList()
+        val latestChapter = getChapterSummaryByMangaId.await(manga.id).latestChapterNumber ?: 0.0
+        // One that is behind the title isn't worth asking before those the user put first
+        val useful = availability.filter {
+            val reportedChapter = it.latestChapter ?: 0.0
+            if (search.hideWithoutUpdates) reportedChapter > latestChapter else reportedChapter >= latestChapter
+        }
+        val reported = SmartMigrationRanker.reportedSourceIds(sourceIds, useful, excludeSourceId = manga.source)
+        val others = sourceIds - reported.toSet()
+
         val result = if (search.prioritizeByChapters) {
             val semaphore = Semaphore(SOURCE_CONCURRENCY)
-            val answers = coroutineScope {
-                sourceIds
+            suspend fun searchAll(ids: List<Long>) = coroutineScope {
+                ids
                     .map { async { semaphore.withPermit { searchSource(manga, it, search.deepSearch, engine, gate) } } }
                     .awaitAll()
             }
-            SearchResult(
-                match = answers.mapNotNull { it.match }.maxByOrNull { it.chapters.latestChapterNumber ?: 0.0 },
-                incomplete = answers.any { it.incomplete },
-            )
+            var answers = searchAll(reported)
+            val found = answers.bestMatch()?.chapters?.latestChapterNumber ?: 0.0
+            val furthest = availability.maxOfOrNull { it.latestChapter ?: 0.0 } ?: 0.0
+            // Otherwise another source may be further ahead than the catalog knows
+            if (found <= latestChapter || found < furthest) answers += searchAll(others)
+            SearchResult(answers.bestMatch(), incomplete = answers.any { it.incomplete })
         } else {
             var incomplete = false
             var match: Match? = null
-            for (sourceId in sourceIds) {
+            for (sourceId in reported + others) {
                 val answer = searchSource(manga, sourceId, search.deepSearch, engine, gate)
                 incomplete = incomplete || answer.incomplete
                 match = answer.match ?: continue
@@ -182,6 +202,9 @@ class MigrationRunner(
         result.match?.let { fetchMissingCover(it.target.mangaId, gate) }
         return result
     }
+
+    private fun List<SearchResult>.bestMatch(): Match? =
+        mapNotNull { it.match }.maxByOrNull { it.chapters.latestChapterNumber ?: 0.0 }
 
     private suspend fun searchSource(
         manga: Manga,
