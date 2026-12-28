@@ -846,6 +846,27 @@
     <string name="app_icon_kumo">Kumo</string>
     <string name="app_icon_bookworm">Bookworm</string>
     <string name="app_icon_night">Night</string>
+    <string name="install_missing_title">Pasang ekstensi yang kurang</string>
+    <string name="install_missing_action">Pasang semua yang kurang</string>
+    <string name="install_missing_banner_title">Ekstensi yang belum ada di sini: %1$d</string>
+    <string name="install_missing_banner_subtitle">Dipakai di pustaka kamu atau terpasang di aplikasi lain yang ikut sinkron.</string>
+    <string name="install_missing_checking">Membaca repo kamu dan mengecek apa yang kurang…</string>
+    <string name="install_missing_permission">Android perlu izin kamu sebelum aplikasi ini bisa memasang ekstensi. Izinkan di pengaturan, lalu kembali ke sini.</string>
+    <string name="install_missing_permission_action">Buka pengaturan</string>
+    <string name="install_missing_progress">%1$d dari %2$d selesai. Kalau Android meminta konfirmasi, setujui pemasangannya.</string>
+    <string name="install_missing_summary">%1$d dari %2$d terpasang.</string>
+    <string name="install_missing_nothing">Tidak ada yang perlu dipasang.</string>
+    <string name="install_missing_failed">Gagal mengecek ekstensi yang kurang.</string>
+    <string name="install_missing_stop_action">Berhenti</string>
+    <string name="install_missing_status_skipped">Tidak dipasang</string>
+    <string name="install_missing_status_failed">Gagal</string>
+    <string name="install_missing_inactive">Terpasang tapi belum aktif. Buka di daftar ekstensi untuk melihat alasannya: %1$s</string>
+    <string name="install_missing_unavailable">Tidak ada di repo mana pun yang bisa dibaca: %1$s</string>
+    <string name="install_missing_hidden">Dilewati oleh setelan peringatan konten kamu: %1$d</string>
+    <string name="install_missing_unreadable_repos">Repo yang tidak bisa dibaca: %1$s</string>
+    <string name="install_missing_skip_action">Lewati yang ini</string>
+    <string name="install_missing_none_installable">Belum ada ekstensi yang kurang yang bisa dipasang sekarang.</string>
+    <string name="install_missing_outdated">Perlu diperbarui dulu. Perbarui di daftar ekstensi: %1$s</string>
     <string name="pref_app_icon_failed">Gagal mengubah ikon aplikasi di perangkat ini</string>
     <string name="community_action_failed">Gagal menyimpan perubahan. Periksa koneksi lalu coba lagi.</string>
 </resources>

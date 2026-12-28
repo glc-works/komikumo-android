@@ -233,6 +233,11 @@ fun LibraryTab() {
                 var dismissedBannerKind by remember { mutableStateOf<mihon.feature.sync.LibrarySyncBannerKind?>(null) }
                 var dismissedMissingFingerprint by remember { mutableStateOf<String?>(null) }
                 var showSourceAssistantSheet by remember { mutableStateOf(false) }
+                val installMissingViewModel = if (eu.kanade.tachiyomi.BuildConfig.ALLOW_APK_EXTENSIONS) {
+                    metroViewModel<mihon.feature.extension.InstallMissingExtensionsViewModel>()
+                } else {
+                    null
+                }
 
                 val syncBanner = remember(syncStatus, syncWifiOnly) {
                     mihon.feature.sync.computeLibrarySyncBannerState(
@@ -328,8 +333,10 @@ fun LibraryTab() {
                         onMigrateMangaIds = { mangaIds ->
                             navigator.push(MigrationConfigRoute(mangaIds))
                         },
+                        onInstallMissing = installMissingViewModel?.let { it::start },
                     )
                 }
+                installMissingViewModel?.let { mihon.feature.extension.InstallMissingExtensionsSheet(it) }
             }
         }
     }

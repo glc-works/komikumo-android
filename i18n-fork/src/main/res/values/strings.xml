@@ -847,6 +847,27 @@
     <string name="app_icon_kumo">Kumo</string>
     <string name="app_icon_bookworm">Bookworm</string>
     <string name="app_icon_night">Night</string>
+    <string name="install_missing_title">Install missing extensions</string>
+    <string name="install_missing_action">Install all missing</string>
+    <string name="install_missing_banner_title">Extensions missing here: %1$d</string>
+    <string name="install_missing_banner_subtitle">Used by your library or installed on your other synced apps.</string>
+    <string name="install_missing_checking">Reading your repos and checking what is missing…</string>
+    <string name="install_missing_permission">Android needs your permission before this app can install extensions. Allow it in settings, then come back here.</string>
+    <string name="install_missing_permission_action">Open settings</string>
+    <string name="install_missing_progress">%1$d of %2$d finished. If Android asks, approve the install.</string>
+    <string name="install_missing_summary">%1$d of %2$d installed.</string>
+    <string name="install_missing_nothing">There is nothing to install.</string>
+    <string name="install_missing_failed">Could not check for missing extensions.</string>
+    <string name="install_missing_stop_action">Stop</string>
+    <string name="install_missing_status_skipped">Not installed</string>
+    <string name="install_missing_status_failed">Failed</string>
+    <string name="install_missing_inactive">Installed but not active. Open them in the extension list to see why: %1$s</string>
+    <string name="install_missing_unavailable">Not offered by any repo that could be read: %1$s</string>
+    <string name="install_missing_hidden">Left out by your content warning settings: %1$d</string>
+    <string name="install_missing_unreadable_repos">Repos that could not be read: %1$s</string>
+    <string name="install_missing_skip_action">Skip this one</string>
+    <string name="install_missing_none_installable">None of the missing extensions can be installed right now.</string>
+    <string name="install_missing_outdated">Need an update first. Update them in the extension list: %1$s</string>
     <string name="pref_app_icon_failed">Could not update app icon on this device</string>
     <string name="community_action_failed">Could not save your change. Check your connection and try again.</string>
 </resources>
