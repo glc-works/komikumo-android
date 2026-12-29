@@ -1,13 +1,5 @@
 package mihon.feature.common
 
-import android.provider.Settings
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,67 +29,33 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import id.glcworks.glui.compose.GluiReducedMotionPolicy
+import id.glcworks.glui.compose.GluiShimmerBox
+import id.glcworks.glui.compose.rememberGluiReducedMotion
+import id.glcworks.glui.compose.rememberGluiShimmerBrush
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Explore
 
 object ReducedMotionPolicy {
-    fun isReducedMotion(animatorDurationScale: Float): Boolean = animatorDurationScale <= 0f
+    fun isReducedMotion(animatorDurationScale: Float): Boolean =
+        GluiReducedMotionPolicy.isReducedMotion(animatorDurationScale)
 }
 
 @Composable
-fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        val scale = runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            )
-        }.getOrDefault(1f)
-        ReducedMotionPolicy.isReducedMotion(scale)
-    }
-}
+fun rememberReducedMotion(): Boolean = rememberGluiReducedMotion()
 
 @Composable
 fun rememberShimmerBrush(
     reducedMotion: Boolean = rememberReducedMotion(),
-): Brush {
-    val baseColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    if (reducedMotion) {
-        return SolidColor(baseColor)
-    }
-    val highlightColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val transition = rememberInfiniteTransition(label = "mihon_shimmer")
-    val translate by transition.animateFloat(
-        initialValue = -300f,
-        targetValue = 900f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1150, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "mihon_shimmer_translate",
-    )
-    return Brush.linearGradient(
-        colors = listOf(baseColor, highlightColor, baseColor),
-        start = Offset(x = translate, y = translate * 0.4f),
-        end = Offset(x = translate + 320f, y = (translate + 320f) * 0.4f),
-    )
-}
+): Brush = rememberGluiShimmerBrush(reducedMotion = reducedMotion)
 
 @Composable
 fun ShimmerBox(
@@ -105,10 +63,10 @@ fun ShimmerBox(
     shape: Shape = RoundedCornerShape(8.dp),
     brush: Brush = rememberShimmerBrush(),
 ) {
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(brush),
+    GluiShimmerBox(
+        modifier = modifier,
+        shape = shape,
+        brush = brush,
     )
 }
 
