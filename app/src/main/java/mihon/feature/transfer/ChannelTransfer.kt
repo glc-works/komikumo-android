@@ -2,9 +2,9 @@ package mihon.feature.transfer
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
+import mihon.feature.profile.ProfileConfig
 import java.io.File
 import mihon.i18n.fork.R as ForkR
 
@@ -30,8 +30,9 @@ object ChannelTransfer {
     /** Everything the backup dialog offers, tracker logins included so the target needn't sign in again. */
     val defaultOptions = BackupOptions(privateSettings = true)
 
-    fun installedTargets(context: Context): List<Channel> {
-        val current = Channel.current ?: return emptyList()
+    /** Empty in other profiles: their titles would land in the target's main profile. */
+    fun installedTargets(context: Context, profile: ProfileConfig): List<Channel> {
+        val current = Channel.current?.takeIf { profile.isDefault } ?: return emptyList()
         return Channel.entries.filter { it != current && context.isInstalled(it.packageName) }
     }
 
@@ -62,11 +63,17 @@ object ChannelTransfer {
 
     fun outgoingFile(context: Context) = File(context.cacheDir, "channel_transfer.tachibk")
 
-    /** Incoming backup, copied because the sender's read grant ends with the import activity. */
-    fun incomingFile(context: Context) = File(context.cacheDir, "channel_import.tachibk")
+    /**
+     * A new file for one incoming backup, copied because the sender's read grant ends with the import activity.
+     * Every import has its own, so it can't overwrite or delete the one a running restore reads.
+     */
+    fun newIncomingFile(cacheDir: File): File =
+        File.createTempFile("import_", ".tachibk", incomingDir(cacheDir).apply { mkdirs() })
 
-    fun deleteIfIncoming(context: Context, uri: Uri) {
-        val file = incomingFile(context)
-        if (uri == Uri.fromFile(file)) file.delete()
+    fun deleteIfIncoming(cacheDir: File, path: String?) {
+        val file = path?.let(::File) ?: return
+        if (file.parentFile == incomingDir(cacheDir)) file.delete()
     }
+
+    private fun incomingDir(cacheDir: File) = File(cacheDir, "channel_import")
 }

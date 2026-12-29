@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -287,8 +288,11 @@ data object SettingsDataScreen : SearchableSettings {
     @Composable
     private fun getChannelTransferGroup(): Preference.PreferenceGroup {
         val context = LocalContext.current
+        val profileState by context.appGraph.profileManager.state.collectAsState()
         // Rechecked on every visit, as the other channel may have been installed or removed meanwhile
-        val targets = remember { ChannelTransfer.installedTargets(context) }
+        val targets = remember(profileState.activeProfileId) {
+            ChannelTransfer.installedTargets(context, profileState.activeProfile)
+        }
         var target by remember { mutableStateOf<Channel?>(null) }
 
         target?.let { ChannelTransferSheet(target = it, onDismissRequest = { target = null }) }

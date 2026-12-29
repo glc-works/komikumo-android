@@ -908,6 +908,6 @@
     <string name="channel_import_info">Pilih cara memasukkan pustaka, riwayat, kategori, dan pengaturan.</string>
     <string name="channel_import_action">Impor</string>
     <string name="channel_import_started">Mengimpor. Progres ditampilkan di notifikasi.</string>
-    <string name="channel_import_sync_hint">Aplikasi lain masuk ke Cloud Sync. Masuk dengan akun yang sama (akun GLC Anda jika memakainya) di Pengaturan → Cloud Sync agar tetap tersinkron.</string>
-    <string name="channel_import_rejected">Impor ditolak: tidak berasal dari channel Mihon Sync lain</string>
+    <string name="channel_import_sync_hint">Aplikasi lain masuk ke Cloud Sync. Masuk dengan akun yang sama (GL ID Anda jika memakainya) di Pengaturan → Cloud Sync agar tetap tersinkron.</string>
+    <string name="channel_import_rejected">Impor ditolak: tidak berasal dari channel Komikumo lain</string>
 </resources>

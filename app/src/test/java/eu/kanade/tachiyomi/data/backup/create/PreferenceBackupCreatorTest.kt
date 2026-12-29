@@ -16,12 +16,13 @@ class PreferenceBackupCreatorTest {
             Preference.privateKey("pref_mangasync_token") to "token",
             "sync_device_id" to "device",
             "sync_backend_type" to "GLC_DRIVE",
+            "msync_profile_registry_v1" to "{}",
         )
     }
     private val creator = PreferenceBackupCreator(mockk(), store)
 
     @Test
-    fun `leaves Cloud Sync settings out of app settings`() {
+    fun `leaves Cloud Sync settings and profiles out of app settings`() {
         creator.createApp(includePrivatePreferences = true).map { it.key }.toSet() shouldBe
             setOf("pref_theme", Preference.privateKey("pref_mangasync_token"))
     }

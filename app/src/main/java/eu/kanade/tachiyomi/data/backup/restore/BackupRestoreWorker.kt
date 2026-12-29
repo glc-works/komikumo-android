@@ -63,7 +63,7 @@ class BackupRestoreWorker(private val context: Context, workerParams: WorkerPara
         return try {
             withContext(Dispatchers.IO) {
                 // FORK -->
-                if (inputData.getBoolean(CLEAN_KEY, false)) channelImportCleaner.clean()
+                if (inputData.getBoolean(CLEAN_KEY, false)) channelImportCleaner.clean(uri)
                 // <-- FORK
                 backupRestorerFactory.create(notifier = notifier, isSync = isSync).restore(uri, options)
             }
@@ -83,7 +83,7 @@ class BackupRestoreWorker(private val context: Context, workerParams: WorkerPara
         } finally {
             context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
             // FORK -->
-            ChannelTransfer.deleteIfIncoming(context, uri)
+            ChannelTransfer.deleteIfIncoming(context.cacheDir, uri.path)
             // <-- FORK
         }
     }

@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.workManager
 import eu.kanade.tachiyomi.util.view.setComposeContent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,11 +40,15 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
+import java.io.File
 import mihon.i18n.fork.R as ForkR
 import tachiyomi.presentation.core.i18n.stringResource as mrStringResource
 
 /** Receives a backup from the sibling channel, which only builds signed with our key may start. */
 class ChannelImportActivity : BaseActivity() {
+
+    /** Set until the restore owns the file. */
+    private var ownedFile: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,7 +75,12 @@ class ChannelImportActivity : BaseActivity() {
         var copied by mutableStateOf<Uri?>(null)
         lifecycleScope.launch {
             copied = try {
-                withContext(Dispatchers.IO) { copy(data) }
+                val file = withContext(Dispatchers.IO) { ChannelTransfer.newIncomingFile(cacheDir) }
+                ownedFile = file
+                withContext(Dispatchers.IO) { copy(data, file) }
+                Uri.fromFile(file)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e)
                 toast(getString(ForkR.string.channel_transfer_failed, e.message))
@@ -165,6 +175,7 @@ class ChannelImportActivity : BaseActivity() {
                 return@launch
             }
             BackupRestoreWorker.start(workManager, uri, RestoreOptions(), clean = clean)
+            ownedFile = null
             if (sourceSignedIn) {
                 toast(getString(ForkR.string.channel_import_sync_hint), Toast.LENGTH_LONG)
             } else {
@@ -174,12 +185,15 @@ class ChannelImportActivity : BaseActivity() {
         }
     }
 
-    private fun copy(uri: Uri): Uri {
-        val file = ChannelTransfer.incomingFile(this)
+    override fun onDestroy() {
+        ownedFile?.delete()
+        super.onDestroy()
+    }
+
+    private fun copy(uri: Uri, file: File) {
         contentResolver.openInputStream(uri)!!.use { input ->
             file.outputStream().use { input.copyTo(it) }
         }
-        return Uri.fromFile(file)
     }
 
     private fun openApp() {

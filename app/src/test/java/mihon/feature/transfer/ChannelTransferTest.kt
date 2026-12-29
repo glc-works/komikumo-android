@@ -3,6 +3,8 @@ package mihon.feature.transfer
 import android.content.Intent
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 class ChannelTransferTest {
 
@@ -49,5 +51,20 @@ class ChannelTransferTest {
     @Test
     fun `sends everything by default, sensitive settings included`() {
         ChannelTransfer.defaultOptions.asBooleanArray().all { it } shouldBe true
+    }
+
+    @Test
+    fun `each import has its own file and deletes only that one`(@TempDir cacheDir: File) {
+        val first = ChannelTransfer.newIncomingFile(cacheDir)
+        val second = ChannelTransfer.newIncomingFile(cacheDir)
+        val userBackup = File(cacheDir, "backup.tachibk").apply { createNewFile() }
+
+        ChannelTransfer.deleteIfIncoming(cacheDir, first.path)
+        ChannelTransfer.deleteIfIncoming(cacheDir, userBackup.path)
+        ChannelTransfer.deleteIfIncoming(cacheDir, null)
+
+        first.exists() shouldBe false
+        second.exists() shouldBe true
+        userBackup.exists() shouldBe true
     }
 }
