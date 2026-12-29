@@ -143,6 +143,7 @@ class ExtensionManager(
         }
     }
 
+    @Volatile
     private var availableExtensionsSourcesData: Map<Long, StubSource> = emptyMap()
 
     private fun setupAvailableExtensionsSourcesDataMap(extensions: List<Extension.Available>) {
@@ -227,9 +228,10 @@ class ExtensionManager(
     private fun setAvailableExtensions(extensions: List<Extension.Available>) {
         enableAdditionalSubLanguages(extensions)
 
+        // Before the listings are published, so that whoever reacts to them finds the source names
+        setupAvailableExtensionsSourcesDataMap(extensions)
         availableExtensionListFlow.value = extensions
         refreshStatuses()
-        setupAvailableExtensionsSourcesDataMap(extensions)
     }
 
     /**

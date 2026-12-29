@@ -1,22 +1,29 @@
 package mihon.feature.migration.list.models
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.Immutable
 import tachiyomi.domain.manga.model.Manga
-import kotlin.coroutines.CoroutineContext
 
-class MigratingManga(
+@Immutable
+data class MigratingManga(
     val manga: Manga,
     val chapterCount: Int,
     val latestChapter: Double?,
     val source: String,
-    parentContext: CoroutineContext,
+    val searchResult: SearchResult,
+    val status: Status,
+    /** Some source gave no answer, so searching again may help. */
+    val incomplete: Boolean,
 ) {
-    val migrationScope = CoroutineScope(parentContext + SupervisorJob() + Dispatchers.Default)
+    /** Confirmed, so the background migration takes care of it. */
+    val isConfirmed: Boolean
+        get() = status == Status.QUEUED || status == Status.MIGRATING
 
-    val searchResult = MutableStateFlow<SearchResult>(SearchResult.Searching)
+    enum class Status {
+        IDLE,
+        QUEUED,
+        MIGRATING,
+        FAILED,
+    }
 
     sealed interface SearchResult {
         data object Searching : SearchResult

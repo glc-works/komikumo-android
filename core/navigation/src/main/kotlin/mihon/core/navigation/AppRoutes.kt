@@ -73,10 +73,7 @@ data class MigrationConfigRoute(val mangaIds: List<Long>) : NavKey {
 }
 
 @Serializable
-data class MigrationListRoute(
-    val mangaIds: List<Long>,
-    val extraSearchQuery: String?,
-) : NavKey
+data object MigrationListRoute : NavKey
 
 @Serializable
 data object SourcesFilterRoute : NavKey
@@ -100,6 +97,9 @@ data class NewUpdateRoute(
 
 @Serializable
 data object OnboardingRoute : NavKey
+
+@Serializable
+data object CatalogConsentRoute : NavKey
 
 @Serializable
 data object StatsRoute : NavKey

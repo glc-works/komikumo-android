@@ -95,13 +95,21 @@ object AppIconSwitcher {
         val pkg = context.packageName
         return runCatching {
             for ((item, enable) in resolveComponentPlan(preset)) {
+                val component = ComponentName(pkg, item.aliasClassName)
+                val currentState = pm.getComponentEnabledSetting(component)
+                val effectivelyEnabled = when (currentState) {
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
+                    else -> item == AppIconPreset.DEFAULT
+                }
+                if (effectivelyEnabled == enable) continue
                 val newState = if (enable) {
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                 } else {
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED
                 }
                 pm.setComponentEnabledSetting(
-                    ComponentName(pkg, item.aliasClassName),
+                    component,
                     newState,
                     PackageManager.DONT_KILL_APP,
                 )

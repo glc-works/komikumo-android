@@ -63,14 +63,16 @@ class SyncOAuthCallbackActivity : BaseActivity() {
 
         lifecycleScope.launch {
             try {
-                val result = runCatching {
+                val result = try {
                     syncCoordinator.completeGlcOidcCallback(
                         code = code,
                         state = state,
                         error = error,
                         appVersion = BuildConfig.VERSION_NAME,
                     )
-                }.getOrElse { e ->
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
                     logcat(LogPriority.ERROR, e) { "OAuth callback failed" }
                     TelemetryConfig.recordException(e)
                     GlcPairingResult.Error(e.message ?: "Unexpected login error")

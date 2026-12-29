@@ -1,10 +1,10 @@
 package mihon.feature.common
 
-import android.os.Build
-import android.view.HapticFeedbackConstants
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalView
+import id.glcworks.glui.compose.GluiHapticKind
+import id.glcworks.glui.compose.GluiHapticsPolicy
+import id.glcworks.glui.compose.rememberGluiHaptics
 
 enum class MihonHapticKind {
     CHIP_TOGGLE,
@@ -14,38 +14,24 @@ enum class MihonHapticKind {
     SNAP,
 }
 
+private fun MihonHapticKind.toGlui(): GluiHapticKind = when (this) {
+    MihonHapticKind.CHIP_TOGGLE -> GluiHapticKind.CHIP_TOGGLE
+    MihonHapticKind.ACTION_CONFIRM -> GluiHapticKind.ACTION_CONFIRM
+    MihonHapticKind.SUCCESS -> GluiHapticKind.SUCCESS
+    MihonHapticKind.DESTRUCTIVE -> GluiHapticKind.DESTRUCTIVE
+    MihonHapticKind.SNAP -> GluiHapticKind.SNAP
+}
+
 object MihonHapticsPolicy {
     fun feedbackConstant(kind: MihonHapticKind, sdkInt: Int): Int {
-        return when (kind) {
-            MihonHapticKind.CHIP_TOGGLE,
-            MihonHapticKind.SNAP,
-            -> HapticFeedbackConstants.CLOCK_TICK
-            MihonHapticKind.ACTION_CONFIRM -> HapticFeedbackConstants.CONTEXT_CLICK
-            MihonHapticKind.SUCCESS -> {
-                if (sdkInt >= Build.VERSION_CODES.R) {
-                    HapticFeedbackConstants.CONFIRM
-                } else {
-                    HapticFeedbackConstants.CONTEXT_CLICK
-                }
-            }
-            MihonHapticKind.DESTRUCTIVE -> {
-                if (sdkInt >= Build.VERSION_CODES.R) {
-                    HapticFeedbackConstants.REJECT
-                } else {
-                    HapticFeedbackConstants.LONG_PRESS
-                }
-            }
-        }
+        return GluiHapticsPolicy.feedbackConstant(kind.toGlui(), sdkInt)
     }
 }
 
 @Composable
 fun rememberMihonHaptics(): (MihonHapticKind) -> Unit {
-    val view = LocalView.current
-    return remember(view) {
-        { kind ->
-            val constant = MihonHapticsPolicy.feedbackConstant(kind, Build.VERSION.SDK_INT)
-            view.performHapticFeedback(constant)
-        }
+    val gluiHaptics = rememberGluiHaptics()
+    return remember(gluiHaptics) {
+        { kind -> gluiHaptics(kind.toGlui()) }
     }
 }

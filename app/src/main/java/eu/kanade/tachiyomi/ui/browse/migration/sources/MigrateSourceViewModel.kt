@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.feature.migration.background.MigrationQueue
+import mihon.feature.profile.ProfileManager
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetFavorites
@@ -37,6 +39,10 @@ class MigrateSourceViewModel(
     private val preferences: SourcePreferences,
     private val getSourcesWithFavoriteCount: GetSourcesWithFavoriteCount,
     private val getFavorites: GetFavorites,
+    // FORK -->
+    migrationQueue: MigrationQueue,
+    profileManager: ProfileManager,
+    // <-- FORK
 ) : ViewModel() {
 
     private val _channel = Channel<Event>(Int.MAX_VALUE)
@@ -50,12 +56,18 @@ class MigrateSourceViewModel(
             },
         preferences.migrationSortingMode.changes(),
         preferences.migrationSortingDirection.changes(),
-    ) { sources, sortingMode, sortingDirection ->
+        // FORK -->
+        combine(migrationQueue.session, profileManager.state) { session, profiles ->
+            session.entries.count { it.profileId == profiles.activeProfileId }
+        },
+        // <-- FORK
+    ) { sources, sortingMode, sortingDirection, migratingCount ->
         State(
             isLoading = false,
             items = sources,
             sortingMode = sortingMode,
             sortingDirection = sortingDirection,
+            migratingCount = migratingCount,
         )
     }
         .flowOn(Dispatchers.IO)
@@ -99,6 +111,7 @@ class MigrateSourceViewModel(
         val items: List<Pair<Source, Long>> = listOf(),
         val sortingMode: SetMigrateSorting.Mode = SetMigrateSorting.Mode.ALPHABETICAL,
         val sortingDirection: SetMigrateSorting.Direction = SetMigrateSorting.Direction.ASCENDING,
+        val migratingCount: Int = 0,
     ) {
         val isEmpty = items.isEmpty()
     }

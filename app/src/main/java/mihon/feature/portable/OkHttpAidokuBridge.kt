@@ -1,6 +1,8 @@
 package mihon.feature.portable
 
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -15,6 +17,24 @@ import java.util.concurrent.TimeUnit
 class OkHttpAidokuBridge(
     private val httpClient: OkHttpClient,
 ) : uniffi.msync_uniffi.AidokuHttpBridge {
+
+    @Volatile
+    private var runningCall: Call? = null
+
+    @Volatile
+    private var isCancelled = false
+
+    /**
+     * Runs [block], which blocks in native code. Failing its requests is the only way to get it to return early, so
+     * without this a site that doesn't answer outlasts every coroutine timeout.
+     */
+    suspend fun <T> cancellable(block: () -> T): T = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation {
+            isCancelled = true
+            runningCall?.cancel()
+        }
+        continuation.resumeWith(runCatching(block))
+    }
 
     @Serializable
     private data class RequestDto(
@@ -81,7 +101,11 @@ class OkHttpAidokuBridge(
                     .build()
             } ?: httpClient
 
-            callClient.newCall(builder.build()).execute().use { resp ->
+            val call = callClient.newCall(builder.build())
+            runningCall = call
+            if (isCancelled) call.cancel()
+
+            call.execute().use { resp ->
                 val rawBytes = resp.body.bytes()
                 val respHeaders = buildMap {
                     for (name in resp.headers.names()) {

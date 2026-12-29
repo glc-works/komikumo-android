@@ -1,33 +1,27 @@
 package mihon.feature.migration.list
 
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation3.runtime.result.ResultEffect
-import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.MigrateSearchRoute
+import mihon.core.navigation.MigrationListRoute
 import mihon.feature.migration.list.components.MigrationExitDialog
 import mihon.feature.migration.list.components.MigrationMangaDialog
-import mihon.feature.migration.list.components.MigrationProgressDialog
 import tachiyomi.i18n.MR
+import mihon.i18n.fork.R as ForkR
 
 @Composable
-fun MigrationListScreen(
-    mangaIds: Collection<Long>,
-    extraSearchQuery: String?,
-) {
+fun MigrationListScreen() {
     val navigator = LocalNavigator.current
-    val viewModel =
-        assistedMetroViewModel<MigrationListViewModel, MigrationListViewModel.Factory> {
-            create(mangaIds = mangaIds, extraSearchQuery = extraSearchQuery)
-        }
+    val viewModel = metroViewModel<MigrationListViewModel>()
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
 
@@ -43,12 +37,12 @@ fun MigrationListScreen(
 
     LaunchedEffect(viewModel) {
         viewModel.navigateBackEvent.collect {
-            navigator.pop()
+            if (navigator.current == MigrationListRoute) navigator.pop()
         }
     }
     MigrationListScreenContent(
         items = state.items,
-        canMigrateReady = state.hasMatchedItems,
+        canMigrateReady = state.canMigrate,
         finishedCount = state.finishedCount,
         matchedCount = state.matchedCount,
         notFoundCount = state.notFoundCount,
@@ -60,9 +54,13 @@ fun MigrationListScreen(
             navigator.push(MigrateSearchRoute(migrationItem.manga.id))
         },
         onSkip = { viewModel.removeManga(it) },
+        canRetry = state.canRetry,
+        onRetry = viewModel::retryIncomplete,
         onSkipAllNotFound = viewModel::skipAllNotFound,
         onMigrate = { viewModel.migrateNow(mangaId = it, replace = true) },
         onCopy = { viewModel.migrateNow(mangaId = it, replace = false) },
+        onCancelMigration = viewModel::cancelMigration,
+        onStop = viewModel::showExitDialog,
         openMigrationDialog = viewModel::showMigrateDialog,
     )
 
@@ -74,31 +72,18 @@ fun MigrationListScreen(
                 totalCount = dialog.totalCount,
                 skippedCount = dialog.skippedCount,
                 onMigrate = {
-                    if (dialog.copy) {
-                        viewModel.copyMangas()
-                    } else {
-                        viewModel.migrateMangas()
-                    }
+                    viewModel.migrateMangas(replace = !dialog.copy)
+                    context.toast(context.getString(ForkR.string.migration_background_started))
                 },
-            )
-        }
-        is MigrationListViewModel.Dialog.Progress -> {
-            MigrationProgressDialog(
-                progress = dialog.progress,
-                exitMigration = viewModel::cancelMigrate,
             )
         }
         MigrationListViewModel.Dialog.Exit -> {
             MigrationExitDialog(
                 onDismissRequest = viewModel::dismissDialog,
-                exitMigration = navigator::pop,
+                exitMigration = viewModel::stop,
             )
         }
         null -> Unit
-    }
-
-    BackHandler(true) {
-        viewModel.showExitDialog()
     }
 }
 

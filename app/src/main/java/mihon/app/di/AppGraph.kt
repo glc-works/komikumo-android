@@ -85,6 +85,7 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
     // FORK -->
     fun inject(syncOAuthCallbackActivity: SyncOAuthCallbackActivity)
     fun inject(cbzCompactionWorker: mihon.feature.download.CbzCompactionWorker)
+    fun inject(migrationWorker: mihon.feature.migration.background.MigrationWorker)
     // <-- FORK
 
     val context: Context

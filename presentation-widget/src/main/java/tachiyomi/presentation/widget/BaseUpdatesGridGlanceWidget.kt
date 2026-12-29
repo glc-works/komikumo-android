@@ -60,6 +60,8 @@ abstract class BaseUpdatesGridGlanceWidget : GlanceAppWidget() {
 
     @Inject private lateinit var preferences: SecurityPreferences
 
+    @Inject private lateinit var widgetUpdateFilter: WidgetUpdateFilter
+
     override val sizeMode = SizeMode.Exact
 
     abstract val foreground: ColorProvider
@@ -98,7 +100,7 @@ abstract class BaseUpdatesGridGlanceWidget : GlanceAppWidget() {
                 getUpdates
                     .subscribe(false, DateLimit)
                     .map { rawData ->
-                        rawData.prepareData(context, rowCount, columnCount)
+                        widgetUpdateFilter.filterVisible(rawData).prepareData(context, rowCount, columnCount)
                     }
             }
             val data by flow.collectAsState(initial = null)

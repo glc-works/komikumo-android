@@ -7,8 +7,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import mihon.sync.model.OpFileEntry
+import mihon.sync.model.SyncInstalledExtension
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
 import mihon.sync.model.TombstoneKind
@@ -27,6 +29,14 @@ data class PeerCursor(
     val lastSeq: Long,
     val lastHeadUpdatedAt: Long,
     val updatedAt: Long,
+)
+
+/** A peer's sync file that couldn't be read and is retried on later syncs. */
+@Serializable
+data class FailedPeerFile(
+    val file: String,
+    val attempts: Int,
+    val firstFailedAtMs: Long,
 )
 
 /**
@@ -338,6 +348,16 @@ class SyncStateDatabase(
             }
         }
 
+    /** Makes the next sync of [profileId] read every device again, e.g. after the profile was deleted and re-added. */
+    suspend fun clearProfilePeerCursors(profileId: String) = withDbLock {
+        val prefix = "$profileId:"
+        openLocked().prepare("DELETE FROM sync_peer_cursors WHERE substr(device_id, 1, ?) = ?").use { stmt ->
+            stmt.bindLong(1, prefix.length.toLong())
+            stmt.bindText(2, prefix)
+            stmt.step()
+        }
+    }
+
     suspend fun recordTombstone(entityKey: String, kind: TombstoneKind, deletedAt: Long) = withDbLock {
         val conn = openLocked()
         conn.prepare(
@@ -543,6 +563,29 @@ class SyncStateDatabase(
         setMeta(META_PEER_NAMES, json.encodeToString(updated))
     }
 
+    /** The extensions each synced device last reported, by device id. */
+    suspend fun getPeerInstalledExtensions(): Map<String, List<SyncInstalledExtension>> {
+        val raw = getMeta(META_PEER_EXTENSIONS) ?: return emptyMap()
+        return runCatching {
+            json.decodeFromString<Map<String, List<SyncInstalledExtension>>>(raw)
+        }.getOrDefault(emptyMap())
+    }
+
+    suspend fun setPeerInstalledExtensions(extensions: Map<String, List<SyncInstalledExtension>>) {
+        setMeta(META_PEER_EXTENSIONS, json.encodeToString(extensions))
+    }
+
+    suspend fun getFailedPeerFiles(deviceId: String): List<FailedPeerFile> {
+        val raw = getMeta(META_FAILED_FILES_PREFIX + deviceId) ?: return emptyList()
+        return runCatching {
+            json.decodeFromString<List<FailedPeerFile>>(raw)
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun setFailedPeerFiles(deviceId: String, files: List<FailedPeerFile>) {
+        setMeta(META_FAILED_FILES_PREFIX + deviceId, json.encodeToString(files))
+    }
+
     suspend fun getEntityClock(entityKey: String): Long? = withDbLock {
         val conn = openLocked()
         conn.prepare("SELECT updated_at FROM sync_entity_clocks WHERE entity_key = ?").use { stmt ->
@@ -675,6 +718,9 @@ class SyncStateDatabase(
         const val META_OP_FILES = "local_op_files"
         const val META_BOOTSTRAPPED = "local_bootstrapped"
         const val META_PEER_NAMES = "peer_device_names"
+        const val META_PEER_EXTENSIONS = "peer_installed_extensions"
+        const val META_PUBLISHED_EXTENSIONS = "published_installed_extensions"
+        private const val META_FAILED_FILES_PREFIX = "peer_failed_files:"
 
         internal fun extractMangaKeyFromEntityKey(entityKey: String): String? {
             val rest = when {

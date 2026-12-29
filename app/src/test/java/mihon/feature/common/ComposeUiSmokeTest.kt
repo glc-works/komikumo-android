@@ -21,6 +21,9 @@ import eu.kanade.presentation.more.NewUpdateScreen
 import eu.kanade.presentation.more.settings.screen.browse.components.ExtensionStoresContent
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreenModel
 import mihon.domain.extension.model.ExtensionStore
+import mihon.feature.library.MissingSourceGroup
+import mihon.feature.library.MissingSourcesReport
+import mihon.feature.library.SourceAssistantBanner
 import mihon.feature.sync.MoreAccountSyncCard
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.RocketLaunch
@@ -82,6 +85,69 @@ class ComposeUiSmokeTest {
     }
 
     @Test
+    fun sourceAssistantBannerOffersInstallingBeforeMigrating() {
+        composeRule.setContent {
+            MaterialTheme {
+                SourceAssistantBanner(
+                    report = MissingSourcesReport(
+                        groups = listOf(MissingSourceGroup(1L, "Asura Scans", listOf(1L, 2L), listOf("Title"))),
+                        totalMissingManga = 2,
+                    ),
+                    canInstallExtensions = true,
+                    onOpenAssistant = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Missing 1 source(s) in this app. Install their extensions to use the titles again.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun sourceAssistantBannerHighlightsUntrustedInstalledExtensions() {
+        composeRule.setContent {
+            MaterialTheme {
+                SourceAssistantBanner(
+                    report = MissingSourcesReport(
+                        groups = listOf(MissingSourceGroup(1L, "Asura Scans", listOf(1L, 2L), listOf("Title"))),
+                        totalMissingManga = 2,
+                    ),
+                    canInstallExtensions = true,
+                    untrustedExtensionCount = 3,
+                    onOpenAssistant = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("3 installed extension(s) just need to be trusted in this app.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun installMissingExtensionsBannerSupportsInstallAndDismiss() {
+        var installed = false
+        var dismissed = false
+        composeRule.setContent {
+            MaterialTheme {
+                mihon.feature.extension.InstallMissingExtensionsBanner(
+                    count = 2,
+                    onInstall = { installed = true },
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Install all missing").performClick()
+        assertTrue(installed)
+        composeRule.onNodeWithContentDescription("Dismiss").performClick()
+        assertTrue(dismissed)
+    }
+
+    @Test
     fun moreAccountSyncCardRendersFreeSignupAndSignInActions() {
         var signedIn = false
         var signedUp = false
@@ -112,7 +178,7 @@ class ComposeUiSmokeTest {
         val parsed = parseMarkdown(
             content = """
                 ## v0.21.3-sync.50
-                - 1-tap free GLC ID (500 MB) signup
+                - 1-tap free GL ID (500 MB) signup
                 - Compose UI smoke tests in CI
 
                 ## v0.21.3-sync.49

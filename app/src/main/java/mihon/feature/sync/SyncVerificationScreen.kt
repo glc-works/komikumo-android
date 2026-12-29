@@ -109,8 +109,11 @@ data object SyncVerificationScreen : NavKey {
 
         LaunchedEffect(refreshTrigger, syncStatus.lastSyncAtMs, syncStatus.pendingOutboxCount) {
             isLoading = items.isEmpty()
-            items = verificationService.auditActiveProfileLibrary()
-            isLoading = false
+            try {
+                items = verificationService.auditActiveProfileLibrary()
+            } finally {
+                isLoading = false
+            }
         }
 
         val attentionCount = remember(items) { items.count { it.needsAttention } }

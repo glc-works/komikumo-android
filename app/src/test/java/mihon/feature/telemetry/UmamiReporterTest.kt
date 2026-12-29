@@ -20,6 +20,21 @@ class UmamiReporterTest {
     }
 
     @Test
+    fun `nothing is counted before onboarding is finished, with analytics off or in a vault`() {
+        fun permits(onboarded: Boolean = true, analytics: Boolean = true, vault: Boolean = false) =
+            UmamiReporter.permitsCollection(
+                onboardingFinished = onboarded,
+                analyticsEnabled = analytics,
+                inPrivateProfile = vault,
+            )
+
+        permits() shouldBe true
+        permits(onboarded = false) shouldBe false
+        permits(analytics = false) shouldBe false
+        permits(vault = true) shouldBe false
+    }
+
+    @Test
     fun `buildAnonymousPayload emits only allowlisted coarse metadata with zero PII`() {
         val envelope = UmamiReporter.buildAnonymousPayload(
             websiteId = "11111111-2222-3333-4444-555555555555",

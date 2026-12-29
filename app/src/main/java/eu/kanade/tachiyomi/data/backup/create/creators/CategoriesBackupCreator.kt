@@ -11,9 +11,10 @@ class CategoriesBackupCreator(
     private val getCategories: GetCategories,
 ) {
 
-    suspend operator fun invoke(): List<BackupCategory> {
+    suspend operator fun invoke(allowedCategoryIds: Set<Long>? = null): List<BackupCategory> {
         return getCategories.await()
             .filterNot(Category::isSystemCategory)
+            .filter { allowedCategoryIds == null || it.id in allowedCategoryIds }
             .map(backupCategoryMapper)
     }
 }

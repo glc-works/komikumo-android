@@ -54,7 +54,10 @@ import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.notify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import logcat.AndroidLogcatLogger
@@ -66,6 +69,7 @@ import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.GraphProvider
 import mihon.core.migration.Migration
 import mihon.core.migration.Migrator
+import mihon.feature.profile.DEFAULT_PROFILE_ID
 import mihon.feature.profile.ProfileManager
 import mihon.sync.config.SyncCredentialStore
 import mihon.sync.engine.SyncCoordinator
@@ -136,6 +140,13 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     @Inject
     private lateinit var catalogContributionBridge: mihon.feature.social.CatalogContributionBridge
+
+    @Inject
+    private lateinit var migrationResumer: mihon.feature.migration.background.MigrationResumer
+
+    // Eagerly initialized so PortableRepoSyncBridge is registered before background SyncWorker runs.
+    @Inject
+    private lateinit var portablePluginManager: mihon.feature.portable.PortablePluginManager
     // <-- FORK
 
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
@@ -212,12 +223,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             .onEach(TelemetryConfig::setCrashlyticsEnabled)
             .launchIn(scope)
 
-        // FORK -->
-        scope.launch {
-            graph.umamiReporter.reportAppOpenIfEligible()
-        }
-        // <-- FORK
-
         setAppCompatDelegateThemeMode(uiPreferences.themeMode.get())
 
         // Updates widget update
@@ -256,14 +261,23 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 e2ePassphrase = passphrase,
                 e2eConfigured = e2eConfigured,
                 e2eDisabledAtMs = e2eDisabledAtMs,
+                isNsfwVault = active.isNsfwVault,
+                isHidden = active.isHidden,
             )
         }
         syncProfileScopeHolder.setOnCategoriesPulled { profileId, categoryIds ->
             profileManager.attachCategoriesToProfile(profileId, categoryIds)
         }
         syncCoordinator.start()
+        profileManager.state
+            .map { it.activeProfile.profileId }
+            .distinctUntilChanged()
+            .filter { it != DEFAULT_PROFILE_ID }
+            .onEach { syncCoordinator.onPrivateProfileOpened() }
+            .launchIn(scope)
         cloudTrackerBridge.start()
         catalogContributionBridge.start()
+        migrationResumer.start()
         // <-- FORK
     }
 
@@ -298,8 +312,15 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 add(MangaCoverFetcher.MangaCoverFactory(callFactoryLazy, coverCache, sourceManager))
                 add(MangaCoverFetcher.MangaFactory(callFactoryLazy, coverCache, sourceManager))
                 add(MangaCoverFetcher.ChapterThumbnailFactory(callFactoryLazy, sourceManager))
-                add(ExtensionIconFetcher.ExtensionFactory(context))
-                add(ExtensionIconFetcher.SourceFactory(context, extensionManager))
+                add(ExtensionIconFetcher.ExtensionFactory(context, lazyOf(portablePluginManager), callFactoryLazy))
+                add(
+                    ExtensionIconFetcher.SourceFactory(
+                        context = context,
+                        extensionManager = extensionManager,
+                        portablePluginManager = lazyOf(portablePluginManager),
+                        callFactoryLazy = callFactoryLazy,
+                    ),
+                )
                 // Keyer
                 add(MangaCoverKeyer(coverCache))
                 add(MangaKeyer(coverCache))
@@ -331,6 +352,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         SecureActivityDelegate.onApplicationStart(this)
         // FORK -->
         syncCoordinator.onAppForeground()
+        // Background work also creates the process, so an app open is counted here and not in onCreate
+        scope.launch {
+            graph.umamiReporter.reportAppOpenIfEligible()
+        }
         // <-- FORK
     }
 

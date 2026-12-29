@@ -54,6 +54,18 @@ object SmartMigrationRanker {
         return prioritized + remaining
     }
 
+    /**
+     * Those of [installedSourceIds] that are known to have the title, in the order they are in there.
+     */
+    fun reportedSourceIds(
+        installedSourceIds: List<Long>,
+        availability: List<CloudSourceAvailabilityRecord>,
+        excludeSourceId: Long? = null,
+    ): List<Long> {
+        val reported = availability.mapNotNull { parseMihonSourceId(it.sourceKey) }.toSet()
+        return installedSourceIds.filter { it in reported && it != excludeSourceId }
+    }
+
     private fun isBetterSignal(
         candidate: CloudSourceAvailabilityRecord,
         current: CloudSourceAvailabilityRecord,

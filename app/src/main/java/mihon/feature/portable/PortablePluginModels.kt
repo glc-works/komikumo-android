@@ -19,6 +19,7 @@ data class SourcePluginManifest(
     val isNsfw: Boolean = false,
     val allowedHosts: List<String>,
     val maxRequestsPerMinute: Int = 30,
+    val iconUrl: String? = null,
 )
 
 @Immutable
@@ -318,6 +319,8 @@ data class InstalledPortablePlugin(
     val installedAtMs: Long,
     val repoIndexUrl: String? = null,
     val pluginUrl: String? = null,
+    val iconUrl: String = "",
+    val localIconPath: String = "",
 )
 
 @Immutable
@@ -327,3 +330,49 @@ data class PortableProfileStore(
     val installedPlugins: List<InstalledPortablePlugin> = emptyList(),
     val installedPluginTombstones: Map<String, Long> = emptyMap(),
 )
+
+internal fun sanitizePublicHttpsIconUrl(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    return trimmed.takeIf { runCatching { PortablePluginSecurity.extractHttpsHost(it) }.isSuccess }
+}
+
+internal fun fallbackFaviconUrl(allowedHosts: List<String>, baseUrl: String? = null): String {
+    val baseHost = baseUrl?.trim()?.takeIf { it.startsWith("https://") }?.let {
+        runCatching { PortablePluginSecurity.extractHttpsHost(it) }.getOrNull()
+    }
+    if (!baseHost.isNullOrBlank()) {
+        return "https://$baseHost/favicon.ico"
+    }
+    for (rawHost in allowedHosts) {
+        val candidate = rawHost.trim().trimStart('*').trimStart('.').lowercase()
+        if (candidate.isBlank() || candidate.contains('*') || candidate.contains('/')) continue
+        val url = "https://$candidate/favicon.ico"
+        if (runCatching { PortablePluginSecurity.extractHttpsHost(url) }.isSuccess) {
+            return url
+        }
+    }
+    return ""
+}
+
+internal fun InstalledPortablePlugin.resolvedIconModel(): Any? {
+    val localFile = localIconPath.trim().takeIf { it.isNotEmpty() }?.let { java.io.File(it) }
+    if (localFile != null && localFile.exists() && localFile.isFile && localFile.length() > 0L) {
+        return localFile
+    }
+    sanitizePublicHttpsIconUrl(iconUrl)?.let { return it }
+    sanitizePublicHttpsIconUrl(manifest.iconUrl)?.let { return it }
+    (bundle as? PluginBundle.AidokuAix)?.iconUrl?.let(::sanitizePublicHttpsIconUrl)?.let { return it }
+
+    val primaryUrl = when (val b = bundle) {
+        is PluginBundle.AidokuAix -> b.baseUrl
+        is PluginBundle.DeclarativeHtml -> b.baseUrl
+        is PluginBundle.DeclarativeJson -> b.baseUrl
+        is PluginBundle.JsSandbox -> b.baseUrl
+        is PluginBundle.OpdsCatalog -> b.feedUrl
+        is PluginBundle.RssWebcomic -> b.siteUrl ?: b.feedUrl
+        is PluginBundle.WebDavArchive -> b.baseUrl
+        is PluginBundle.WasmSandbox -> null
+    }
+    return fallbackFaviconUrl(manifest.allowedHosts, primaryUrl).takeIf { it.isNotBlank() }
+}

@@ -2,7 +2,7 @@ MSync is an open-source Android manga, webtoon, and comic reader forked from Mih
 
 Key features:
 • Zero-server per-device delta sync (< 2 KB gzipped updates) with anti-zombie tombstones and atomic migration sync.
-• Free GLC ID (@glmail.id + 500 MB Drive/Mail) 1-tap OIDC PKCE sign-up, plus BYO Custom WebDAV (Nextcloud, Koofr, rclone) and S3-compatible storage (Cloudflare R2, Backblaze B2, MinIO, AWS S3).
+• Free GL ID (@glmail.id + 500 MB Drive/Mail) 1-tap OIDC PKCE sign-up, plus BYO Custom WebDAV (Nextcloud, Koofr, rclone) and S3-compatible storage (Cloudflare R2, Backblaze B2, MinIO, AWS S3).
 • End-to-end encrypted multi-profile vaults (MSE2) with isolated Private Vault & NSFW separation.
 • Non-APK sandboxed WASM/Aidoku plugin support alongside full Mihon/Keiyoushi APK extension compatibility.
 • Smart Global Search (canonical tags, source groups, relevance scoring), Bulk Auto-Track, AniList/MAL list import, Duplicate Library Merger, and For You discovery.

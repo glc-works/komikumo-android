@@ -52,6 +52,8 @@ class UiPreferences(
 
     val mangaCoverTheme: Preference<Boolean> = preferenceStore.getBoolean("pref_manga_cover_theme", true)
 
+    val appIconPreset: Preference<String> = preferenceStore.getString("pref_app_icon_preset", "default")
+
     companion object {
         fun dateFormat(format: String, locale: Locale): DateTimeFormatter = when (format) {
             "" -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale)

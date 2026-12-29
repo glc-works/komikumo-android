@@ -95,4 +95,29 @@ class LibraryUpdateDiagnosticsTest {
         assertEquals(listOf(101L, 102L), toRetry)
         assertEquals(1, queue.pendingDomains.value.size)
     }
+
+    @Test
+    fun `transient and circuit-open update failures do not accumulate dead-source migration streaks`() {
+        val store = LibraryUpdateDiagnosticsStore()
+        repeat(3) { attempt ->
+            val recorder = LibraryUpdateRunRecorder(startedAtMs = 1000L * (attempt + 1))
+            recorder.recordFailure(1L, "Transient", mangaId = 10L, category = UpdateFailureCategory.HTTP_429)
+            recorder.recordFailure(1L, "Transient", mangaId = 11L, category = UpdateFailureCategory.TIMEOUT)
+            recorder.recordFailure(1L, "Transient", mangaId = 12L, category = UpdateFailureCategory.CHALLENGE_REQUIRED)
+            recorder.recordFailure(1L, "Transient", mangaId = 13L, category = UpdateFailureCategory.CIRCUIT_OPEN)
+            recorder.recordFailure(2L, "Dead", mangaId = 20L, category = UpdateFailureCategory.SOURCE_NOT_INSTALLED)
+            recorder.recordFailure(2L, "Dead", mangaId = 21L, category = UpdateFailureCategory.NO_CHAPTERS)
+            store.publish(recorder.buildSummary(finishedAtMs = 1500L * (attempt + 1)))
+        }
+
+        // Transient titles are still retryable, but must NOT trigger dead-source migration banners.
+        assertTrue(store.retryableMangaIds().containsAll(listOf(10L, 11L, 12L, 13L, 20L, 21L)))
+        assertEquals(0, store.failureStreakFor(10L))
+        assertEquals(0, store.failureStreakFor(11L))
+        assertEquals(0, store.failureStreakFor(12L))
+        assertEquals(0, store.failureStreakFor(13L))
+        assertEquals(3, store.failureStreakFor(20L))
+        assertEquals(3, store.failureStreakFor(21L))
+        assertEquals(setOf(20L, 21L), store.deadMangaIds.value.toSet())
+    }
 }

@@ -277,7 +277,7 @@ class PortablePluginSyncReconcileTest {
             val installedIds = manager.state.value.installedPlugins.map { it.manifest.pluginId }
             assertEquals(listOf("org.example.sfw"), installedIds)
 
-            val bridgeRepos = bridgeHolder.get()!!.listReposForActiveProfile()
+            val bridgeRepos = bridgeHolder.get()!!.listReposForProfile("default")
             assertEquals(1, bridgeRepos.size)
             assertEquals(listOf("org.example.sfw"), bridgeRepos.first().installedPlugins.map { it.pluginId })
             assertFalse(bridgeRepos.first().installedPlugins.first().deleted)
@@ -317,4 +317,76 @@ class PortablePluginSyncReconcileTest {
             assertEquals(0, resurrected)
             assertTrue(manager.state.value.installedPlugins.isEmpty())
         }
+
+    @Test
+    fun `PortableRepoSyncBridge isolates explicit profileId from active default profile`() = runBlocking {
+        val indexUrl = "https://repo.example.org/index.json"
+        val sfwUrl = "https://repo.example.org/sfw.msync-src.json"
+        val sfwBundle = buildTestBundle("org.example.vaultonly", isNsfw = false)
+        val sfwJson = PortablePluginSecurity.json.encodeToString(PluginBundle.serializer(), sfwBundle)
+        val (pubHex, signedRepoJson) = createSignedRepo(
+            indexUrl = indexUrl,
+            bundles = mapOf(sfwUrl to sfwBundle),
+        )
+        val client = fakeHttpClient(mapOf(indexUrl to signedRepoJson, sfwUrl to sfwJson))
+        val (manager, bridgeHolder) = createManager(client)
+        val bridge = bridgeHolder.get()!!
+
+        // Upsert into a non-active profileId while "default" remains active.
+        bridge.onRemoteRepoUpserted(
+            profileId = "prof_vault_x",
+            repo = mihon.sync.engine.SyncedPortableRepo(
+                indexUrl = indexUrl,
+                name = "Community Repo",
+                signingKeyHex = pubHex,
+            ),
+        )
+
+        assertTrue(bridge.listReposForProfile("default").isEmpty())
+        assertTrue(manager.state.value.repos.isEmpty())
+        assertEquals(listOf(indexUrl), bridge.listReposForProfile("prof_vault_x").map { it.indexUrl })
+    }
+
+    @Test
+    fun `resolvedIconModel prioritizes local file, explicit https iconUrl, manifest iconUrl, then safe favicon`() {
+        val tempIcon = java.io.File.createTempFile("aidoku-icon-", ".png").apply {
+            writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47))
+            deleteOnExit()
+        }
+        val baseBundle = buildTestBundle("org.example.icons", isNsfw = false)
+        val installedBase = InstalledPortablePlugin(
+            manifest = baseBundle.manifest.copy(iconUrl = "https://cdn.example.org/manifest-icon.png"),
+            kind = SourcePluginKind.DECLARATIVE_HTML,
+            sha256Hex = "aa".repeat(32),
+            bundle = baseBundle,
+            installedAtMs = 1_000L,
+            iconUrl = "https://cdn.example.org/entry-icon.png",
+            localIconPath = tempIcon.absolutePath,
+        )
+
+        // 1. Local cached .aix icon file takes priority
+        assertEquals(tempIcon, installedBase.resolvedIconModel())
+
+        // 2. Explicit entry iconUrl comes next
+        assertEquals(
+            "https://cdn.example.org/entry-icon.png",
+            installedBase.copy(localIconPath = "").resolvedIconModel(),
+        )
+
+        // 3. Manifest iconUrl comes next, skipping insecure/SSRF iconUrl
+        assertEquals(
+            "https://cdn.example.org/manifest-icon.png",
+            installedBase.copy(localIconPath = "", iconUrl = "http://127.0.0.1/evil.png").resolvedIconModel(),
+        )
+
+        // 4. Safe HTTPS favicon fallback when both iconUrls are absent or unsafe
+        assertEquals(
+            "https://repo.example.org/favicon.ico",
+            installedBase.copy(
+                localIconPath = "",
+                iconUrl = "",
+                manifest = baseBundle.manifest.copy(iconUrl = "https://169.254.169.254/latest/meta-data"),
+            ).resolvedIconModel(),
+        )
+    }
 }

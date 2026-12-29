@@ -508,9 +508,9 @@ private fun MangaScreenSmallImpl(
                             isTabletUi = false,
                             appBarPadding = topPadding,
                             manga = state.manga,
-                            source = remember { state.source },
+                            source = remember(state.source) { state.source },
                             sourceName = state.sourceName,
-                            isStubSource = remember { state.source is StubSource },
+                            isStubSource = remember(state.source) { state.source is StubSource },
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
                         )
@@ -916,9 +916,9 @@ fun MangaScreenLargeImpl(
                             isTabletUi = true,
                             appBarPadding = contentPadding.calculateTopPadding(),
                             manga = state.manga,
-                            source = remember { state.source },
+                            source = remember(state.source) { state.source },
                             sourceName = state.sourceName,
-                            isStubSource = remember { state.source is StubSource },
+                            isStubSource = remember(state.source) { state.source is StubSource },
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
                         )

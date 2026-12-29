@@ -103,7 +103,7 @@ class CategoryViewModel(
             } else {
                 null
             },
-            activeProfileIsPrivate = activeProfile.isHidden || activeProfile.isNsfwVault,
+            activeProfileIsPrivate = !activeProfile.allowsCommunityCatalog,
             listBadges = listBadges,
             hasGlcAccount = sharedListManager.hasGlcAccount(),
         )
@@ -205,6 +205,7 @@ class CategoryViewModel(
                 is ShareCategoryResult.Success -> {
                     _events.send(CategoryEvent.SharedListReady(res.list.title, res.shareUrl))
                 }
+                ShareCategoryResult.FeatureOff -> _events.send(CategoryEvent.ListsFeatureOff)
                 ShareCategoryResult.NotSignedIn -> _events.send(CategoryEvent.ShareRequiresGlc)
                 ShareCategoryResult.EmptyCategory -> _events.send(CategoryEvent.ShareEmptyCategory)
                 is ShareCategoryResult.Failure -> _events.send(CategoryEvent.ShareFailed(res.reason))
@@ -241,6 +242,7 @@ class CategoryViewModel(
                     dialog.update { CategoryDialog.ConfirmNsfwImport(res.list, res.followLive) }
                 }
                 ImportListResult.InvalidLink -> _events.send(CategoryEvent.ImportInvalidLink)
+                ImportListResult.FeatureOff -> _events.send(CategoryEvent.ListsFeatureOff)
                 ImportListResult.NotFound -> _events.send(CategoryEvent.ImportNotFound)
                 is ImportListResult.Failure -> _events.send(CategoryEvent.ImportFailed(res.reason))
             }
@@ -249,6 +251,10 @@ class CategoryViewModel(
 
     fun syncFollowedListsNow() {
         viewModelScope.launch {
+            if (!sharedListManager.isFeatureEnabled()) {
+                _events.send(CategoryEvent.ListsFeatureOff)
+                return@launch
+            }
             val res = sharedListManager.syncFollowedListsBestEffort(force = true)
             _events.send(CategoryEvent.FollowedListsSynced(res.addedTitles))
         }
@@ -296,6 +302,7 @@ sealed interface CategoryEvent {
     data object InternalError : LocalizedMessage(MR.strings.internal_error)
     data class CreatedInOtherProfile(val profileName: String) : CategoryEvent
     data class SharedListReady(val title: String, val shareUrl: String) : CategoryEvent
+    data object ListsFeatureOff : CategoryEvent
     data object ShareRequiresGlc : CategoryEvent
     data object ShareEmptyCategory : CategoryEvent
     data class ShareFailed(val reason: String) : CategoryEvent

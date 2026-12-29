@@ -29,6 +29,7 @@ import eu.kanade.presentation.browse.SourceUiModel
 import eu.kanade.presentation.browse.SourcesScreen
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
@@ -43,6 +44,9 @@ import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.SourcesFilterRoute
 import mihon.core.navigation.WebViewRoute
+import mihon.feature.extension.InstallMissingExtensionsBanner
+import mihon.feature.extension.InstallMissingExtensionsSheet
+import mihon.feature.extension.InstallMissingExtensionsViewModel
 import mihon.feature.search.SourceGroupManagerDialog
 import mihon.feature.search.SourcePickerEntry
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -75,6 +79,12 @@ fun unifiedSourcesTab(
     val sourceGroups by sourceGroupStore.groups.collectAsStateWithLifecycle()
     val sourceManager = remember { context.appGraph.sourceManager }
 
+    val installMissingViewModel = if (BuildConfig.ALLOW_APK_EXTENSIONS) {
+        metroViewModel<InstallMissingExtensionsViewModel>()
+    } else {
+        null
+    }
+
     var showGroupManager by remember { mutableStateOf(false) }
     var privateExtensionToUninstall by remember { mutableStateOf<Extension.Installed?>(null) }
 
@@ -100,7 +110,13 @@ fun unifiedSourcesTab(
             ),
         )
     } else {
-        listOf(
+        listOfNotNull(
+            installMissingViewModel?.let {
+                AppBar.OverflowAction(
+                    title = androidStringResource(ForkR.string.install_missing_action),
+                    onClick = it::start,
+                )
+            },
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.action_filter),
                 onClick = { navigator.push(ExtensionFilterRoute) },
@@ -193,9 +209,21 @@ fun unifiedSourcesTab(
                     )
                 } else {
                     val extState by extensionsViewModel.state.collectAsStateWithLifecycle()
+                    val missingCount = installMissingViewModel
+                        ?.missingCount
+                        ?.collectAsStateWithLifecycle()
+                        ?.value
+                        ?: 0
 
                     BackHandler(enabled = extState.searchQuery != null) {
                         extensionsViewModel.search(null)
+                    }
+
+                    if (missingCount > 0 && extState.searchQuery.isNullOrEmpty()) {
+                        InstallMissingExtensionsBanner(
+                            count = missingCount,
+                            onInstall = { installMissingViewModel?.start() },
+                        )
                     }
 
                     ExtensionScreen(
@@ -290,6 +318,8 @@ fun unifiedSourcesTab(
                     onDismiss = { showGroupManager = false },
                 )
             }
+
+            installMissingViewModel?.let { InstallMissingExtensionsSheet(it) }
 
             privateExtensionToUninstall?.let { extension ->
                 PrivateExtensionUninstallDialog(

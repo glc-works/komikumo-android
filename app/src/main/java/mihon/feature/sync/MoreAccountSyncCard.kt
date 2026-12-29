@@ -289,7 +289,7 @@ fun MoreAccountSyncCard(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = 1,
+                        maxLines = if (isAlert) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

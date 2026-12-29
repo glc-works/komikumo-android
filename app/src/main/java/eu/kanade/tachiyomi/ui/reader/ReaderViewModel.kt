@@ -74,9 +74,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
+import mihon.feature.migration.background.OpenReaderTracker
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -128,6 +130,9 @@ class ReaderViewModel(
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
     private val downloadCache: DownloadCache,
+    // FORK -->
+    private val openReaderTracker: OpenReaderTracker,
+    // <-- FORK
 ) : ViewModel() {
 
     @AssistedFactory
@@ -206,6 +211,11 @@ class ReaderViewModel(
     @Volatile
     private var pendingProgressChapter: ReaderChapter? = null
     private var pendingProgressSave: Job? = null
+
+    // FORK -->
+    private var historyWrite: Job? = null
+    private var trackUpdate: Job? = null
+    // <-- FORK
 
     private var chapterToDownload: Download? = null
 
@@ -337,6 +347,15 @@ class ReaderViewModel(
                 appScope.launch { downloadManager.addDownloadsToStartOfQueue(listOf(it)) }
             }
         }
+        // FORK -->
+        appScope.launch(Dispatchers.Main.immediate) {
+            // The title may be migrated once its history and progress have been saved
+            historyWrite?.join()
+            progressWrites.withLock {}
+            withTimeoutOrNull(10.seconds) { trackUpdate?.join() }
+            openReaderTracker.onClosed(this@ReaderViewModel)
+        }
+        // <-- FORK
     }
 
     /**
@@ -355,7 +374,18 @@ class ReaderViewModel(
     private suspend fun init() {
         withContext(Dispatchers.IO) {
             try {
+                // FORK -->
+                val wasInLibrary = savedState.get<Boolean>("in_library") ?: getManga.await(mangaId)?.favorite
+                openReaderTracker.onOpened(this@ReaderViewModel, mangaId)
+                // <-- FORK
                 var manga = getManga.await(mangaId) ?: error("Requested manga of id $mangaId not found")
+                // FORK -->
+                // Migrated while waiting for it or while the app was closed, so progress made here would be lost
+                if (wasInLibrary == true && !manga.favorite) {
+                    error(context.getString(mihon.i18n.fork.R.string.reader_title_moved))
+                }
+                savedState["in_library"] = manga.favorite
+                // <-- FORK
                 val source = sourceManager.getOrStub(manga.source)
                 incognitoMode = getIncognitoState.await(manga.source)
                 manga = maybeAutoSwitchWebtoonFromMetadata(manga)
@@ -833,7 +863,9 @@ class ReaderViewModel(
      */
     fun saveHistory() {
         // Immediate so the read time is taken when the reader pauses
-        appScope.launch(Dispatchers.Main.immediate) { updateHistory() }
+        // FORK -->
+        historyWrite = appScope.launch(Dispatchers.Main.immediate) { updateHistory() }
+        // <-- FORK
     }
 
     /**
@@ -1206,7 +1238,7 @@ class ReaderViewModel(
         val manga = manga ?: return
 
         // Reading the last page and leaving right away is common, so it outlives the reader
-        appScope.launch {
+        trackUpdate = appScope.launch {
             trackChapter.await(context, manga.id, readerChapter.chapter.chapterNumber)
         }
     }

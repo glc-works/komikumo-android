@@ -84,31 +84,34 @@ data object ApkToPortableMigrationScreen : NavKey {
 
         LaunchedEffect(portableState.activeProfileId, refreshTick) {
             isLoading = librarySources.isEmpty()
-            val (sources, groupedIds) = withContext(Dispatchers.IO) {
-                val profileState = graph.profileManager.state.value
-                val favorites = graph.getFavorites.await()
-                val filtered = favorites.filter { manga ->
-                    val catIds = graph.getCategories.await(manga.id)
-                        .filterNot { it.isSystemCategory }
-                        .map { it.id }
-                    profileState.isMangaVisible(catIds)
+            try {
+                val (sources, groupedIds) = withContext(Dispatchers.IO) {
+                    val profileState = graph.profileManager.state.value
+                    val favorites = graph.getFavorites.await()
+                    val filtered = favorites.filter { manga ->
+                        val catIds = graph.getCategories.await(manga.id)
+                            .filterNot { it.isSystemCategory }
+                            .map { it.id }
+                        profileState.isMangaVisible(catIds)
+                    }
+                    val bySource = filtered.groupBy { it.source }
+                    val sourcePairs = bySource.map { (sourceId, list) ->
+                        val src = graph.sourceManager.getOrStub(sourceId)
+                        Source(
+                            id = src.id,
+                            lang = src.lang,
+                            name = src.name,
+                            supportsLatest = false,
+                            isStub = src is StubSource,
+                        ) to list.size.toLong()
+                    }
+                    sourcePairs to bySource.mapValues { (_, list) -> list.map { it.id } }
                 }
-                val bySource = filtered.groupBy { it.source }
-                val sourcePairs = bySource.map { (sourceId, list) ->
-                    val src = graph.sourceManager.getOrStub(sourceId)
-                    Source(
-                        id = src.id,
-                        lang = src.lang,
-                        name = src.name,
-                        supportsLatest = false,
-                        isStub = src is StubSource,
-                    ) to list.size.toLong()
-                }
-                sourcePairs to bySource.mapValues { (_, list) -> list.map { it.id } }
+                librarySources = sources
+                mangaIdsBySource = groupedIds
+            } finally {
+                isLoading = false
             }
-            librarySources = sources
-            mangaIdsBySource = groupedIds
-            isLoading = false
         }
 
         val candidates = remember(librarySources, portableState.installedPlugins, portableState.repos) {

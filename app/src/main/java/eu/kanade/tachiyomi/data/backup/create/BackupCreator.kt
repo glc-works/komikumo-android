@@ -25,12 +25,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
+import mihon.feature.profile.DEFAULT_PROFILE_ID
+import mihon.feature.profile.ProfileManager
 import okio.buffer
 import okio.gzip
 import okio.sink
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.backup.service.BackupPreferences
+import tachiyomi.domain.category.repository.CategoryRepository
 import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
@@ -55,6 +58,10 @@ class BackupCreator(
     private val extensionStoresBackupCreator: ExtensionStoresBackupCreator,
     private val sourcesBackupCreator: SourcesBackupCreator,
     private val backupFileValidator: BackupFileValidator,
+    // FORK -->
+    private val profileManager: ProfileManager,
+    private val categoryRepository: CategoryRepository,
+    // <-- FORK
 ) {
     @AssistedFactory
     fun interface Factory {
@@ -85,8 +92,39 @@ class BackupCreator(
                 throw IllegalStateException(context.stringResource(MR.strings.create_backup_file_error))
             }
 
-            val nonFavoriteManga = if (options.readEntries) mangaRepository.getReadMangaNotInLibrary() else emptyList()
-            val backupManga = backupMangas(getFavorites.await() + nonFavoriteManga, options)
+            // FORK -->
+            val rawProfileState = profileManager.state.value
+            // Auto-backups are unencrypted files on shared storage, so always isolate custom/vault profiles.
+            val effectiveProfileState = if (isAutoBackup) {
+                rawProfileState.copy(activeProfileId = DEFAULT_PROFILE_ID)
+            } else {
+                rawProfileState
+            }
+            val rawFavorites = getFavorites.await()
+            val nonFavoriteManga = if (options.readEntries && effectiveProfileState.activeProfile.isDefault) {
+                mangaRepository.getReadMangaNotInLibrary()
+            } else {
+                emptyList()
+            }
+            val allCandidateManga = rawFavorites + nonFavoriteManga
+            val visibleManga = if (effectiveProfileState.hasMultipleProfiles) {
+                val catsByManga = categoryRepository.getCategoriesByMangaIds(allCandidateManga.map { it.id })
+                allCandidateManga.filter { manga ->
+                    val catIds = catsByManga[manga.id].orEmpty().map { it.id }
+                    effectiveProfileState.isMangaVisible(catIds)
+                }
+            } else {
+                allCandidateManga
+            }
+            val allowedCategoryIds = if (effectiveProfileState.hasMultipleProfiles) {
+                categoryRepository.getAll()
+                    .filter { !it.isSystemCategory && effectiveProfileState.isCategoryVisible(it.id) }
+                    .mapTo(HashSet()) { it.id }
+            } else {
+                null
+            }
+            // <-- FORK
+            val backupManga = backupMangas(visibleManga, options)
 
             file.openOutputStream()
                 .also {
@@ -103,7 +141,7 @@ class BackupCreator(
                     writer.writeMetadata(
                         Backup(
                             backupManga = emptyList(),
-                            backupCategories = backupCategories(options),
+                            backupCategories = backupCategories(options, allowedCategoryIds),
                             backupSources = backupSources(sourceIds),
                             backupPreferences = backupAppPreferences(options),
                             backupExtensionStores = backupExtensionStores(options),
@@ -131,10 +169,13 @@ class BackupCreator(
         }
     }
 
-    private suspend fun backupCategories(options: BackupOptions): List<BackupCategory> {
+    private suspend fun backupCategories(
+        options: BackupOptions,
+        allowedCategoryIds: Set<Long>? = null,
+    ): List<BackupCategory> {
         if (!options.categories) return emptyList()
 
-        return categoriesBackupCreator()
+        return categoriesBackupCreator(allowedCategoryIds)
     }
 
     private fun backupMangas(mangas: List<Manga>, options: BackupOptions): Flow<BackupManga> {

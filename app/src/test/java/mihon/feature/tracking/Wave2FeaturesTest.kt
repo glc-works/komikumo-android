@@ -148,14 +148,14 @@ class Wave2FeaturesTest {
         val store = LibraryUpdateDiagnosticsStore()
         repeat(2) {
             val rec = LibraryUpdateRunRecorder()
-            rec.recordFailure(10L, "DeadSrc", mangaId = 42L, category = UpdateFailureCategory.TIMEOUT)
+            rec.recordFailure(10L, "DeadSrc", mangaId = 42L, category = UpdateFailureCategory.NO_CHAPTERS)
             store.publish(rec.buildSummary())
         }
         assertTrue(store.deadMangaIds.value.isEmpty())
         assertEquals(2, store.failureStreakFor(42L))
 
         val third = LibraryUpdateRunRecorder()
-        third.recordFailure(10L, "DeadSrc", mangaId = 42L, category = UpdateFailureCategory.TIMEOUT)
+        third.recordFailure(10L, "DeadSrc", mangaId = 42L, category = UpdateFailureCategory.NO_CHAPTERS)
         store.publish(third.buildSummary())
         assertEquals(listOf(42L), store.deadMangaIds.value)
 

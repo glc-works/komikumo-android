@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MigrateMangaRoute
 import mihon.core.navigation.MigrationConfigRoute
+import mihon.core.navigation.MigrationListRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import tachiyomi.i18n.MR
@@ -69,6 +70,7 @@ fun migrateSourceTab(): TabContent {
                 } else {
                     null
                 },
+                onOpenMigration = { navigator.push(MigrationListRoute) },
             )
         },
     )

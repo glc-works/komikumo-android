@@ -108,6 +108,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     @Inject private lateinit var diagnosticsStore: mihon.feature.library.LibraryUpdateDiagnosticsStore
 
     @Inject private lateinit var domainVerificationQueue: mihon.feature.library.DomainVerificationQueue
+
+    @Inject private lateinit var profileManager: mihon.feature.profile.ProfileManager
     // <-- FORK
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
@@ -202,11 +204,18 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         } else {
             val includedCategories = libraryPreferences.updateCategories.get().map { it.toLong() }
             val excludedCategories = libraryPreferences.updateCategoriesExclude.get().map { it.toLong() }
+            // FORK -->
+            val privateVaultCategories = privateVaultCategoryIds()
+            // <-- FORK
 
             libraryManga.filter {
                 val included = includedCategories.isEmpty() || it.categories.intersect(includedCategories).isNotEmpty()
                 val excluded = it.categories.intersect(excludedCategories).isNotEmpty()
-                included && !excluded
+                // FORK -->
+                val inPrivateVault = privateVaultCategories.isNotEmpty() &&
+                    it.categories.any { catId -> catId in privateVaultCategories }
+                included && !excluded && !inPrivateVault
+                // <-- FORK
             }
         }
 
@@ -424,21 +433,54 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         notifier.cancelProgressNotification()
 
+        // FORK -->
+        val privateVaultCategories = privateVaultCategoryIds()
+        val privateVaultMangaIds = if (privateVaultCategories.isEmpty()) {
+            emptySet()
+        } else {
+            mangaToUpdate
+                .filter { lm -> lm.categories.any { it in privateVaultCategories } }
+                .mapTo(HashSet()) { it.manga.id }
+        }
+        val publicNewUpdates = if (privateVaultMangaIds.isEmpty()) {
+            newUpdates
+        } else {
+            newUpdates.filterNot { (manga, _) -> manga.id in privateVaultMangaIds }
+        }
+        val publicFailedUpdates = if (privateVaultMangaIds.isEmpty()) {
+            failedUpdates
+        } else {
+            failedUpdates.filterNot { (manga, _) -> manga.id in privateVaultMangaIds }
+        }
+        // <-- FORK
+
         if (newUpdates.isNotEmpty()) {
-            notifier.showUpdateNotifications(newUpdates)
+            if (publicNewUpdates.isNotEmpty()) {
+                notifier.showUpdateNotifications(publicNewUpdates)
+            }
             if (hasDownloads.load()) {
                 downloadManager.startDownloads()
             }
         }
 
-        if (failedUpdates.isNotEmpty()) {
-            val errorFile = writeErrorFile(failedUpdates, summary)
+        if (publicFailedUpdates.isNotEmpty()) {
+            val errorFile = writeErrorFile(publicFailedUpdates, summary)
             notifier.showUpdateErrorNotification(
-                failedUpdates.size,
+                publicFailedUpdates.size,
                 errorFile.getUriCompat(context),
             )
         }
     }
+
+    // FORK -->
+    private fun privateVaultCategoryIds(): Set<Long> = buildSet {
+        for (profile in profileManager.state.value.registry.profiles) {
+            if (!profile.isDefault && (profile.isHidden || profile.isNsfwVault)) {
+                addAll(profile.categoryIds)
+            }
+        }
+    }
+    // <-- FORK
 
     private suspend fun downloadChapters(manga: Manga, chapters: List<Chapter>) {
         // We don't want to start downloading while the library is updating, because websites

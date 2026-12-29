@@ -284,7 +284,19 @@ object PortablePluginSecurity {
                 }
                 validateSandboxedUrl(entry.pluginUrl, repoAllowedHosts)
                 if (entry.manifest.isNsfw && !allowNsfw) continue
-                add(entry)
+                val safeManifestIcon = entry.manifest.iconUrl
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() && runCatching { extractHttpsHost(it) }.isSuccess }
+                val safeEntryIcon = entry.iconUrl
+                    .trim()
+                    .takeIf { it.isNotEmpty() && runCatching { extractHttpsHost(it) }.isSuccess }
+                    ?: safeManifestIcon.orEmpty()
+                add(
+                    entry.copy(
+                        manifest = entry.manifest.copy(iconUrl = safeManifestIcon),
+                        iconUrl = safeEntryIcon,
+                    ),
+                )
             }
         }
 

@@ -97,7 +97,7 @@ class StatsViewModel(
                         } else {
                             null
                         },
-                        isNsfwVault = profileState.activeProfile.isNsfwVault,
+                        isNsfwVault = profileState.activeProfile.isNsfwVault || profileState.activeProfile.isHidden,
                     )
                 }
             }
