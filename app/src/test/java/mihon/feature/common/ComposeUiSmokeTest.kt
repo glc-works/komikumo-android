@@ -449,7 +449,6 @@ class ComposeUiSmokeTest {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     eu.kanade.presentation.manga.components.MangaDetailTabBar(
                         selectedTab = eu.kanade.presentation.manga.components.MangaDetailSectionTab.CHAPTERS,
-                        chapterCount = 240,
                         enabled = true,
                         onSelectTab = { pickedTab = it },
                     )
@@ -484,6 +483,8 @@ class ComposeUiSmokeTest {
         }
 
         composeRule.onNodeWithText("Chapters").assertIsDisplayed()
+        composeRule.onNodeWithText("240").assertDoesNotExist()
+        composeRule.onNodeWithText("240 chapters").assertIsDisplayed()
         composeRule.onNodeWithText("Community").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         org.junit.Assert.assertEquals(
