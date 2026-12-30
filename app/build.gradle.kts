@@ -37,6 +37,8 @@ android {
     defaultConfig {
         // FORK -->
         applicationId = "id.glcode.mihonsync"
+        // Shared by the channels, which are signed with one key
+        manifestPlaceholders["channelTransferPermission"] = "id.glcode.mihonsync.permission.CHANNEL_TRANSFER"
         // <-- FORK
 
         versionCode = 104
@@ -86,6 +88,8 @@ android {
         val debug = getByName("debug") {
             applicationIdSuffix = ".dev"
             isPseudoLocalesEnabled = true
+            // FORK: Signed with a different key, so declaring the channels' permission would block installing them
+            manifestPlaceholders["channelTransferPermission"] = "id.glcode.mihonsync.dev.permission.CHANNEL_TRANSFER"
         }
         val release = getByName("release") {
             isMinifyEnabled = true

@@ -46,9 +46,22 @@ Each scenario passes only if its check holds and the log shows no `FATAL EXCEPTI
    is kept and nothing crashes.
 8. **Updates** (nightly only): More → About → Check for updates finds the newest `r*` release, or reports none if
    this is it.
-9. **Crash reporting** (builds signed with the release key only): with the crash-report toggle on, the app starts
-   without Firebase errors in the log. Optionally force a test crash and confirm it reaches Crashlytics for the
-   package.
+9. **Move between channels** (stable `id.glcode.mihonsync` and nightly installed side by side, both signed with the
+   release key): on stable, add two manga in a category, read a chapter, log in to a tracker and sign in to Cloud
+   Sync. Settings → Data and storage → Move data to Komikumo Nightly with the defaults. Nightly asks Merge or Clean:
+   - **Merge** on a nightly that already has another manga: both libraries are there, with the category, the read
+     chapter in history and the tracker logged in. A toast says to sign in to Cloud Sync. Nightly keeps its own Cloud
+     Sync state from before the import, signed in or not.
+   - **Clean** on the same nightly: a warning comes first; afterwards only the stable library is there, and chapters
+     downloaded on nightly are still in the storage folder.
+   - **Clean** on a nightly that has a second profile: that profile still opens with its own titles afterwards. On
+     stable, the entry is missing while a profile other than the main one is open.
+   - On a nightly that hasn't finished onboarding, the import works and onboarding still runs afterwards.
+   - `adb shell am start -n id.glcode.mihonsync.debug/mihon.feature.transfer.ChannelImportActivity` fails with a
+     permission denial, and the entry is missing on stable when nightly isn't installed.
+10. **Crash reporting** (builds signed with the release key only): with the crash-report toggle on, the app starts
+    without Firebase errors in the log. Optionally force a test crash and confirm it reaches Crashlytics for the
+    package.
 
 ## Report
 

@@ -23,7 +23,11 @@ class PreferenceBackupCreator(
 ) {
 
     fun createApp(includePrivatePreferences: Boolean): List<BackupPreference> {
-        return preferenceStore.getAll().toBackupPreferences()
+        return preferenceStore.getAll()
+            // FORK: These belong to this install. A restored device id makes two installs one device, and profiles
+            // point at category ids that mean other categories elsewhere.
+            .filterKeys { !it.startsWith("sync_") && !it.startsWith("msync_profile_") }
+            .toBackupPreferences()
             .withPrivatePreferences(includePrivatePreferences)
     }
 

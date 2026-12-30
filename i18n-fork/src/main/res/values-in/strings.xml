@@ -891,4 +891,23 @@
     <string name="install_missing_outdated">Perlu diperbarui dulu. Perbarui di daftar ekstensi: %1$s</string>
     <string name="pref_app_icon_failed">Gagal mengubah ikon aplikasi di perangkat ini</string>
     <string name="community_action_failed">Gagal menyimpan perubahan. Periksa koneksi lalu coba lagi.</string>
+    <string name="channel_transfer_group">Channel lain</string>
+    <string name="channel_transfer_title">Pindahkan data ke %1$s</string>
+    <string name="channel_transfer_summary">Kirim pustaka, riwayat, kategori, dan pengaturan ke channel lain yang terpasang</string>
+    <string name="channel_transfer_action">Pindahkan</string>
+    <string name="channel_transfer_to_stable_warning">Data dari fitur yang hanya ada di Nightly mungkin tidak ikut pindah ke Stable.</string>
+    <string name="channel_transfer_extensions_note">Ekstensi yang terpasang tidak ikut dipindahkan. Repo dan pengaturan sumbernya ikut, jadi Anda bisa memasangnya lagi dari Jelajahi.</string>
+    <string name="channel_transfer_sync_note">Cloud Sync tetap masuk hanya di aplikasi ini.</string>
+    <string name="channel_transfer_failed">Gagal memindahkan data: %1$s</string>
+    <string name="channel_import_title">Impor data dari %1$s</string>
+    <string name="channel_import_merge">Gabungkan</string>
+    <string name="channel_import_merge_summary">Tambahkan data ke data yang sudah ada di aplikasi ini</string>
+    <string name="channel_import_clean">Bersihkan</string>
+    <string name="channel_import_clean_summary">Ganti pustaka, riwayat, kategori, dan repo aplikasi ini dengan data yang diimpor</string>
+    <string name="channel_import_clean_warning">Ini menghapus pustaka, riwayat baca, kategori, pelacakan, dan repo aplikasi ini sebelum mengimpor. Bab yang sudah diunduh tetap ada di folder penyimpanan. Tindakan ini tidak bisa dibatalkan.</string>
+    <string name="channel_import_info">Pilih cara memasukkan pustaka, riwayat, kategori, dan pengaturan.</string>
+    <string name="channel_import_action">Impor</string>
+    <string name="channel_import_started">Mengimpor. Progres ditampilkan di notifikasi.</string>
+    <string name="channel_import_sync_hint">Aplikasi lain masuk ke Cloud Sync. Masuk dengan akun yang sama (GL ID Anda jika memakainya) di Pengaturan → Cloud Sync agar tetap tersinkron.</string>
+    <string name="channel_import_rejected">Impor ditolak: tidak berasal dari channel Komikumo lain</string>
 </resources>
