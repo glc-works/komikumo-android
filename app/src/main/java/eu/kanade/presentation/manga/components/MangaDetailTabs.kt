@@ -1,9 +1,7 @@
 package eu.kanade.presentation.manga.components
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -11,7 +9,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
@@ -38,7 +35,6 @@ enum class MangaDetailSectionTab {
 @Composable
 fun MangaDetailTabBar(
     selectedTab: MangaDetailSectionTab,
-    chapterCount: Int?,
     enabled: Boolean,
     onSelectTab: (MangaDetailSectionTab) -> Unit,
     modifier: Modifier = Modifier,
@@ -78,11 +74,6 @@ fun MangaDetailTabBar(
                 MangaDetailSectionTab.COMMUNITY -> stringResource(ForkR.string.manga_detail_tab_community)
                 MangaDetailSectionTab.SIMILAR -> stringResource(ForkR.string.manga_detail_tab_similar)
             }
-            val badge = if (tab == MangaDetailSectionTab.CHAPTERS) {
-                chapterCount?.takeIf { it > 0 }?.toString()
-            } else {
-                null
-            }
             Tab(
                 selected = selected,
                 enabled = enabled,
@@ -90,32 +81,13 @@ fun MangaDetailTabBar(
                 selectedContentColor = scheme.onSurface,
                 unselectedContentColor = scheme.onSurfaceVariant,
                 text = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (badge != null) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                                contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                            ) {
-                                Text(
-                                    text = badge,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
             )
         }

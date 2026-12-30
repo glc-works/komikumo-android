@@ -569,7 +569,6 @@ private fun MangaScreenSmallImpl(
                         ) {
                             eu.kanade.presentation.manga.components.MangaDetailTabBar(
                                 selectedTab = effectiveTab,
-                                chapterCount = chapters.size,
                                 enabled = !isAnySelected,
                                 onSelectTab = { selectedTab = it },
                             )
@@ -972,7 +971,6 @@ fun MangaScreenLargeImpl(
                                 ) {
                                     eu.kanade.presentation.manga.components.MangaDetailTabBar(
                                         selectedTab = effectiveTab,
-                                        chapterCount = chapters.size,
                                         enabled = !isAnySelected,
                                         onSelectTab = { selectedTab = it },
                                     )
